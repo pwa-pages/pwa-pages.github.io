@@ -8,3 +8,4 @@
 node_modules
 dist
 apps/mcp/telegram_pi/.env 
+apps/mcp/telegram_pi/.prod.env 
