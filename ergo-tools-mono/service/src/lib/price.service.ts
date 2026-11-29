@@ -40,6 +40,9 @@ export const COINGECKO_TOKEN_MAP: Record<string, string> = {
 };
 
 export class PriceService {
+  public static readonly EUR = 'EUR';
+  public static readonly USD = 'USD';
+
   private static readonly refreshIntervalMs = 60_000;
 
   private static currencyRates?: PriceRates;
@@ -61,8 +64,8 @@ export class PriceService {
     const symbol = currency.trim().toUpperCase();
 
     if (
-      symbol === 'EUR' ||
-      symbol === 'USD' ||
+      symbol === PriceService.EUR ||
+      symbol === PriceService.USD ||
       Object.prototype.hasOwnProperty.call(
         COINGECKO_TOKEN_MAP, symbol
       )
@@ -114,7 +117,7 @@ export class PriceService {
         }
 
         // Cross-currency conversion
-        for (const base of ['EUR', 'USD']) {
+        for (const base of [PriceService.EUR, PriceService.USD]) {
           const sourceRate = rates[source]?.[base];
           const targetRate = rates[target]?.[base];
 
@@ -137,7 +140,8 @@ export class PriceService {
    */
   public getPrice(
     currency: string,
-    fiat: 'EUR' | 'USD' = 'USD'
+    fiat: typeof PriceService.EUR | typeof PriceService.USD =
+      PriceService.USD
   ): Observable<number> {
     return this.convert(1, currency, fiat);
   }
@@ -147,7 +151,8 @@ export class PriceService {
    */
   public hasPrice(
     currency: string,
-    fiat: 'EUR' | 'USD' = 'USD'
+    fiat: typeof PriceService.EUR | typeof PriceService.USD =
+      PriceService.USD
   ): Observable<boolean> {
     return this.getPrice(currency, fiat).pipe(
       map(price => Number.isFinite(price))
@@ -200,8 +205,8 @@ export class PriceService {
           .pipe(
             map((data: CurrencyRates) => {
               const rates: PriceRates = {
-                EUR: { EUR: 1 },
-                USD: { USD: 1 },
+                [PriceService.EUR]: { [PriceService.EUR]: 1 },
+                [PriceService.USD]: { [PriceService.USD]: 1 },
               };
 
               for (const [symbol, id] of Object.entries(
@@ -220,7 +225,7 @@ export class PriceService {
                   Number.isFinite(price.eur) &&
                   price.eur >= 0
                 ) {
-                  tokenRates['EUR'] = price.eur;
+                  tokenRates[PriceService.EUR] = price.eur;
                 }
 
                 if (
@@ -228,7 +233,7 @@ export class PriceService {
                   Number.isFinite(price.usd) &&
                   price.usd >= 0
                 ) {
-                  tokenRates['USD'] = price.usd;
+                  tokenRates[PriceService.USD] = price.usd;
                 }
 
                 if (Object.keys(tokenRates).length > 0) {
@@ -248,9 +253,14 @@ export class PriceService {
               )) {
                 const rate = rates[symbol];
 
-                if (rate?.['EUR'] > 0 && rate?.['USD'] > 0) {
-                  rates['EUR']['USD'] = rate['USD'] / rate['EUR'];
-                  rates['USD']['EUR'] = rate['EUR'] / rate['USD'];
+                if (
+                  rate?.[PriceService.EUR] > 0 &&
+                  rate?.[PriceService.USD] > 0
+                ) {
+                  rates[PriceService.EUR][PriceService.USD] =
+                    rate[PriceService.USD] / rate[PriceService.EUR];
+                  rates[PriceService.USD][PriceService.EUR] =
+                    rate[PriceService.EUR] / rate[PriceService.USD];
                   break;
                 }
               }

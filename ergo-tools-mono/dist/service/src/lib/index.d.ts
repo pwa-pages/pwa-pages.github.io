@@ -17,3 +17,4 @@ export * from './download.service';
 export * from './watchers.data.service';
 export * from './event.service';
 export * from './rosen-download-worker';
+export * from './utils';

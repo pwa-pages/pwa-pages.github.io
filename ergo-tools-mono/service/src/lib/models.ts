@@ -59,7 +59,7 @@ export enum EventType {
   AddressPermitsDownloaded = 'AddressPermitsDownloaded',
   ReportsChanged = 'ReportsChanged',
   ALLReportsDataAvailable = 'ALLReportsDataAvailable',
-  AllEventsAvaialable = 'AllEventsAvaialble',
+  AllEventsAvailable = 'AllEventsAvaialble',
   MyWatcherStatsRequestFinished = "MyWatcherStatsRequestFinished",
   EventsRequested = "EventsRequested",
   EventsChanged = "EventsChanged"
@@ -129,9 +129,11 @@ export class Event {
         public destinationTokenId: string,
         public sourceBlockId: string,
         public networkFee: number,
-        public additionalNumericField: number,
+        public sourceChainHeight: number,
         public id: string,
-    ) {}
+        public amountUSD: number,
+        public amountEUR: number
+          ) {}
 }
 
 

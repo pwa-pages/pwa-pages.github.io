@@ -21,4 +21,5 @@ tslib_1.__exportStar(require("./watchers.data.service"), exports);
 tslib_1.__exportStar(require("./event.service"), exports);
 //export * from './rosen-db-worker';
 tslib_1.__exportStar(require("./rosen-download-worker"), exports);
+tslib_1.__exportStar(require("./utils"), exports);
 //# sourceMappingURL=index.js.map

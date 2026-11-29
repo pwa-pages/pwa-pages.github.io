@@ -10,6 +10,8 @@ export type PriceRates = Record<string, Record<string, number>>;
 export declare const COINGECKO_TOKEN_MAP: Record<string, string>;
 export declare class PriceService {
     private downloadService;
+    static readonly EUR = "EUR";
+    static readonly USD = "USD";
     private static readonly refreshIntervalMs;
     private static currencyRates?;
     private static lastRefreshTime?;
@@ -33,11 +35,11 @@ export declare class PriceService {
     /**
      * Get the unit price of a currency.
      */
-    getPrice(currency: string, fiat?: 'EUR' | 'USD'): Observable<number>;
+    getPrice(currency: string, fiat?: typeof PriceService.EUR | typeof PriceService.USD): Observable<number>;
     /**
      * Check whether a market price is available.
      */
-    hasPrice(currency: string, fiat?: 'EUR' | 'USD'): Observable<boolean>;
+    hasPrice(currency: string, fiat?: typeof PriceService.EUR | typeof PriceService.USD): Observable<boolean>;
     /**
      * Get all available currency rates.
      */

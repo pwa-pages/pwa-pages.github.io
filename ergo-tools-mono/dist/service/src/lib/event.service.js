@@ -43,7 +43,7 @@ let EventService = class EventService {
             [models_1.EventType.AddressPermitsDownloaded]: new rxjs_1.Subject(),
             [models_1.EventType.MyWatcherStatsRequestFinished]: new rxjs_1.Subject(),
             [models_1.EventType.ALLReportsDataAvailable]: new rxjs_1.Subject(),
-            [models_1.EventType.AllEventsAvaialable]: new rxjs_1.Subject(),
+            [models_1.EventType.AllEventsAvailable]: new rxjs_1.Subject(),
             [models_1.EventType.EventsRequested]: new rxjs_1.Subject(),
             [models_1.EventType.EventsChanged]: new rxjs_1.Subject()
         };

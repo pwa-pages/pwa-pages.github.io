@@ -59,8 +59,10 @@ async function createServices(eventSender, storageService, serviceProfile) {
     };
     const chartService = new chart_service_1.ChartService();
     const rewardDataService = new reward_data_service_1.RewardDataService(storageService, chartService, eventSender);
+    const downloadServciceCurrencyRates = new download_service_1.DownloadService(storageService);
+    const priceService = new price_service_1.PriceService(downloadServciceCurrencyRates);
     const permitsDataService = new permits_data_service_1.PermitsDataService(storageService);
-    const eventsDataService = new events_data_service_1.EventsDataService(storageService, eventSender);
+    const eventsDataService = new events_data_service_1.EventsDataService(storageService, priceService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == process_event_service_1.ServiceProfile.MCP) {
         reportsMonthsDownload = 6;
@@ -68,8 +70,6 @@ async function createServices(eventSender, storageService, serviceProfile) {
     const reportsDataService = new reports_data_service_1.ReportsDataService(storageService, eventSender, reportsMonthsDownload);
     const myWatcherDataService = new mywatcher_data_service_1.MyWatcherDataService(permitsDataService);
     const downloadServiceWatcherInfo = new download_service_1.DownloadService(storageService);
-    const downloadServciceCurrencyRates = new download_service_1.DownloadService(storageService);
-    const priceService = new price_service_1.PriceService(downloadServciceCurrencyRates);
     const watchersDataService = new watchers_data_service_1.WatchersDataService(downloadServiceWatcherInfo, priceService, eventSender);
     const chainPerformanceDataService = new chain_performance_data_service_1.ChainPerformanceDataService(storageService, eventSender);
     const downloadStatusRewardDataService = createDownloadStatusService(rewardDataService);

@@ -43,7 +43,7 @@ var EventType;
     EventType["AddressPermitsDownloaded"] = "AddressPermitsDownloaded";
     EventType["ReportsChanged"] = "ReportsChanged";
     EventType["ALLReportsDataAvailable"] = "ALLReportsDataAvailable";
-    EventType["AllEventsAvaialable"] = "AllEventsAvaialble";
+    EventType["AllEventsAvailable"] = "AllEventsAvaialble";
     EventType["MyWatcherStatsRequestFinished"] = "MyWatcherStatsRequestFinished";
     EventType["EventsRequested"] = "EventsRequested";
     EventType["EventsChanged"] = "EventsChanged";
@@ -75,7 +75,7 @@ class Asset {
 }
 exports.Asset = Asset;
 class Event {
-    constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, additionalNumericField, id) {
+    constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, sourceChainHeight, id, amountUSD, amountEUR) {
         this.sourceTxId = sourceTxId;
         this.sourceChain = sourceChain;
         this.destinationChain = destinationChain;
@@ -87,8 +87,10 @@ class Event {
         this.destinationTokenId = destinationTokenId;
         this.sourceBlockId = sourceBlockId;
         this.networkFee = networkFee;
-        this.additionalNumericField = additionalNumericField;
+        this.sourceChainHeight = sourceChainHeight;
         this.id = id;
+        this.amountUSD = amountUSD;
+        this.amountEUR = amountEUR;
     }
 }
 exports.Event = Event;

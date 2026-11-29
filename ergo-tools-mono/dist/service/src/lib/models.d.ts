@@ -39,7 +39,7 @@ export declare enum EventType {
     AddressPermitsDownloaded = "AddressPermitsDownloaded",
     ReportsChanged = "ReportsChanged",
     ALLReportsDataAvailable = "ALLReportsDataAvailable",
-    AllEventsAvaialable = "AllEventsAvaialble",
+    AllEventsAvailable = "AllEventsAvaialble",
     MyWatcherStatsRequestFinished = "MyWatcherStatsRequestFinished",
     EventsRequested = "EventsRequested",
     EventsChanged = "EventsChanged"
@@ -74,9 +74,11 @@ export declare class Event {
     destinationTokenId: string;
     sourceBlockId: string;
     networkFee: number;
-    additionalNumericField: number;
+    sourceChainHeight: number;
     id: string;
-    constructor(sourceTxId: string, sourceChain: string, destinationChain: string, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, sourceBlockId: string, networkFee: number, additionalNumericField: number, id: string);
+    amountUSD: number;
+    amountEUR: number;
+    constructor(sourceTxId: string, sourceChain: string, destinationChain: string, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, sourceBlockId: string, networkFee: number, sourceChainHeight: number, id: string, amountUSD: number, amountEUR: number);
 }
 export declare class Input {
     outputAddress: string;

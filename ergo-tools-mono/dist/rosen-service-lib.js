@@ -5222,7 +5222,7 @@
         EventType2["AddressPermitsDownloaded"] = "AddressPermitsDownloaded";
         EventType2["ReportsChanged"] = "ReportsChanged";
         EventType2["ALLReportsDataAvailable"] = "ALLReportsDataAvailable";
-        EventType2["AllEventsAvaialable"] = "AllEventsAvaialble";
+        EventType2["AllEventsAvailable"] = "AllEventsAvaialble";
         EventType2["MyWatcherStatsRequestFinished"] = "MyWatcherStatsRequestFinished";
         EventType2["EventsRequested"] = "EventsRequested";
         EventType2["EventsChanged"] = "EventsChanged";
@@ -5250,7 +5250,7 @@
         }
       };
       Event = class {
-        constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, additionalNumericField, id) {
+        constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, sourceChainHeight, id, amountUSD, amountEUR) {
           this.sourceTxId = sourceTxId;
           this.sourceChain = sourceChain;
           this.destinationChain = destinationChain;
@@ -5262,8 +5262,10 @@
           this.destinationTokenId = destinationTokenId;
           this.sourceBlockId = sourceBlockId;
           this.networkFee = networkFee;
-          this.additionalNumericField = additionalNumericField;
+          this.sourceChainHeight = sourceChainHeight;
           this.id = id;
+          this.amountUSD = amountUSD;
+          this.amountEUR = amountEUR;
         }
       };
       Input = class {
@@ -8935,128 +8937,6 @@
     }
   });
 
-  // service/src/lib/events.data.service.ts
-  function runtimeType(value) {
-    if (value === null) return "null";
-    if (value instanceof Uint8Array) return "Uint8Array";
-    if (Array.isArray(value)) return "Array";
-    return typeof value;
-  }
-  function isByteArray(value) {
-    return Array.isArray(value) && Array.from(value).every(
-      (byte) => typeof byte === "number" && Number.isInteger(byte) && byte >= 0 && byte <= 255
-    );
-  }
-  var EventsDataService;
-  var init_events_data_service = __esm({
-    "service/src/lib/events.data.service.ts"() {
-      "use strict";
-      init_constants();
-      init_chain_service();
-      init_data_service();
-      init_models();
-      EventsDataService = class extends DataService {
-        constructor(db, eventSender) {
-          super(db);
-          this.eventSender = eventSender;
-        }
-        async getExistingData(transaction) {
-          return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
-        }
-        getData() {
-          return this.storageService.getData(rs_EventStoreName);
-        }
-        async allDataAvailable(address) {
-          await this.eventSender?.sendEvent({
-            type: "AllEventsAvaialble" /* AllEventsAvaialable */,
-            data: address
-          });
-        }
-        getDataType() {
-          return "event";
-        }
-        async addData(_address, transactions) {
-          const events = [];
-          for (const transaction of transactions) {
-            for (const output of transaction.outputs) {
-              if (output.address !== hotWalletAddress) {
-                continue;
-              }
-              const register = transaction.inputs.find(
-                (input2) => Object.values(permitBulkAddresses).includes(input2.address)
-              )?.additionalRegisters?.R5;
-              if (!register) {
-                continue;
-              }
-              const fields = register.value?.data;
-              if (!Array.isArray(fields) || fields.length <= 11 /* SourceChainHeight */) {
-                throw new Error(
-                  `Invalid R5 event register in transaction ${transaction.id}, output ${output.boxId}, field ${Array.isArray(fields) ? fields.length : "unavailable"} (type: ${runtimeType(fields)})`
-                );
-              }
-              const event = new Event(
-                this.readTextField(fields[0 /* SourceTxId */], transaction.id, output.boxId, 0 /* SourceTxId */),
-                this.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */),
-                this.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */),
-                this.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
-                this.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
-                this.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
-                this.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */),
-                this.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
-                this.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
-                this.readTextField(fields[10 /* SourceBlockId */], transaction.id, output.boxId, 10 /* SourceBlockId */),
-                this.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */),
-                this.readNumericField(fields[11 /* SourceChainHeight */], transaction.id, output.boxId, 11 /* SourceChainHeight */),
-                transaction.id
-              );
-              events.push(event);
-              break;
-            }
-          }
-          await this.storageService.addData(rs_EventStoreName, events);
-        }
-        getMaxDownloadDateDifference() {
-          return 30 * 24 * 60 * 60 * 1e3;
-        }
-        readTextField(value, transactionId, boxId, fieldIndex) {
-          if (typeof value === "string") {
-            return value;
-          }
-          if (value instanceof Uint8Array || isByteArray(value)) {
-            return new TextDecoder().decode(Uint8Array.from(value));
-          }
-          throw new Error(
-            `Invalid R5 text field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${runtimeType(value)})`
-          );
-        }
-        readNumericField(value, transactionId, boxId, fieldIndex) {
-          let decoded;
-          if (typeof value === "number" && Number.isSafeInteger(value)) {
-            decoded = BigInt(value);
-          } else if (typeof value === "bigint") {
-            decoded = value;
-          } else if (typeof value === "string") {
-            const hex3 = value.replace(/^0x/i, "");
-            if (hex3.length > 0 && hex3.length % 2 === 0 && /^[0-9a-f]+$/i.test(hex3)) {
-              decoded = BigInt(`0x${hex3}`);
-            }
-          } else if ((value instanceof Uint8Array || isByteArray(value)) && value.length > 0) {
-            decoded = 0n;
-            for (const byte of value) {
-              decoded = decoded * 256n + BigInt(byte);
-            }
-          }
-          if (decoded !== void 0 && decoded >= BigInt(Number.MIN_SAFE_INTEGER) && decoded <= BigInt(Number.MAX_SAFE_INTEGER)) {
-            return Number(decoded);
-          }
-          throw new Error(
-            `Invalid R5 numeric field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${runtimeType(value)}; malformed or outside the safe integer range)`
-          );
-        }
-      };
-    }
-  });
-
   // service/src/lib/price.service.ts
   var COINGECKO_TOKEN_MAP, PriceService;
   var init_price_service = __esm({
@@ -9092,6 +8972,12 @@
           this.downloadService = downloadService;
         }
         static {
+          this.EUR = "EUR";
+        }
+        static {
+          this.USD = "USD";
+        }
+        static {
           this.refreshIntervalMs = 6e4;
         }
         /**
@@ -9105,7 +8991,7 @@
          */
         normalizeCurrency(currency) {
           const symbol = currency.trim().toUpperCase();
-          if (symbol === "EUR" || symbol === "USD" || Object.prototype.hasOwnProperty.call(
+          if (symbol === _PriceService.EUR || symbol === _PriceService.USD || Object.prototype.hasOwnProperty.call(
             COINGECKO_TOKEN_MAP,
             symbol
           )) {
@@ -9141,7 +9027,7 @@
               if (directRate !== void 0) {
                 return directRate * amount;
               }
-              for (const base of ["EUR", "USD"]) {
+              for (const base of [_PriceService.EUR, _PriceService.USD]) {
                 const sourceRate = rates[source]?.[base];
                 const targetRate = rates[target]?.[base];
                 if (sourceRate !== void 0 && targetRate !== void 0 && targetRate > 0) {
@@ -9155,13 +9041,13 @@
         /**
          * Get the unit price of a currency.
          */
-        getPrice(currency, fiat = "USD") {
+        getPrice(currency, fiat = _PriceService.USD) {
           return this.convert(1, currency, fiat);
         }
         /**
          * Check whether a market price is available.
          */
-        hasPrice(currency, fiat = "USD") {
+        hasPrice(currency, fiat = _PriceService.USD) {
           return this.getPrice(currency, fiat).pipe(
             map((price) => Number.isFinite(price))
           );
@@ -9194,8 +9080,8 @@
             _PriceService.pricesInFlight = this.downloadService.downloadStream(pricesUrl).pipe(
               map((data) => {
                 const rates = {
-                  EUR: { EUR: 1 },
-                  USD: { USD: 1 }
+                  [_PriceService.EUR]: { [_PriceService.EUR]: 1 },
+                  [_PriceService.USD]: { [_PriceService.USD]: 1 }
                 };
                 for (const [symbol, id] of Object.entries(
                   COINGECKO_TOKEN_MAP
@@ -9206,10 +9092,10 @@
                   }
                   const tokenRates = {};
                   if (typeof price.eur === "number" && Number.isFinite(price.eur) && price.eur >= 0) {
-                    tokenRates["EUR"] = price.eur;
+                    tokenRates[_PriceService.EUR] = price.eur;
                   }
                   if (typeof price.usd === "number" && Number.isFinite(price.usd) && price.usd >= 0) {
-                    tokenRates["USD"] = price.usd;
+                    tokenRates[_PriceService.USD] = price.usd;
                   }
                   if (Object.keys(tokenRates).length > 0) {
                     rates[symbol] = tokenRates;
@@ -9222,9 +9108,9 @@
                   COINGECKO_TOKEN_MAP
                 )) {
                   const rate = rates[symbol];
-                  if (rate?.["EUR"] > 0 && rate?.["USD"] > 0) {
-                    rates["EUR"]["USD"] = rate["USD"] / rate["EUR"];
-                    rates["USD"]["EUR"] = rate["EUR"] / rate["USD"];
+                  if (rate?.[_PriceService.EUR] > 0 && rate?.[_PriceService.USD] > 0) {
+                    rates[_PriceService.EUR][_PriceService.USD] = rate[_PriceService.USD] / rate[_PriceService.EUR];
+                    rates[_PriceService.USD][_PriceService.EUR] = rate[_PriceService.EUR] / rate[_PriceService.USD];
                     break;
                   }
                 }
@@ -9253,6 +9139,154 @@
             );
             return _PriceService.pricesInFlight;
           });
+        }
+      };
+    }
+  });
+
+  // service/src/lib/utils.ts
+  var Utils;
+  var init_utils2 = __esm({
+    "service/src/lib/utils.ts"() {
+      "use strict";
+      Utils = class {
+        static runtimeType(value) {
+          if (value === null) return "null";
+          if (value instanceof Uint8Array) return "Uint8Array";
+          if (Array.isArray(value)) return "Array";
+          return typeof value;
+        }
+        static readTextField(value, transactionId, boxId, fieldIndex) {
+          if (typeof value === "string") {
+            return value;
+          }
+          if (value instanceof Uint8Array || this.isByteArray(value)) {
+            return new TextDecoder().decode(Uint8Array.from(value));
+          }
+          throw new Error(
+            `Invalid R5 text field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${this.runtimeType(value)})`
+          );
+        }
+        static readNumericField(value, transactionId, boxId, fieldIndex) {
+          let decoded;
+          if (typeof value === "number" && Number.isSafeInteger(value)) {
+            decoded = BigInt(value);
+          } else if (typeof value === "bigint") {
+            decoded = value;
+          } else if (typeof value === "string") {
+            const hex3 = value.replace(/^0x/i, "");
+            if (hex3.length > 0 && hex3.length % 2 === 0 && /^[0-9a-f]+$/i.test(hex3)) {
+              decoded = BigInt(`0x${hex3}`);
+            }
+          } else if ((value instanceof Uint8Array || this.isByteArray(value)) && value.length > 0) {
+            decoded = 0n;
+            for (const byte of value) {
+              decoded = decoded * 256n + BigInt(byte);
+            }
+          }
+          if (decoded !== void 0 && decoded >= BigInt(Number.MIN_SAFE_INTEGER) && decoded <= BigInt(Number.MAX_SAFE_INTEGER)) {
+            return Number(decoded);
+          }
+          throw new Error(
+            `Invalid R5 numeric field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${this.runtimeType(value)}; malformed or outside the safe integer range)`
+          );
+        }
+        static isByteArray(value) {
+          return Array.isArray(value) && Array.from(value).every(
+            (byte) => typeof byte === "number" && Number.isInteger(byte) && byte >= 0 && byte <= 255
+          );
+        }
+      };
+    }
+  });
+
+  // service/src/lib/events.data.service.ts
+  var EventsDataService;
+  var init_events_data_service = __esm({
+    "service/src/lib/events.data.service.ts"() {
+      "use strict";
+      init_constants();
+      init_chain_service();
+      init_data_service();
+      init_models();
+      init_price_service();
+      init_esm5();
+      init_utils2();
+      EventsDataService = class extends DataService {
+        constructor(db, priceService, eventSender) {
+          super(db);
+          this.priceService = priceService;
+          this.eventSender = eventSender;
+        }
+        async getExistingData(transaction) {
+          return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
+        }
+        getData() {
+          return this.storageService.getData(rs_EventStoreName);
+        }
+        async allDataAvailable(address) {
+          await this.eventSender?.sendEvent({
+            type: "AllEventsAvaialble" /* AllEventsAvailable */,
+            data: address
+          });
+        }
+        getDataType() {
+          return "event";
+        }
+        async addData(_address, transactions) {
+          const events = [];
+          for (const transaction of transactions) {
+            for (const output of transaction.outputs) {
+              if (output.address !== hotWalletAddress) {
+                continue;
+              }
+              const register = transaction.inputs.find(
+                (input2) => Object.values(permitBulkAddresses).includes(input2.address)
+              )?.additionalRegisters?.R5;
+              if (!register) {
+                continue;
+              }
+              const fields = register.value?.data;
+              if (!Array.isArray(fields) || fields.length <= 11 /* SourceChainHeight */) {
+                throw new Error(
+                  `Invalid R5 event register in transaction ${transaction.id}, output ${output.boxId}, field ${Array.isArray(fields) ? fields.length : "unavailable"} (type: ${Utils.runtimeType(fields)})`
+                );
+              }
+              const amountUSD = await firstValueFrom(this.priceService.convert(
+                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
+                Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
+                PriceService.USD
+              ));
+              const amountEUR = await firstValueFrom(this.priceService.convert(
+                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
+                Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
+                PriceService.EUR
+              ));
+              const event = new Event(
+                Utils.readTextField(fields[0 /* SourceTxId */], transaction.id, output.boxId, 0 /* SourceTxId */),
+                Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */),
+                Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */),
+                Utils.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
+                Utils.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
+                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
+                Utils.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */),
+                Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
+                Utils.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
+                Utils.readTextField(fields[10 /* SourceBlockId */], transaction.id, output.boxId, 10 /* SourceBlockId */),
+                Utils.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */),
+                Utils.readNumericField(fields[11 /* SourceChainHeight */], transaction.id, output.boxId, 11 /* SourceChainHeight */),
+                transaction.id,
+                amountUSD,
+                amountEUR
+              );
+              events.push(event);
+              break;
+            }
+          }
+          await this.storageService.addData(rs_EventStoreName, events);
+        }
+        getMaxDownloadDateDifference() {
+          return 30 * 24 * 60 * 60 * 1e3;
         }
       };
     }
@@ -32753,8 +32787,12 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       chartService,
       eventSender
     );
+    const downloadServciceCurrencyRates = new DownloadService(storageService);
+    const priceService = new PriceService(
+      downloadServciceCurrencyRates
+    );
     const permitsDataService = new PermitsDataService(storageService);
-    const eventsDataService = new EventsDataService(storageService, eventSender);
+    const eventsDataService = new EventsDataService(storageService, priceService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == 0 /* MCP */) {
       reportsMonthsDownload = 6;
@@ -32764,10 +32802,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       permitsDataService
     );
     const downloadServiceWatcherInfo = new DownloadService(storageService);
-    const downloadServciceCurrencyRates = new DownloadService(storageService);
-    const priceService = new PriceService(
-      downloadServciceCurrencyRates
-    );
     const watchersDataService = new WatchersDataService(
       downloadServiceWatcherInfo,
       priceService,
@@ -33260,7 +33294,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             ["AddressPermitsDownloaded" /* AddressPermitsDownloaded */]: new Subject(),
             ["MyWatcherStatsRequestFinished" /* MyWatcherStatsRequestFinished */]: new Subject(),
             ["ALLReportsDataAvailable" /* ALLReportsDataAvailable */]: new Subject(),
-            ["AllEventsAvaialble" /* AllEventsAvaialable */]: new Subject(),
+            ["AllEventsAvaialble" /* AllEventsAvailable */]: new Subject(),
             ["EventsRequested" /* EventsRequested */]: new Subject(),
             ["EventsChanged" /* EventsChanged */]: new Subject()
           };
@@ -33429,6 +33463,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     StorageType: () => StorageType,
     Token: () => Token,
     UrlAction: () => UrlAction,
+    Utils: () => Utils,
     WatcherInfo: () => WatcherInfo,
     WatcherPerformanceAddressStat: () => WatcherPerformanceAddressStat,
     WatchersAmounts: () => WatchersAmounts,
@@ -33513,6 +33548,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       init_watchers_data_service();
       init_event_service();
       __reExport(index_exports, __toESM(require_rosen_download_worker()));
+      init_utils2();
     }
   });
   init_index();

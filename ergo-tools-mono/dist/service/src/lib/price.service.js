@@ -27,6 +27,8 @@ exports.COINGECKO_TOKEN_MAP = {
     FLUX: 'zelcash',
 };
 class PriceService {
+    static { this.EUR = 'EUR'; }
+    static { this.USD = 'USD'; }
     static { this.refreshIntervalMs = 60_000; }
     constructor(downloadService) {
         this.downloadService = downloadService;
@@ -42,8 +44,8 @@ class PriceService {
      */
     normalizeCurrency(currency) {
         const symbol = currency.trim().toUpperCase();
-        if (symbol === 'EUR' ||
-            symbol === 'USD' ||
+        if (symbol === PriceService.EUR ||
+            symbol === PriceService.USD ||
             Object.prototype.hasOwnProperty.call(exports.COINGECKO_TOKEN_MAP, symbol)) {
             return symbol;
         }
@@ -74,7 +76,7 @@ class PriceService {
                 return directRate * amount;
             }
             // Cross-currency conversion
-            for (const base of ['EUR', 'USD']) {
+            for (const base of [PriceService.EUR, PriceService.USD]) {
                 const sourceRate = rates[source]?.[base];
                 const targetRate = rates[target]?.[base];
                 if (sourceRate !== undefined &&
@@ -89,13 +91,13 @@ class PriceService {
     /**
      * Get the unit price of a currency.
      */
-    getPrice(currency, fiat = 'USD') {
+    getPrice(currency, fiat = PriceService.USD) {
         return this.convert(1, currency, fiat);
     }
     /**
      * Check whether a market price is available.
      */
-    hasPrice(currency, fiat = 'USD') {
+    hasPrice(currency, fiat = PriceService.USD) {
         return this.getPrice(currency, fiat).pipe((0, operators_1.map)(price => Number.isFinite(price)));
     }
     /**
@@ -133,8 +135,8 @@ class PriceService {
                     .downloadStream(pricesUrl)
                     .pipe((0, operators_1.map)((data) => {
                     const rates = {
-                        EUR: { EUR: 1 },
-                        USD: { USD: 1 },
+                        [PriceService.EUR]: { [PriceService.EUR]: 1 },
+                        [PriceService.USD]: { [PriceService.USD]: 1 },
                     };
                     for (const [symbol, id] of Object.entries(exports.COINGECKO_TOKEN_MAP)) {
                         const price = data[id];
@@ -145,12 +147,12 @@ class PriceService {
                         if (typeof price.eur === 'number' &&
                             Number.isFinite(price.eur) &&
                             price.eur >= 0) {
-                            tokenRates['EUR'] = price.eur;
+                            tokenRates[PriceService.EUR] = price.eur;
                         }
                         if (typeof price.usd === 'number' &&
                             Number.isFinite(price.usd) &&
                             price.usd >= 0) {
-                            tokenRates['USD'] = price.usd;
+                            tokenRates[PriceService.USD] = price.usd;
                         }
                         if (Object.keys(tokenRates).length > 0) {
                             rates[symbol] = tokenRates;
@@ -164,9 +166,12 @@ class PriceService {
                     // available asset with both fiat prices.
                     for (const symbol of Object.keys(exports.COINGECKO_TOKEN_MAP)) {
                         const rate = rates[symbol];
-                        if (rate?.['EUR'] > 0 && rate?.['USD'] > 0) {
-                            rates['EUR']['USD'] = rate['USD'] / rate['EUR'];
-                            rates['USD']['EUR'] = rate['EUR'] / rate['USD'];
+                        if (rate?.[PriceService.EUR] > 0 &&
+                            rate?.[PriceService.USD] > 0) {
+                            rates[PriceService.EUR][PriceService.USD] =
+                                rate[PriceService.USD] / rate[PriceService.EUR];
+                            rates[PriceService.USD][PriceService.EUR] =
+                                rate[PriceService.EUR] / rate[PriceService.USD];
                             break;
                         }
                     }

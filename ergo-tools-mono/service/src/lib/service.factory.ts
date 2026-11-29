@@ -117,9 +117,16 @@ export async function createServices(
     eventSender,
   );
 
+  const downloadServciceCurrencyRates = new DownloadService(storageService);
+
+  const priceService: PriceService = new PriceService(
+    downloadServciceCurrencyRates,
+  );
+
+
   const permitsDataService: PermitsDataService =
     new PermitsDataService(storageService);
-  const eventsDataService = new EventsDataService(storageService, eventSender);
+  const eventsDataService = new EventsDataService(storageService, priceService, eventSender);
 
     var reportsMonthsDownload = 2;
     if(serviceProfile == ServiceProfile.MCP) {
@@ -133,10 +140,7 @@ export async function createServices(
   );
 
   const downloadServiceWatcherInfo = new DownloadService(storageService);
-  const downloadServciceCurrencyRates = new DownloadService(storageService);
-  const priceService: PriceService = new PriceService(
-    downloadServciceCurrencyRates,
-  );
+  
 
   const watchersDataService: WatchersDataService = new WatchersDataService(
     downloadServiceWatcherInfo, priceService, eventSender
