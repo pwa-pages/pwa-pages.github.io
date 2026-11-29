@@ -20,6 +20,32 @@ export type RosenTokenSet = Partial<
 >;
 
 const tokens: RosenTokenSet[] = tokensMap.tokens;
+const chainTypeByName = new Map(
+  Object.values(ChainType).map((chainType) => [chainType.toLowerCase(), chainType]),
+);
+const rosenChainTypeByName = new Map<string, ChainType>();
+
+for (const tokenSet of tokens) {
+  for (const chainName of Object.keys(tokenSet)) {
+    const normalizedName = chainName.toLowerCase();
+    const chainType =
+      chainTypeByName.get(normalizedName) ??
+      (normalizedName === 'bitcoin-runes' ? ChainType.Runes : undefined);
+    if (chainType) {
+      rosenChainTypeByName.set(normalizedName, chainType);
+    }
+  }
+}
+
+export function getChainTypeForRosenChain(chain: string): ChainType {
+  const normalizedName = chain.toLowerCase();
+  const chainType =
+    rosenChainTypeByName.get(normalizedName) ?? chainTypeByName.get(normalizedName);
+  if (!chainType) {
+    throw new Error(`Unknown Rosen chain "${chain}"`);
+  }
+  return chainType;
+}
 
 export function findRosenToken(
   chain: string,
@@ -118,8 +144,8 @@ export class Asset {
 
 export class Event {
     constructor(
-        public sourceChain: string,
-        public destinationChain: string,
+        public sourceChain: ChainType,
+        public destinationChain: ChainType,
         public sourceAddress: string,
         public destinationAddress: string,
         public amount: number,

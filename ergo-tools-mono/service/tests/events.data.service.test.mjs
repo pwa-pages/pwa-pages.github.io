@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SByte, SColl } from '@fleet-sdk/serializer';
+import { of } from 'rxjs';
 import { hotWalletAddress, permitBulkAddresses } from '../src/lib/chain.service.ts';
 import { rs_EventStoreName } from '../src/lib/constants.ts';
 import { EventsDataService } from '../src/lib/events.data.service.ts';
@@ -35,7 +36,7 @@ function setup() {
   const writes = [];
   const service = new EventsDataService({
     addData: async (store, data) => writes.push({ store, data }),
-  });
+  }, { convert: () => of(1) });
   return { service, writes };
 }
 
@@ -52,11 +53,24 @@ test('parses a complete event from a Fleet-serialized R5 register', async () => 
 
   assert.equal(writes.length, 1);
   assert.equal(writes[0].store, rs_EventStoreName);
-  assert.deepEqual({ ...writes[0].data[0] }, {
+  const event = writes[0].data[0];
+  assert.deepEqual({
+    id: event.id,
+    sourceChain: event.sourceChain,
+    destinationChain: event.destinationChain,
+    sourceAddress: event.sourceAddress,
+    destinationAddress: event.destinationAddress,
+    amount: event.amount,
+    bridgeFee: event.bridgeFee,
+    networkFee: event.networkFee,
+    sourceTokenId: event.sourceTokenId,
+    destinationTokenId: event.destinationTokenId,
+    amountUSD: event.amountUSD,
+    amountEUR: event.amountEUR,
+  }, {
     id: 'transaction',
-    sourceTxId: 'source-tx',
-    sourceChain: 'firo',
-    destinationChain: 'binance',
+    sourceChain: 'Firo',
+    destinationChain: 'Binance',
     sourceAddress: 'source-address',
     destinationAddress: 'destination-address',
     amount: 20000000000,
@@ -64,8 +78,8 @@ test('parses a complete event from a Fleet-serialized R5 register', async () => 
     networkFee: 3,
     sourceTokenId: 'source-token',
     destinationTokenId: 'destination-token',
-    sourceBlockId: 'source-block',
-    additionalNumericField: 4,
+    amountUSD: 1,
+    amountEUR: 1,
   });
 });
 
@@ -89,10 +103,32 @@ test('decodes supported numeric forms and UTF-8 byte arrays', async () => {
     await service.addData('', [transaction(data)]);
     const event = writes[0].data[0];
     assert.equal(event.amount, expected);
-    assert.equal(event.sourceChain, 'firo');
-    assert.equal(event.destinationChain, 'binance');
+    assert.equal(event.sourceChain, 'Firo');
+    assert.equal(event.destinationChain, 'Binance');
     assert.equal(event.sourceAddress, 'café');
   }
+});
+
+test('maps token-map chain names to string-valued ChainType values', async () => {
+  const data = [...fields];
+  data[1] = 'bitcoin-runes';
+  data[2] = 'ethereum';
+  const { service, writes } = setup();
+  await service.addData('', [transaction(data)]);
+
+  assert.equal(writes[0].data[0].sourceChain, 'Runes');
+  assert.equal(writes[0].data[0].destinationChain, 'Ethereum');
+});
+
+test('rejects event chains that cannot be mapped to ChainType', async () => {
+  const data = [...fields];
+  data[1] = 'unknown-chain';
+  const { service, writes } = setup();
+  await assert.rejects(
+    service.addData('', [transaction(data)]),
+    /Unknown Rosen chain "unknown-chain"/,
+  );
+  assert.equal(writes.length, 0);
 });
 
 test('filters outputs and uses the first permit input only', async () => {

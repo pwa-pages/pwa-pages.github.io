@@ -109,22 +109,22 @@
   var init_chain_service = __esm({
     "service/src/lib/chain.service.ts"() {
       "use strict";
-      ChainType = /* @__PURE__ */ ((ChainType9) => {
-        ChainType9["Ergo"] = "Ergo";
-        ChainType9["Cardano"] = "Cardano";
-        ChainType9["Bitcoin"] = "Bitcoin";
-        ChainType9["Ethereum"] = "Ethereum";
-        ChainType9["Binance"] = "Binance";
-        ChainType9["Doge"] = "Doge";
-        ChainType9["Runes"] = "Runes";
-        ChainType9["Firo"] = "Firo";
-        ChainType9["Handshake"] = "Handshake";
-        ChainType9["Nervos"] = "Nervos";
-        ChainType9["Base"] = "Base";
-        ChainType9["Monero"] = "Monero";
-        ChainType9["BitcoinCash"] = "BitcoinCash";
-        ChainType9["Zcash"] = "Zcash";
-        return ChainType9;
+      ChainType = /* @__PURE__ */ ((ChainType8) => {
+        ChainType8["Ergo"] = "Ergo";
+        ChainType8["Cardano"] = "Cardano";
+        ChainType8["Bitcoin"] = "Bitcoin";
+        ChainType8["Ethereum"] = "Ethereum";
+        ChainType8["Binance"] = "Binance";
+        ChainType8["Doge"] = "Doge";
+        ChainType8["Runes"] = "Runes";
+        ChainType8["Firo"] = "Firo";
+        ChainType8["Handshake"] = "Handshake";
+        ChainType8["Nervos"] = "Nervos";
+        ChainType8["Base"] = "Base";
+        ChainType8["Monero"] = "Monero";
+        ChainType8["BitcoinCash"] = "BitcoinCash";
+        ChainType8["Zcash"] = "Zcash";
+        return ChainType8;
       })(ChainType || {});
       chainTypeTokens = Object.fromEntries(
         Object.values(ChainType).map(
@@ -5151,6 +5151,14 @@
   });
 
   // service/src/lib/models.ts
+  function getChainTypeForRosenChain(chain2) {
+    const normalizedName = chain2.toLowerCase();
+    const chainType = rosenChainTypeByName.get(normalizedName) ?? chainTypeByName.get(normalizedName);
+    if (!chainType) {
+      throw new Error(`Unknown Rosen chain "${chain2}"`);
+    }
+    return chainType;
+  }
   function findRosenToken(chain2, tokenId) {
     return tokens.find(
       (tokenSet) => tokenSet[chain2]?.tokenId === tokenId
@@ -5184,7 +5192,7 @@
       getChainTypes().map((chainType) => [chainType, getValue(chainType)])
     );
   }
-  var tokens, EventType, Address, Asset, Event, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
+  var tokens, chainTypeByName, rosenChainTypeByName, EventType, Address, Asset, Event, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
   var init_models = __esm({
     "service/src/lib/models.ts"() {
       "use strict";
@@ -5193,6 +5201,19 @@
       init_dist3();
       init_tokensMap();
       tokens = tokensMap_default.tokens;
+      chainTypeByName = new Map(
+        Object.values(ChainType).map((chainType) => [chainType.toLowerCase(), chainType])
+      );
+      rosenChainTypeByName = /* @__PURE__ */ new Map();
+      for (const tokenSet of tokens) {
+        for (const chainName of Object.keys(tokenSet)) {
+          const normalizedName = chainName.toLowerCase();
+          const chainType = chainTypeByName.get(normalizedName) ?? (normalizedName === "bitcoin-runes" ? "Runes" /* Runes */ : void 0);
+          if (chainType) {
+            rosenChainTypeByName.set(normalizedName, chainType);
+          }
+        }
+      }
       EventType = /* @__PURE__ */ ((EventType2) => {
         EventType2["StartFullDownload"] = "StartFullDownload";
         EventType2["EndFullDownload"] = "EndFullDownload";
@@ -9260,9 +9281,15 @@
                 Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
                 PriceService.EUR
               ));
+              const sourceChain = getChainTypeForRosenChain(
+                Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */)
+              );
+              const destinationChain = getChainTypeForRosenChain(
+                Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */)
+              );
               const event = new Event(
-                Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */),
-                Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */),
+                sourceChain,
+                destinationChain,
                 Utils.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
                 Utils.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
                 Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
@@ -33475,6 +33502,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     getChainType: () => getChainType,
     getChainTypeForPermitAddress: () => getChainTypeForPermitAddress,
     getChainTypeForPermitTriggerAddress: () => getChainTypeForPermitTriggerAddress,
+    getChainTypeForRosenChain: () => getChainTypeForRosenChain,
     getChainTypes: () => getChainTypes,
     getPermitCost: () => getPermitCost,
     getUrlConfig: () => getUrlConfig,

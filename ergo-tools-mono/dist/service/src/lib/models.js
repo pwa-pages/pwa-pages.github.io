@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Event = exports.Asset = exports.Address = exports.EventType = void 0;
+exports.getChainTypeForRosenChain = getChainTypeForRosenChain;
 exports.findRosenToken = findRosenToken;
 exports.initializeTransactionRegisters = initializeTransactionRegisters;
 exports.createChainNumber = createChainNumber;
@@ -10,6 +11,26 @@ const constants_1 = require("./constants");
 const serializer_1 = require("@fleet-sdk/serializer");
 const tokensMap_json_1 = tslib_1.__importDefault(require("./rosen/tokensMap.json"));
 const tokens = tokensMap_json_1.default.tokens;
+const chainTypeByName = new Map(Object.values(chain_service_1.ChainType).map((chainType) => [chainType.toLowerCase(), chainType]));
+const rosenChainTypeByName = new Map();
+for (const tokenSet of tokens) {
+    for (const chainName of Object.keys(tokenSet)) {
+        const normalizedName = chainName.toLowerCase();
+        const chainType = chainTypeByName.get(normalizedName) ??
+            (normalizedName === 'bitcoin-runes' ? chain_service_1.ChainType.Runes : undefined);
+        if (chainType) {
+            rosenChainTypeByName.set(normalizedName, chainType);
+        }
+    }
+}
+function getChainTypeForRosenChain(chain) {
+    const normalizedName = chain.toLowerCase();
+    const chainType = rosenChainTypeByName.get(normalizedName) ?? chainTypeByName.get(normalizedName);
+    if (!chainType) {
+        throw new Error(`Unknown Rosen chain "${chain}"`);
+    }
+    return chainType;
+}
 function findRosenToken(chain, tokenId) {
     return tokens.find(tokenSet => tokenSet[chain]?.tokenId === tokenId);
 }

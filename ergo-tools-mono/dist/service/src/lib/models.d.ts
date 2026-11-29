@@ -9,6 +9,7 @@ export interface RosenChainToken {
     extra: Record<string, unknown>;
 }
 export type RosenTokenSet = Partial<Record<string, RosenChainToken>>;
+export declare function getChainTypeForRosenChain(chain: string): ChainType;
 export declare function findRosenToken(chain: string, tokenId: string): RosenTokenSet | undefined;
 export declare enum EventType {
     StartFullDownload = "StartFullDownload",
@@ -63,8 +64,8 @@ export declare class Asset {
     constructor(amount: number, name: string, decimals: number, type: string, tokenId: string | null);
 }
 export declare class Event {
-    sourceChain: string;
-    destinationChain: string;
+    sourceChain: ChainType;
+    destinationChain: ChainType;
     sourceAddress: string;
     destinationAddress: string;
     amount: number;
@@ -76,7 +77,7 @@ export declare class Event {
     amountUSD: number;
     amountEUR: number;
     date: Date;
-    constructor(sourceChain: string, destinationChain: string, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, networkFee: number, id: string, amountUSD: number, amountEUR: number, date: Date);
+    constructor(sourceChain: ChainType, destinationChain: ChainType, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, networkFee: number, id: string, amountUSD: number, amountEUR: number, date: Date);
 }
 export declare class Input {
     outputAddress: string;

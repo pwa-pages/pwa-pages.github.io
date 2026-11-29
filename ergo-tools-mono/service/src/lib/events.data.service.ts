@@ -1,7 +1,7 @@
 import { IStorageService, rs_EventStoreName } from "./constants";
 import { hotWalletAddress, permitBulkAddresses } from "./chain.service";
 import { DataService } from "./data.service";
-import { Event, EventType, TransactionItem } from "./models";
+import { Event, EventType, getChainTypeForRosenChain, TransactionItem } from "./models";
 import { EventSender } from "./process.event.service";
 import { PriceService } from "./price.service";
 import { firstValueFrom } from "rxjs";
@@ -86,9 +86,15 @@ export class EventsDataService extends DataService<Event> {
           PriceService.EUR
         ));
 
-        const event = new Event(
+        const sourceChain = getChainTypeForRosenChain(
           Utils.readTextField(fields[EventField.SourceChain], transaction.id, output.boxId, EventField.SourceChain),
+        );
+        const destinationChain = getChainTypeForRosenChain(
           Utils.readTextField(fields[EventField.DestinationChain], transaction.id, output.boxId, EventField.DestinationChain),
+        );
+        const event = new Event(
+          sourceChain,
+          destinationChain,
           Utils.readTextField(fields[EventField.SourceAddress], transaction.id, output.boxId, EventField.SourceAddress),
           Utils.readTextField(fields[EventField.DestinationAddress], transaction.id, output.boxId, EventField.DestinationAddress),
           Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount),
