@@ -115,7 +115,8 @@ class RewardDataService extends data_service_1.DataService {
                         accumulatedAmount: amount,
                         amount: asset.amount / Math.pow(10, asset.decimals),
                         chainType: input.chainType ?? (0, chain_service_1.getChainType)(input.address),
-                        outputCreatedAt: 0
+                        outputCreatedAt: 0,
+                        additionalRegisters: null,
                     });
                 });
             });

@@ -69,13 +69,13 @@ export class PermitsDataService extends DataService<PermitTx> {
     chainType: ChainType,
   ): PermitTx {
 
-  
+
     for (const [key, triggerAddress] of Object.entries(permitTriggerAddresses)) {
       if (triggerAddress === address) {
         address = `trigger_address_${key}`;
         break;
       }
-    }  
+    }
 
     for (const [key, bulkAddress] of Object.entries(permitBulkAddresses)) {
       if (bulkAddress === address) {
@@ -90,7 +90,7 @@ export class PermitsDataService extends DataService<PermitTx> {
         break;
       }
     }
-      
+
 
     return {
       id: this.createUniqueId(boxId, transactionId, transactionAddress),
@@ -114,7 +114,7 @@ export class PermitsDataService extends DataService<PermitTx> {
 
   private async getWatcherPermits(): Promise<PermitTx[]> {
     const permitsPromise = this.storageService.getData<PermitTx>(this.storeName);
-    
+
     try {
       const permits = await permitsPromise;
 
@@ -190,7 +190,7 @@ export class PermitsDataService extends DataService<PermitTx> {
 
 
         var json = (await boxes).filter(ob => ob.address === address);
- 
+
 
         var key = "bulk_address_" + chainType;
 
@@ -267,7 +267,7 @@ export class PermitsDataService extends DataService<PermitTx> {
     var permitBulkAddressSet = new Set(Object.values(permitBulkAddresses));
     for (const permit of addressPermits) {
 
-      if(permit.address.startsWith("trigger_address")) {
+      if (permit.address.startsWith("trigger_address")) {
         continue;
       }
 
@@ -277,10 +277,10 @@ export class PermitsDataService extends DataService<PermitTx> {
         ),
       );
       let foundResolved = false;
-  
+
       for (const output of outputs) {
         let cnt = boxIdMap[output.boxId] ?? [];
-        
+
         if (cnt.length >= 2) {
           foundResolved = true;
 

@@ -1,7 +1,7 @@
 import { getUrlConfig, rs_AddressDataStoreName, rs_FullDownloadsBatchSize, rs_InitialNDownloads, rs_StartFrom, UrlAction } from "./constants";
 import { DataService } from "./data.service";
 import { DownloadStatusServiceContract } from "./download.status.service";
-import { FetchTransactionsResponse, Address, TransactionItem, EventType } from "./models";
+import { FetchTransactionsResponse, Address, TransactionItem, EventType, initializeTransactionRegisters } from "./models";
 import { EventSender } from "./process.event.service";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -84,6 +84,9 @@ export class TransactionDownloadService<T> {
 
       const response: FetchTransactionsResponse =
         await this.fetchTransactions(url);
+
+      initializeTransactionRegisters(response.items);
+
       const result: FetchTransactionsResponse = {
         transactions: response.items,
         total: response.total,

@@ -1,9 +1,21 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WatchersStats = exports.WatchersAmounts = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Asset = exports.Address = exports.EventType = void 0;
+exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Asset = exports.Address = exports.EventType = void 0;
+exports.getTokenMap = getTokenMap;
+exports.initializeTransactionRegisters = initializeTransactionRegisters;
 exports.createChainNumber = createChainNumber;
+const tslib_1 = require("tslib");
 const chain_service_1 = require("./chain.service");
 const constants_1 = require("./constants");
+const serializer_1 = require("@fleet-sdk/serializer");
+const tokenMap_js_1 = require("@rosen-bridge/tokens/dist/tokenMap.js");
+const tokensMap_json_1 = tslib_1.__importDefault(require("./rosen/tokensMap.json"));
+const tokenMap = new tokenMap_js_1.TokenMap();
+const ready = tokenMap.updateConfigByJson(tokensMap_json_1.default.tokens);
+async function getTokenMap() {
+    await ready;
+    return tokenMap;
+}
 var EventType;
 (function (EventType) {
     EventType["StartFullDownload"] = "StartFullDownload";
@@ -73,6 +85,7 @@ class Input {
         this.accumulatedAmount = accumulatedAmount;
         this.amount = amount;
         this.chainType = chainType;
+        this.additionalRegisters = null;
     }
 }
 exports.Input = Input;
@@ -154,6 +167,43 @@ class ChainChartPerformance {
     }
 }
 exports.ChainChartPerformance = ChainChartPerformance;
+function initializeTransactionRegisters(transactions) {
+    for (const tx of transactions) {
+        for (const box of [...tx.inputs, ...tx.outputs]) {
+            const registers = box.additionalRegisters;
+            if (!registers)
+                continue;
+            for (const key of Object.keys(registers)) {
+                const id = key;
+                const register = registers[id];
+                if (register && !(register instanceof Register)) {
+                    registers[id] = new Register(register.serializedValue);
+                }
+            }
+        }
+    }
+    return transactions;
+}
+class Register {
+    constructor(serializedValue = null) {
+        this.decodedValue = undefined;
+        this.serializedValue = null;
+        this.serializedValue = serializedValue;
+    }
+    get value() {
+        if (this.decodedValue === undefined) {
+            this.decodedValue = this.deserialize();
+        }
+        return this.decodedValue;
+    }
+    deserialize() {
+        if (!this.serializedValue) {
+            return null;
+        }
+        return serializer_1.SConstant.from(this.serializedValue);
+    }
+}
+exports.Register = Register;
 function createChainNumber() {
     return Object.fromEntries((0, chain_service_1.getChainTypes)().map((key) => [key, undefined]));
 }

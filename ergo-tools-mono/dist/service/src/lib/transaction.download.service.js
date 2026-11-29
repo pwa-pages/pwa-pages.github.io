@@ -64,6 +64,7 @@ class TransactionDownloadService {
             const url = `https://${(0, constants_1.getUrlConfig)(urlAction).url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await this.fetchTransactions(url);
+            (0, models_1.initializeTransactionRegisters)(response.items);
             const result = {
                 transactions: response.items,
                 total: response.total,

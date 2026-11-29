@@ -1,5 +1,22 @@
 import { ChainType, getChainTypes } from "./chain.service";
 import { getPermitCost, rs_WatcherCollateralERG, rs_WatcherCollateralRSN, Currency } from "./constants";
+import { SConstant } from '@fleet-sdk/serializer';
+import { TokenMap } from '@rosen-bridge/tokens/dist/tokenMap.js';
+import type { RosenTokens } from '@rosen-bridge/tokens/dist/types.js';
+import tokensMap from './rosen/tokensMap.json';
+
+const tokenMap = new TokenMap();
+
+const ready = tokenMap.updateConfigByJson(
+  tokensMap.tokens as unknown as RosenTokens
+);
+
+export async function getTokenMap(): Promise<TokenMap> {
+  await ready;
+  return tokenMap;
+}
+
+
 
 export enum EventType {
   StartFullDownload = 'StartFullDownload',
@@ -96,6 +113,7 @@ export class Input {
     accumulatedAmount?: number;
     amount?: number;
     chainType?: string | null;
+    additionalRegisters: AdditionalRegisters | null;
 
     constructor(
         inputDate: Date,
@@ -116,7 +134,8 @@ export class Input {
         this.address = address;
         this.accumulatedAmount = accumulatedAmount;
         this.amount = amount;
-        this.chainType = chainType;
+        this.chainType = chainType; 
+        this.additionalRegisters = null;
     }
 }
 
@@ -328,6 +347,71 @@ export interface Output {
   outputDate: Date;
   assets: Asset[];
   address: string;
+  additionalRegisters: AdditionalRegisters;
+}
+
+export interface AdditionalRegisters {
+  R0: Register | null,
+  R1: Register | null,
+  R2: Register | null,
+  R3: Register | null,
+  R4: Register | null,
+  R5: Register | null,
+  R6: Register | null,
+  R7: Register | null,
+  R8: Register | null,
+  R9: Register | null
+}
+
+export function initializeTransactionRegisters(
+  transactions: TransactionItem[]
+): TransactionItem[] {
+
+  for (const tx of transactions) {
+    for (const box of [...tx.inputs, ...tx.outputs]) {
+      const registers = box.additionalRegisters;
+
+      if (!registers) continue;
+
+      for (const key of Object.keys(registers)) {
+        const id = key as keyof AdditionalRegisters;
+        const register = registers[id];
+
+        if (register && !(register instanceof Register)) {
+          registers[id] = new Register(
+            (register as Register).serializedValue
+          );
+        }
+      }
+    }
+  }
+
+  return transactions;
+}
+
+export class Register {
+  decodedValue: SConstant | null | undefined = undefined;
+  constructor(serializedValue: string | null = null) {
+    this.serializedValue = serializedValue;
+
+  }
+  serializedValue: string | null = null;
+ 
+  public get value(): SConstant | null {
+    if (this.decodedValue === undefined) {
+      this.decodedValue = this.deserialize();
+    }
+
+    return this.decodedValue;
+  }
+
+  private deserialize(): SConstant | null {
+    if (!this.serializedValue) {
+      return null;
+    }
+
+    return SConstant.from(this.serializedValue);
+  }
 }
 
 export function createChainNumber(): Record<string, number | undefined> {

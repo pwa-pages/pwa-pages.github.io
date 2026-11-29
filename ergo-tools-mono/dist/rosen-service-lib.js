@@ -75,32 +75,32 @@
   }
   function getChainType(address) {
     if (!address) return void 0;
-    for (const [chain, addr] of Object.entries(rewardAddresses)) {
+    for (const [chain2, addr] of Object.entries(rewardAddresses)) {
       if (addr === address) {
-        return chain;
+        return chain2;
       }
     }
-    for (const [chain, addr] of Object.entries(rewardAddressesV2)) {
+    for (const [chain2, addr] of Object.entries(rewardAddressesV2)) {
       if (addr === address) {
-        return chain;
+        return chain2;
       }
     }
     return null;
   }
   function getChainTypeForPermitAddress(address) {
     if (!address) return void 0;
-    for (const [chain, addr] of Object.entries(permitAddresses)) {
+    for (const [chain2, addr] of Object.entries(permitAddresses)) {
       if (addr === address) {
-        return chain;
+        return chain2;
       }
     }
     return null;
   }
   function getChainTypeForPermitTriggerAddress(address) {
     if (!address) return void 0;
-    for (const [chain, addr] of Object.entries(permitTriggerAddresses)) {
+    for (const [chain2, addr] of Object.entries(permitTriggerAddresses)) {
       if (addr === address) {
-        return chain;
+        return chain2;
       }
     }
     return null;
@@ -128,12 +128,12 @@
       })(ChainType || {});
       chainTypeTokens = Object.fromEntries(
         Object.values(ChainType).map(
-          (chain) => chain === "Runes" /* Runes */ ? [chain, `rspv3BitcoinRunesRWT`] : [chain, `rspv3${chain}RWT`]
+          (chain2) => chain2 === "Runes" /* Runes */ ? [chain2, `rspv3BitcoinRunesRWT`] : [chain2, `rspv3${chain2}RWT`]
         )
       );
       chainTypeWatcherIdentifier = Object.fromEntries(
         Object.values(ChainType).map(
-          (chain) => chain === "Runes" /* Runes */ ? [chain, `rspv3BitcoinRunesAWC`] : [chain, `rspv3${chain}AWC`]
+          (chain2) => chain2 === "Runes" /* Runes */ ? [chain2, `rspv3BitcoinRunesAWC`] : [chain2, `rspv3${chain2}AWC`]
         )
       );
       rwtTokenIds = {
@@ -385,7 +385,5217 @@
     }
   });
 
+  // node_modules/@fleet-sdk/common/dist/index.mjs
+  function assert(condition, error) {
+    if (condition) return;
+    let err = void 0;
+    switch (typeof error) {
+      case "string":
+        err = new Error(error);
+        break;
+      case "function":
+        err = new Error(error());
+        break;
+      default:
+        err = error;
+    }
+    throw err;
+  }
+  function assertTypeOf(obj, expected) {
+    const type = typeof obj;
+    if (type !== expected) {
+      throw new Error(`Expected an object of type '${expected}', got '${type}'.`);
+    }
+  }
+  function getTypeName(value) {
+    if (value === null) return "null";
+    const type = typeof value;
+    return type === "object" || type === "function" ? Object.prototype.toString.call(value).slice(8, -1) : type;
+  }
+  function assertInstanceOf(obj, expected) {
+    const condition = obj instanceof expected;
+    if (!condition) {
+      throw new Error(`Expected an instance of '${expected.name}', got '${getTypeName(obj)}'.`);
+    }
+  }
+  function isEmpty(target) {
+    if (!target) return true;
+    return Array.isArray(target) ? target.length === 0 : Object.keys(target).length === 0;
+  }
+  function isUndefined(v) {
+    return v === void 0 || v === null || Number.isNaN(v);
+  }
+  function isDefined(v) {
+    return !isUndefined(v);
+  }
+  function first(array) {
+    if (!array) return void 0;
+    assert(array.length > 0, "Empty array.");
+    return array[0];
+  }
+  function last(array) {
+    if (!array) return void 0;
+    assert(array.length > 0, "Empty array.");
+    return at(array, -1);
+  }
+  function at(array, index) {
+    const len = array?.length;
+    if (!len) return void 0;
+    if (index < 0) {
+      index += len;
+    }
+    return array[index];
+  }
+  function startsWith(array, target, offset = 0) {
+    if (array === target) return true;
+    if (target.length > array.length) return false;
+    for (let i = 0; i < target.length; i++) {
+      if (target[i] !== array[i + offset]) return false;
+    }
+    return true;
+  }
+  function ensureBigInt(number) {
+    return typeof number === "bigint" ? number : BigInt(number);
+  }
+  var _0n, _1n, _2n, _7n, _10n, _63n, _127n, _128n, ergoTreeHeaderFlags, FEE_CONTRACT, RECOMMENDED_MIN_FEE_VALUE;
+  var init_dist = __esm({
+    "node_modules/@fleet-sdk/common/dist/index.mjs"() {
+      "use strict";
+      _0n = BigInt(0);
+      _1n = BigInt(1);
+      _2n = BigInt(2);
+      _7n = BigInt(7);
+      _10n = BigInt(10);
+      _63n = BigInt(63);
+      _127n = BigInt(127);
+      _128n = BigInt(128);
+      ergoTreeHeaderFlags = {
+        sizeInclusion: 8,
+        constantSegregation: 16
+      };
+      FEE_CONTRACT = "1005040004000e36100204a00b08cd0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ea02d192a39a8cc7a701730073011001020402d19683030193a38cc7b2a57300000193c2b2a57301007473027303830108cdeeac93b1a57304";
+      RECOMMENDED_MIN_FEE_VALUE = BigInt(11e5);
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/utils.js
+  function isBytes(a) {
+    return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
+  }
+  function anumber(n) {
+    if (!Number.isSafeInteger(n) || n < 0)
+      throw new Error("positive integer expected, got " + n);
+  }
+  function abytes(b, ...lengths) {
+    if (!isBytes(b))
+      throw new Error("Uint8Array expected");
+    if (lengths.length > 0 && !lengths.includes(b.length))
+      throw new Error("Uint8Array expected of length " + lengths + ", got length=" + b.length);
+  }
+  function aexists(instance, checkFinished = true) {
+    if (instance.destroyed)
+      throw new Error("Hash instance has been destroyed");
+    if (checkFinished && instance.finished)
+      throw new Error("Hash#digest() has already been called");
+  }
+  function aoutput(out, instance) {
+    abytes(out);
+    const min = instance.outputLen;
+    if (out.length < min) {
+      throw new Error("digestInto() expects output buffer of length at least " + min);
+    }
+  }
+  function u32(arr) {
+    return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+  }
+  function clean(...arrays) {
+    for (let i = 0; i < arrays.length; i++) {
+      arrays[i].fill(0);
+    }
+  }
+  function createView(arr) {
+    return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+  }
+  function rotr(word, shift) {
+    return word << 32 - shift | word >>> shift;
+  }
+  function byteSwap(word) {
+    return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
+  }
+  function byteSwap32(arr) {
+    for (let i = 0; i < arr.length; i++) {
+      arr[i] = byteSwap(arr[i]);
+    }
+    return arr;
+  }
+  function utf8ToBytes(str) {
+    if (typeof str !== "string")
+      throw new Error("string expected");
+    return new Uint8Array(new TextEncoder().encode(str));
+  }
+  function toBytes(data) {
+    if (typeof data === "string")
+      data = utf8ToBytes(data);
+    abytes(data);
+    return data;
+  }
+  function createHasher(hashCons) {
+    const hashC = (msg) => hashCons().update(toBytes(msg)).digest();
+    const tmp = hashCons();
+    hashC.outputLen = tmp.outputLen;
+    hashC.blockLen = tmp.blockLen;
+    hashC.create = () => hashCons();
+    return hashC;
+  }
+  function createOptHasher(hashCons) {
+    const hashC = (msg, opts) => hashCons(opts).update(toBytes(msg)).digest();
+    const tmp = hashCons({});
+    hashC.outputLen = tmp.outputLen;
+    hashC.blockLen = tmp.blockLen;
+    hashC.create = (opts) => hashCons(opts);
+    return hashC;
+  }
+  var isLE, swap8IfBE, swap32IfBE, Hash;
+  var init_utils = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/utils.js"() {
+      "use strict";
+      isLE = /* @__PURE__ */ (() => new Uint8Array(new Uint32Array([287454020]).buffer)[0] === 68)();
+      swap8IfBE = isLE ? (n) => n : (n) => byteSwap(n);
+      swap32IfBE = isLE ? (u2) => u2 : byteSwap32;
+      Hash = class {
+      };
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/_blake.js
+  var BSIGMA;
+  var init_blake = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/_blake.js"() {
+      "use strict";
+      BSIGMA = /* @__PURE__ */ Uint8Array.from([
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        14,
+        10,
+        4,
+        8,
+        9,
+        15,
+        13,
+        6,
+        1,
+        12,
+        0,
+        2,
+        11,
+        7,
+        5,
+        3,
+        11,
+        8,
+        12,
+        0,
+        5,
+        2,
+        15,
+        13,
+        10,
+        14,
+        3,
+        6,
+        7,
+        1,
+        9,
+        4,
+        7,
+        9,
+        3,
+        1,
+        13,
+        12,
+        11,
+        14,
+        2,
+        6,
+        5,
+        10,
+        4,
+        0,
+        15,
+        8,
+        9,
+        0,
+        5,
+        7,
+        2,
+        4,
+        10,
+        15,
+        14,
+        1,
+        11,
+        12,
+        6,
+        8,
+        3,
+        13,
+        2,
+        12,
+        6,
+        10,
+        0,
+        11,
+        8,
+        3,
+        4,
+        13,
+        7,
+        5,
+        15,
+        14,
+        1,
+        9,
+        12,
+        5,
+        1,
+        15,
+        14,
+        13,
+        4,
+        10,
+        0,
+        7,
+        6,
+        3,
+        9,
+        2,
+        8,
+        11,
+        13,
+        11,
+        7,
+        14,
+        12,
+        1,
+        3,
+        9,
+        5,
+        0,
+        15,
+        4,
+        8,
+        6,
+        2,
+        10,
+        6,
+        15,
+        14,
+        9,
+        11,
+        3,
+        0,
+        8,
+        12,
+        2,
+        13,
+        7,
+        1,
+        4,
+        10,
+        5,
+        10,
+        2,
+        8,
+        4,
+        7,
+        6,
+        1,
+        5,
+        15,
+        11,
+        9,
+        14,
+        3,
+        12,
+        13,
+        0,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        14,
+        10,
+        4,
+        8,
+        9,
+        15,
+        13,
+        6,
+        1,
+        12,
+        0,
+        2,
+        11,
+        7,
+        5,
+        3,
+        // Blake1, unused in others
+        11,
+        8,
+        12,
+        0,
+        5,
+        2,
+        15,
+        13,
+        10,
+        14,
+        3,
+        6,
+        7,
+        1,
+        9,
+        4,
+        7,
+        9,
+        3,
+        1,
+        13,
+        12,
+        11,
+        14,
+        2,
+        6,
+        5,
+        10,
+        4,
+        0,
+        15,
+        8,
+        9,
+        0,
+        5,
+        7,
+        2,
+        4,
+        10,
+        15,
+        14,
+        1,
+        11,
+        12,
+        6,
+        8,
+        3,
+        13,
+        2,
+        12,
+        6,
+        10,
+        0,
+        11,
+        8,
+        3,
+        4,
+        13,
+        7,
+        5,
+        15,
+        14,
+        1,
+        9
+      ]);
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/_md.js
+  function setBigUint64(view, byteOffset, value, isLE2) {
+    if (typeof view.setBigUint64 === "function")
+      return view.setBigUint64(byteOffset, value, isLE2);
+    const _32n2 = BigInt(32);
+    const _u32_max = BigInt(4294967295);
+    const wh = Number(value >> _32n2 & _u32_max);
+    const wl = Number(value & _u32_max);
+    const h = isLE2 ? 4 : 0;
+    const l = isLE2 ? 0 : 4;
+    view.setUint32(byteOffset + h, wh, isLE2);
+    view.setUint32(byteOffset + l, wl, isLE2);
+  }
+  function Chi(a, b, c) {
+    return a & b ^ ~a & c;
+  }
+  function Maj(a, b, c) {
+    return a & b ^ a & c ^ b & c;
+  }
+  var HashMD, SHA256_IV;
+  var init_md = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/_md.js"() {
+      "use strict";
+      init_utils();
+      HashMD = class extends Hash {
+        constructor(blockLen, outputLen, padOffset, isLE2) {
+          super();
+          this.finished = false;
+          this.length = 0;
+          this.pos = 0;
+          this.destroyed = false;
+          this.blockLen = blockLen;
+          this.outputLen = outputLen;
+          this.padOffset = padOffset;
+          this.isLE = isLE2;
+          this.buffer = new Uint8Array(blockLen);
+          this.view = createView(this.buffer);
+        }
+        update(data) {
+          aexists(this);
+          data = toBytes(data);
+          abytes(data);
+          const { view, buffer, blockLen } = this;
+          const len = data.length;
+          for (let pos = 0; pos < len; ) {
+            const take = Math.min(blockLen - this.pos, len - pos);
+            if (take === blockLen) {
+              const dataView = createView(data);
+              for (; blockLen <= len - pos; pos += blockLen)
+                this.process(dataView, pos);
+              continue;
+            }
+            buffer.set(data.subarray(pos, pos + take), this.pos);
+            this.pos += take;
+            pos += take;
+            if (this.pos === blockLen) {
+              this.process(view, 0);
+              this.pos = 0;
+            }
+          }
+          this.length += data.length;
+          this.roundClean();
+          return this;
+        }
+        digestInto(out) {
+          aexists(this);
+          aoutput(out, this);
+          this.finished = true;
+          const { buffer, view, blockLen, isLE: isLE2 } = this;
+          let { pos } = this;
+          buffer[pos++] = 128;
+          clean(this.buffer.subarray(pos));
+          if (this.padOffset > blockLen - pos) {
+            this.process(view, 0);
+            pos = 0;
+          }
+          for (let i = pos; i < blockLen; i++)
+            buffer[i] = 0;
+          setBigUint64(view, blockLen - 8, BigInt(this.length * 8), isLE2);
+          this.process(view, 0);
+          const oview = createView(out);
+          const len = this.outputLen;
+          if (len % 4)
+            throw new Error("_sha2: outputLen should be aligned to 32bit");
+          const outLen = len / 4;
+          const state = this.get();
+          if (outLen > state.length)
+            throw new Error("_sha2: outputLen bigger than state");
+          for (let i = 0; i < outLen; i++)
+            oview.setUint32(4 * i, state[i], isLE2);
+        }
+        digest() {
+          const { buffer, outputLen } = this;
+          this.digestInto(buffer);
+          const res = buffer.slice(0, outputLen);
+          this.destroy();
+          return res;
+        }
+        _cloneInto(to) {
+          to || (to = new this.constructor());
+          to.set(...this.get());
+          const { blockLen, buffer, length, finished, destroyed, pos } = this;
+          to.destroyed = destroyed;
+          to.finished = finished;
+          to.length = length;
+          to.pos = pos;
+          if (length % blockLen)
+            to.buffer.set(buffer);
+          return to;
+        }
+        clone() {
+          return this._cloneInto();
+        }
+      };
+      SHA256_IV = /* @__PURE__ */ Uint32Array.from([
+        1779033703,
+        3144134277,
+        1013904242,
+        2773480762,
+        1359893119,
+        2600822924,
+        528734635,
+        1541459225
+      ]);
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/_u64.js
+  function fromBig(n, le = false) {
+    if (le)
+      return { h: Number(n & U32_MASK64), l: Number(n >> _32n & U32_MASK64) };
+    return { h: Number(n >> _32n & U32_MASK64) | 0, l: Number(n & U32_MASK64) | 0 };
+  }
+  function add(Ah, Al, Bh, Bl) {
+    const l = (Al >>> 0) + (Bl >>> 0);
+    return { h: Ah + Bh + (l / 2 ** 32 | 0) | 0, l: l | 0 };
+  }
+  var U32_MASK64, _32n, rotrSH, rotrSL, rotrBH, rotrBL, rotr32H, rotr32L, add3L, add3H;
+  var init_u64 = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/_u64.js"() {
+      "use strict";
+      U32_MASK64 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
+      _32n = /* @__PURE__ */ BigInt(32);
+      rotrSH = (h, l, s) => h >>> s | l << 32 - s;
+      rotrSL = (h, l, s) => h << 32 - s | l >>> s;
+      rotrBH = (h, l, s) => h << 64 - s | l >>> s - 32;
+      rotrBL = (h, l, s) => h >>> s - 32 | l << 64 - s;
+      rotr32H = (_h, l) => l;
+      rotr32L = (h, _l) => h;
+      add3L = (Al, Bl, Cl) => (Al >>> 0) + (Bl >>> 0) + (Cl >>> 0);
+      add3H = (low, Ah, Bh, Ch) => Ah + Bh + Ch + (low / 2 ** 32 | 0) | 0;
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/blake2.js
+  function G1b(a, b, c, d, msg, x) {
+    const Xl = msg[x], Xh = msg[x + 1];
+    let Al = BBUF[2 * a], Ah = BBUF[2 * a + 1];
+    let Bl = BBUF[2 * b], Bh = BBUF[2 * b + 1];
+    let Cl = BBUF[2 * c], Ch = BBUF[2 * c + 1];
+    let Dl = BBUF[2 * d], Dh = BBUF[2 * d + 1];
+    let ll = add3L(Al, Bl, Xl);
+    Ah = add3H(ll, Ah, Bh, Xh);
+    Al = ll | 0;
+    ({ Dh, Dl } = { Dh: Dh ^ Ah, Dl: Dl ^ Al });
+    ({ Dh, Dl } = { Dh: rotr32H(Dh, Dl), Dl: rotr32L(Dh, Dl) });
+    ({ h: Ch, l: Cl } = add(Ch, Cl, Dh, Dl));
+    ({ Bh, Bl } = { Bh: Bh ^ Ch, Bl: Bl ^ Cl });
+    ({ Bh, Bl } = { Bh: rotrSH(Bh, Bl, 24), Bl: rotrSL(Bh, Bl, 24) });
+    BBUF[2 * a] = Al, BBUF[2 * a + 1] = Ah;
+    BBUF[2 * b] = Bl, BBUF[2 * b + 1] = Bh;
+    BBUF[2 * c] = Cl, BBUF[2 * c + 1] = Ch;
+    BBUF[2 * d] = Dl, BBUF[2 * d + 1] = Dh;
+  }
+  function G2b(a, b, c, d, msg, x) {
+    const Xl = msg[x], Xh = msg[x + 1];
+    let Al = BBUF[2 * a], Ah = BBUF[2 * a + 1];
+    let Bl = BBUF[2 * b], Bh = BBUF[2 * b + 1];
+    let Cl = BBUF[2 * c], Ch = BBUF[2 * c + 1];
+    let Dl = BBUF[2 * d], Dh = BBUF[2 * d + 1];
+    let ll = add3L(Al, Bl, Xl);
+    Ah = add3H(ll, Ah, Bh, Xh);
+    Al = ll | 0;
+    ({ Dh, Dl } = { Dh: Dh ^ Ah, Dl: Dl ^ Al });
+    ({ Dh, Dl } = { Dh: rotrSH(Dh, Dl, 16), Dl: rotrSL(Dh, Dl, 16) });
+    ({ h: Ch, l: Cl } = add(Ch, Cl, Dh, Dl));
+    ({ Bh, Bl } = { Bh: Bh ^ Ch, Bl: Bl ^ Cl });
+    ({ Bh, Bl } = { Bh: rotrBH(Bh, Bl, 63), Bl: rotrBL(Bh, Bl, 63) });
+    BBUF[2 * a] = Al, BBUF[2 * a + 1] = Ah;
+    BBUF[2 * b] = Bl, BBUF[2 * b + 1] = Bh;
+    BBUF[2 * c] = Cl, BBUF[2 * c + 1] = Ch;
+    BBUF[2 * d] = Dl, BBUF[2 * d + 1] = Dh;
+  }
+  function checkBlake2Opts(outputLen, opts = {}, keyLen, saltLen, persLen) {
+    anumber(keyLen);
+    if (outputLen < 0 || outputLen > keyLen)
+      throw new Error("outputLen bigger than keyLen");
+    const { key, salt, personalization } = opts;
+    if (key !== void 0 && (key.length < 1 || key.length > keyLen))
+      throw new Error("key length must be undefined or 1.." + keyLen);
+    if (salt !== void 0 && salt.length !== saltLen)
+      throw new Error("salt must be undefined or " + saltLen);
+    if (personalization !== void 0 && personalization.length !== persLen)
+      throw new Error("personalization must be undefined or " + persLen);
+  }
+  var B2B_IV, BBUF, BLAKE2, BLAKE2b, blake2b;
+  var init_blake2 = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/blake2.js"() {
+      "use strict";
+      init_blake();
+      init_u64();
+      init_utils();
+      B2B_IV = /* @__PURE__ */ Uint32Array.from([
+        4089235720,
+        1779033703,
+        2227873595,
+        3144134277,
+        4271175723,
+        1013904242,
+        1595750129,
+        2773480762,
+        2917565137,
+        1359893119,
+        725511199,
+        2600822924,
+        4215389547,
+        528734635,
+        327033209,
+        1541459225
+      ]);
+      BBUF = /* @__PURE__ */ new Uint32Array(32);
+      BLAKE2 = class extends Hash {
+        constructor(blockLen, outputLen) {
+          super();
+          this.finished = false;
+          this.destroyed = false;
+          this.length = 0;
+          this.pos = 0;
+          anumber(blockLen);
+          anumber(outputLen);
+          this.blockLen = blockLen;
+          this.outputLen = outputLen;
+          this.buffer = new Uint8Array(blockLen);
+          this.buffer32 = u32(this.buffer);
+        }
+        update(data) {
+          aexists(this);
+          data = toBytes(data);
+          abytes(data);
+          const { blockLen, buffer, buffer32 } = this;
+          const len = data.length;
+          const offset = data.byteOffset;
+          const buf = data.buffer;
+          for (let pos = 0; pos < len; ) {
+            if (this.pos === blockLen) {
+              swap32IfBE(buffer32);
+              this.compress(buffer32, 0, false);
+              swap32IfBE(buffer32);
+              this.pos = 0;
+            }
+            const take = Math.min(blockLen - this.pos, len - pos);
+            const dataOffset = offset + pos;
+            if (take === blockLen && !(dataOffset % 4) && pos + take < len) {
+              const data32 = new Uint32Array(buf, dataOffset, Math.floor((len - pos) / 4));
+              swap32IfBE(data32);
+              for (let pos32 = 0; pos + blockLen < len; pos32 += buffer32.length, pos += blockLen) {
+                this.length += blockLen;
+                this.compress(data32, pos32, false);
+              }
+              swap32IfBE(data32);
+              continue;
+            }
+            buffer.set(data.subarray(pos, pos + take), this.pos);
+            this.pos += take;
+            this.length += take;
+            pos += take;
+          }
+          return this;
+        }
+        digestInto(out) {
+          aexists(this);
+          aoutput(out, this);
+          const { pos, buffer32 } = this;
+          this.finished = true;
+          clean(this.buffer.subarray(pos));
+          swap32IfBE(buffer32);
+          this.compress(buffer32, 0, true);
+          swap32IfBE(buffer32);
+          const out32 = u32(out);
+          this.get().forEach((v, i) => out32[i] = swap8IfBE(v));
+        }
+        digest() {
+          const { buffer, outputLen } = this;
+          this.digestInto(buffer);
+          const res = buffer.slice(0, outputLen);
+          this.destroy();
+          return res;
+        }
+        _cloneInto(to) {
+          const { buffer, length, finished, destroyed, outputLen, pos } = this;
+          to || (to = new this.constructor({ dkLen: outputLen }));
+          to.set(...this.get());
+          to.buffer.set(buffer);
+          to.destroyed = destroyed;
+          to.finished = finished;
+          to.length = length;
+          to.pos = pos;
+          to.outputLen = outputLen;
+          return to;
+        }
+        clone() {
+          return this._cloneInto();
+        }
+      };
+      BLAKE2b = class extends BLAKE2 {
+        constructor(opts = {}) {
+          const olen = opts.dkLen === void 0 ? 64 : opts.dkLen;
+          super(128, olen);
+          this.v0l = B2B_IV[0] | 0;
+          this.v0h = B2B_IV[1] | 0;
+          this.v1l = B2B_IV[2] | 0;
+          this.v1h = B2B_IV[3] | 0;
+          this.v2l = B2B_IV[4] | 0;
+          this.v2h = B2B_IV[5] | 0;
+          this.v3l = B2B_IV[6] | 0;
+          this.v3h = B2B_IV[7] | 0;
+          this.v4l = B2B_IV[8] | 0;
+          this.v4h = B2B_IV[9] | 0;
+          this.v5l = B2B_IV[10] | 0;
+          this.v5h = B2B_IV[11] | 0;
+          this.v6l = B2B_IV[12] | 0;
+          this.v6h = B2B_IV[13] | 0;
+          this.v7l = B2B_IV[14] | 0;
+          this.v7h = B2B_IV[15] | 0;
+          checkBlake2Opts(olen, opts, 64, 16, 16);
+          let { key, personalization, salt } = opts;
+          let keyLength = 0;
+          if (key !== void 0) {
+            key = toBytes(key);
+            keyLength = key.length;
+          }
+          this.v0l ^= this.outputLen | keyLength << 8 | 1 << 16 | 1 << 24;
+          if (salt !== void 0) {
+            salt = toBytes(salt);
+            const slt = u32(salt);
+            this.v4l ^= swap8IfBE(slt[0]);
+            this.v4h ^= swap8IfBE(slt[1]);
+            this.v5l ^= swap8IfBE(slt[2]);
+            this.v5h ^= swap8IfBE(slt[3]);
+          }
+          if (personalization !== void 0) {
+            personalization = toBytes(personalization);
+            const pers = u32(personalization);
+            this.v6l ^= swap8IfBE(pers[0]);
+            this.v6h ^= swap8IfBE(pers[1]);
+            this.v7l ^= swap8IfBE(pers[2]);
+            this.v7h ^= swap8IfBE(pers[3]);
+          }
+          if (key !== void 0) {
+            const tmp = new Uint8Array(this.blockLen);
+            tmp.set(key);
+            this.update(tmp);
+          }
+        }
+        // prettier-ignore
+        get() {
+          let { v0l, v0h, v1l, v1h, v2l, v2h, v3l, v3h, v4l, v4h, v5l, v5h, v6l, v6h, v7l, v7h } = this;
+          return [v0l, v0h, v1l, v1h, v2l, v2h, v3l, v3h, v4l, v4h, v5l, v5h, v6l, v6h, v7l, v7h];
+        }
+        // prettier-ignore
+        set(v0l, v0h, v1l, v1h, v2l, v2h, v3l, v3h, v4l, v4h, v5l, v5h, v6l, v6h, v7l, v7h) {
+          this.v0l = v0l | 0;
+          this.v0h = v0h | 0;
+          this.v1l = v1l | 0;
+          this.v1h = v1h | 0;
+          this.v2l = v2l | 0;
+          this.v2h = v2h | 0;
+          this.v3l = v3l | 0;
+          this.v3h = v3h | 0;
+          this.v4l = v4l | 0;
+          this.v4h = v4h | 0;
+          this.v5l = v5l | 0;
+          this.v5h = v5h | 0;
+          this.v6l = v6l | 0;
+          this.v6h = v6h | 0;
+          this.v7l = v7l | 0;
+          this.v7h = v7h | 0;
+        }
+        compress(msg, offset, isLast) {
+          this.get().forEach((v, i) => BBUF[i] = v);
+          BBUF.set(B2B_IV, 16);
+          let { h, l } = fromBig(BigInt(this.length));
+          BBUF[24] = B2B_IV[8] ^ l;
+          BBUF[25] = B2B_IV[9] ^ h;
+          if (isLast) {
+            BBUF[28] = ~BBUF[28];
+            BBUF[29] = ~BBUF[29];
+          }
+          let j = 0;
+          const s = BSIGMA;
+          for (let i = 0; i < 12; i++) {
+            G1b(0, 4, 8, 12, msg, offset + 2 * s[j++]);
+            G2b(0, 4, 8, 12, msg, offset + 2 * s[j++]);
+            G1b(1, 5, 9, 13, msg, offset + 2 * s[j++]);
+            G2b(1, 5, 9, 13, msg, offset + 2 * s[j++]);
+            G1b(2, 6, 10, 14, msg, offset + 2 * s[j++]);
+            G2b(2, 6, 10, 14, msg, offset + 2 * s[j++]);
+            G1b(3, 7, 11, 15, msg, offset + 2 * s[j++]);
+            G2b(3, 7, 11, 15, msg, offset + 2 * s[j++]);
+            G1b(0, 5, 10, 15, msg, offset + 2 * s[j++]);
+            G2b(0, 5, 10, 15, msg, offset + 2 * s[j++]);
+            G1b(1, 6, 11, 12, msg, offset + 2 * s[j++]);
+            G2b(1, 6, 11, 12, msg, offset + 2 * s[j++]);
+            G1b(2, 7, 8, 13, msg, offset + 2 * s[j++]);
+            G2b(2, 7, 8, 13, msg, offset + 2 * s[j++]);
+            G1b(3, 4, 9, 14, msg, offset + 2 * s[j++]);
+            G2b(3, 4, 9, 14, msg, offset + 2 * s[j++]);
+          }
+          this.v0l ^= BBUF[0] ^ BBUF[16];
+          this.v0h ^= BBUF[1] ^ BBUF[17];
+          this.v1l ^= BBUF[2] ^ BBUF[18];
+          this.v1h ^= BBUF[3] ^ BBUF[19];
+          this.v2l ^= BBUF[4] ^ BBUF[20];
+          this.v2h ^= BBUF[5] ^ BBUF[21];
+          this.v3l ^= BBUF[6] ^ BBUF[22];
+          this.v3h ^= BBUF[7] ^ BBUF[23];
+          this.v4l ^= BBUF[8] ^ BBUF[24];
+          this.v4h ^= BBUF[9] ^ BBUF[25];
+          this.v5l ^= BBUF[10] ^ BBUF[26];
+          this.v5h ^= BBUF[11] ^ BBUF[27];
+          this.v6l ^= BBUF[12] ^ BBUF[28];
+          this.v6h ^= BBUF[13] ^ BBUF[29];
+          this.v7l ^= BBUF[14] ^ BBUF[30];
+          this.v7h ^= BBUF[15] ^ BBUF[31];
+          clean(BBUF);
+        }
+        destroy() {
+          this.destroyed = true;
+          clean(this.buffer32);
+          this.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+      };
+      blake2b = /* @__PURE__ */ createOptHasher((opts) => new BLAKE2b(opts));
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/blake2b.js
+  var blake2b2;
+  var init_blake2b = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/blake2b.js"() {
+      "use strict";
+      init_blake2();
+      blake2b2 = blake2b;
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/sha2.js
+  var SHA256_K, SHA256_W, SHA256, sha256;
+  var init_sha2 = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/sha2.js"() {
+      "use strict";
+      init_md();
+      init_utils();
+      SHA256_K = /* @__PURE__ */ Uint32Array.from([
+        1116352408,
+        1899447441,
+        3049323471,
+        3921009573,
+        961987163,
+        1508970993,
+        2453635748,
+        2870763221,
+        3624381080,
+        310598401,
+        607225278,
+        1426881987,
+        1925078388,
+        2162078206,
+        2614888103,
+        3248222580,
+        3835390401,
+        4022224774,
+        264347078,
+        604807628,
+        770255983,
+        1249150122,
+        1555081692,
+        1996064986,
+        2554220882,
+        2821834349,
+        2952996808,
+        3210313671,
+        3336571891,
+        3584528711,
+        113926993,
+        338241895,
+        666307205,
+        773529912,
+        1294757372,
+        1396182291,
+        1695183700,
+        1986661051,
+        2177026350,
+        2456956037,
+        2730485921,
+        2820302411,
+        3259730800,
+        3345764771,
+        3516065817,
+        3600352804,
+        4094571909,
+        275423344,
+        430227734,
+        506948616,
+        659060556,
+        883997877,
+        958139571,
+        1322822218,
+        1537002063,
+        1747873779,
+        1955562222,
+        2024104815,
+        2227730452,
+        2361852424,
+        2428436474,
+        2756734187,
+        3204031479,
+        3329325298
+      ]);
+      SHA256_W = /* @__PURE__ */ new Uint32Array(64);
+      SHA256 = class extends HashMD {
+        constructor(outputLen = 32) {
+          super(64, outputLen, 8, false);
+          this.A = SHA256_IV[0] | 0;
+          this.B = SHA256_IV[1] | 0;
+          this.C = SHA256_IV[2] | 0;
+          this.D = SHA256_IV[3] | 0;
+          this.E = SHA256_IV[4] | 0;
+          this.F = SHA256_IV[5] | 0;
+          this.G = SHA256_IV[6] | 0;
+          this.H = SHA256_IV[7] | 0;
+        }
+        get() {
+          const { A, B, C, D, E, F, G, H } = this;
+          return [A, B, C, D, E, F, G, H];
+        }
+        // prettier-ignore
+        set(A, B, C, D, E, F, G, H) {
+          this.A = A | 0;
+          this.B = B | 0;
+          this.C = C | 0;
+          this.D = D | 0;
+          this.E = E | 0;
+          this.F = F | 0;
+          this.G = G | 0;
+          this.H = H | 0;
+        }
+        process(view, offset) {
+          for (let i = 0; i < 16; i++, offset += 4)
+            SHA256_W[i] = view.getUint32(offset, false);
+          for (let i = 16; i < 64; i++) {
+            const W15 = SHA256_W[i - 15];
+            const W2 = SHA256_W[i - 2];
+            const s0 = rotr(W15, 7) ^ rotr(W15, 18) ^ W15 >>> 3;
+            const s1 = rotr(W2, 17) ^ rotr(W2, 19) ^ W2 >>> 10;
+            SHA256_W[i] = s1 + SHA256_W[i - 7] + s0 + SHA256_W[i - 16] | 0;
+          }
+          let { A, B, C, D, E, F, G, H } = this;
+          for (let i = 0; i < 64; i++) {
+            const sigma1 = rotr(E, 6) ^ rotr(E, 11) ^ rotr(E, 25);
+            const T1 = H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i] | 0;
+            const sigma0 = rotr(A, 2) ^ rotr(A, 13) ^ rotr(A, 22);
+            const T2 = sigma0 + Maj(A, B, C) | 0;
+            H = G;
+            G = F;
+            F = E;
+            E = D + T1 | 0;
+            D = C;
+            C = B;
+            B = A;
+            A = T1 + T2 | 0;
+          }
+          A = A + this.A | 0;
+          B = B + this.B | 0;
+          C = C + this.C | 0;
+          D = D + this.D | 0;
+          E = E + this.E | 0;
+          F = F + this.F | 0;
+          G = G + this.G | 0;
+          H = H + this.H | 0;
+          this.set(A, B, C, D, E, F, G, H);
+        }
+        roundClean() {
+          clean(SHA256_W);
+        }
+        destroy() {
+          this.set(0, 0, 0, 0, 0, 0, 0, 0);
+          clean(this.buffer);
+        }
+      };
+      sha256 = /* @__PURE__ */ createHasher(() => new SHA256());
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/sha256.js
+  var sha2562;
+  var init_sha256 = __esm({
+    "node_modules/@fleet-sdk/crypto/node_modules/@noble/hashes/esm/sha256.js"() {
+      "use strict";
+      init_sha2();
+      sha2562 = sha256;
+    }
+  });
+
+  // node_modules/@scure/base/lib/esm/index.js
+  function isBytes2(a) {
+    return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
+  }
+  function isArrayOf(isString, arr) {
+    if (!Array.isArray(arr))
+      return false;
+    if (arr.length === 0)
+      return true;
+    if (isString) {
+      return arr.every((item) => typeof item === "string");
+    } else {
+      return arr.every((item) => Number.isSafeInteger(item));
+    }
+  }
+  function afn(input2) {
+    if (typeof input2 !== "function")
+      throw new Error("function expected");
+    return true;
+  }
+  function astr(label, input2) {
+    if (typeof input2 !== "string")
+      throw new Error(`${label}: string expected`);
+    return true;
+  }
+  function anumber2(n) {
+    if (!Number.isSafeInteger(n))
+      throw new Error(`invalid integer: ${n}`);
+  }
+  function aArr(input2) {
+    if (!Array.isArray(input2))
+      throw new Error("array expected");
+  }
+  function astrArr(label, input2) {
+    if (!isArrayOf(true, input2))
+      throw new Error(`${label}: array of strings expected`);
+  }
+  function anumArr(label, input2) {
+    if (!isArrayOf(false, input2))
+      throw new Error(`${label}: array of numbers expected`);
+  }
+  // @__NO_SIDE_EFFECTS__
+  function chain(...args) {
+    const id = (a) => a;
+    const wrap = (a, b) => (c) => a(b(c));
+    const encode = args.map((x) => x.encode).reduceRight(wrap, id);
+    const decode = args.map((x) => x.decode).reduce(wrap, id);
+    return { encode, decode };
+  }
+  // @__NO_SIDE_EFFECTS__
+  function alphabet(letters) {
+    const lettersA = typeof letters === "string" ? letters.split("") : letters;
+    const len = lettersA.length;
+    astrArr("alphabet", lettersA);
+    const indexes = new Map(lettersA.map((l, i) => [l, i]));
+    return {
+      encode: (digits) => {
+        aArr(digits);
+        return digits.map((i) => {
+          if (!Number.isSafeInteger(i) || i < 0 || i >= len)
+            throw new Error(`alphabet.encode: digit index outside alphabet "${i}". Allowed: ${letters}`);
+          return lettersA[i];
+        });
+      },
+      decode: (input2) => {
+        aArr(input2);
+        return input2.map((letter) => {
+          astr("alphabet.decode", letter);
+          const i = indexes.get(letter);
+          if (i === void 0)
+            throw new Error(`Unknown letter: "${letter}". Allowed: ${letters}`);
+          return i;
+        });
+      }
+    };
+  }
+  // @__NO_SIDE_EFFECTS__
+  function join(separator = "") {
+    astr("join", separator);
+    return {
+      encode: (from2) => {
+        astrArr("join.decode", from2);
+        return from2.join(separator);
+      },
+      decode: (to) => {
+        astr("join.decode", to);
+        return to.split(separator);
+      }
+    };
+  }
+  function convertRadix(data, from2, to) {
+    if (from2 < 2)
+      throw new Error(`convertRadix: invalid from=${from2}, base cannot be less than 2`);
+    if (to < 2)
+      throw new Error(`convertRadix: invalid to=${to}, base cannot be less than 2`);
+    aArr(data);
+    if (!data.length)
+      return [];
+    let pos = 0;
+    const res = [];
+    const digits = Array.from(data, (d) => {
+      anumber2(d);
+      if (d < 0 || d >= from2)
+        throw new Error(`invalid integer: ${d}`);
+      return d;
+    });
+    const dlen = digits.length;
+    while (true) {
+      let carry = 0;
+      let done = true;
+      for (let i = pos; i < dlen; i++) {
+        const digit = digits[i];
+        const fromCarry = from2 * carry;
+        const digitBase = fromCarry + digit;
+        if (!Number.isSafeInteger(digitBase) || fromCarry / from2 !== carry || digitBase - digit !== fromCarry) {
+          throw new Error("convertRadix: carry overflow");
+        }
+        const div = digitBase / to;
+        carry = digitBase % to;
+        const rounded = Math.floor(div);
+        digits[i] = rounded;
+        if (!Number.isSafeInteger(rounded) || rounded * to + carry !== digitBase)
+          throw new Error("convertRadix: carry overflow");
+        if (!done)
+          continue;
+        else if (!rounded)
+          pos = i;
+        else
+          done = false;
+      }
+      res.push(carry);
+      if (done)
+        break;
+    }
+    for (let i = 0; i < data.length - 1 && data[i] === 0; i++)
+      res.push(0);
+    return res.reverse();
+  }
+  // @__NO_SIDE_EFFECTS__
+  function radix(num) {
+    anumber2(num);
+    const _256 = 2 ** 8;
+    return {
+      encode: (bytes) => {
+        if (!isBytes2(bytes))
+          throw new Error("radix.encode input should be Uint8Array");
+        return convertRadix(Array.from(bytes), _256, num);
+      },
+      decode: (digits) => {
+        anumArr("radix.decode", digits);
+        return Uint8Array.from(convertRadix(digits, num, _256));
+      }
+    };
+  }
+  function checksum(len, fn) {
+    anumber2(len);
+    afn(fn);
+    return {
+      encode(data) {
+        if (!isBytes2(data))
+          throw new Error("checksum.encode: input should be Uint8Array");
+        const sum = fn(data).slice(0, len);
+        const res = new Uint8Array(data.length + len);
+        res.set(data);
+        res.set(sum, data.length);
+        return res;
+      },
+      decode(data) {
+        if (!isBytes2(data))
+          throw new Error("checksum.decode: input should be Uint8Array");
+        const payload = data.slice(0, -len);
+        const oldChecksum = data.slice(-len);
+        const newChecksum = fn(payload).slice(0, len);
+        for (let i = 0; i < len; i++)
+          if (newChecksum[i] !== oldChecksum[i])
+            throw new Error("Invalid checksum");
+        return payload;
+      }
+    };
+  }
+  var genBase58, base58, createBase58check, base58check;
+  var init_esm = __esm({
+    "node_modules/@scure/base/lib/esm/index.js"() {
+      "use strict";
+      genBase58 = /* @__NO_SIDE_EFFECTS__ */ (abc) => /* @__PURE__ */ chain(/* @__PURE__ */ radix(58), /* @__PURE__ */ alphabet(abc), /* @__PURE__ */ join(""));
+      base58 = /* @__PURE__ */ genBase58("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
+      createBase58check = (sha2564) => /* @__PURE__ */ chain(checksum(4, (data) => sha2564(sha2564(data))), base58);
+      base58check = createBase58check;
+    }
+  });
+
+  // node_modules/@fleet-sdk/crypto/dist/index.mjs
+  function bytesToHex(bytes) {
+    assertInstanceOf(bytes, Uint8Array);
+    let hex3 = "";
+    for (let i = 0, len = bytes.length; i < len; i++) {
+      hex3 += HEXES[bytes[i]];
+    }
+    return hex3;
+  }
+  function hexToBytes(hex3) {
+    assertTypeOf(hex3, "string");
+    assert(hex3.length % 2 === 0, "Invalid hex padding.");
+    const len = hex3.length / 2;
+    const bytes = new Uint8Array(len);
+    for (let i = 0, j = 0; i < len; i++) {
+      const n1 = charCodeToBase16(hex3.charCodeAt(j++));
+      const n2 = charCodeToBase16(hex3.charCodeAt(j++));
+      bytes[i] = n1 * 16 + n2;
+    }
+    return bytes;
+  }
+  function charCodeToBase16(char) {
+    if (char >= HexChar.ZERO && char <= HexChar.NINE) return char - HexChar.ZERO;
+    if (char >= HexChar.A_UP && char <= HexChar.F_UP) return char - (HexChar.A_UP - 10);
+    if (char >= HexChar.A_LO && char <= HexChar.F_LO) return char - (HexChar.A_LO - 10);
+    throw new Error("Invalid byte sequence.");
+  }
+  function ensureBytes(input2) {
+    return typeof input2 === "string" ? hex2.decode(input2) : input2;
+  }
+  function blake2b3(message, options) {
+    if (options?.key) options.key = ensureBytes(options.key);
+    if (options?.salt) options.salt = ensureBytes(options.salt);
+    if (options?.personalization) options.personalization = ensureBytes(options.personalization);
+    return blake2b2(ensureBytes(message), options);
+  }
+  function blake2b256(message, options) {
+    return blake2b3(ensureBytes(message), { dkLen: 32, ...options });
+  }
+  function sha2563(message) {
+    return sha2562(ensureBytes(message));
+  }
+  function validateEcPoint(pointBytes) {
+    if (isEmpty(pointBytes)) return false;
+    switch (pointBytes[0]) {
+      case 2:
+      case 3:
+        return pointBytes.length === 33;
+      case 4:
+        return pointBytes.length === 65;
+      default:
+        return false;
+    }
+  }
+  var HEXES, HexChar, hex2, base58check2;
+  var init_dist2 = __esm({
+    "node_modules/@fleet-sdk/crypto/dist/index.mjs"() {
+      "use strict";
+      init_blake2b();
+      init_sha256();
+      init_esm();
+      init_dist();
+      HEXES = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+      HexChar = {
+        ZERO: 48,
+        // 0
+        NINE: 57,
+        // 9
+        A_UP: 65,
+        // A
+        F_UP: 70,
+        // F
+        A_LO: 97,
+        // a
+        F_LO: 102
+        // f
+      };
+      hex2 = {
+        encode: bytesToHex,
+        decode: hexToBytes
+      };
+      base58check2 = base58check(sha2563);
+    }
+  });
+
+  // node_modules/@fleet-sdk/serializer/dist/index.mjs
+  function hexToBigInt(hex9) {
+    const value = BigInt(hex9.length % 2 ? `0x0${hex9}` : `0x${hex9}`);
+    const highByte = Number.parseInt(hex9.slice(0, 2), 16);
+    if (128 & highByte) return -negateAndMask(value);
+    return value;
+  }
+  function bigIntToHex(value) {
+    const positive = value >= _0n;
+    let hex9 = (positive ? value : negateAndMask(value)).toString(16);
+    if (hex9.length % 2) hex9 = `0${hex9}`;
+    if (positive && 128 & Number.parseInt(hex9.slice(0, 2), 16)) {
+      return `00${hex9}`;
+    }
+    return hex9;
+  }
+  function negateAndMask(value) {
+    let val = value;
+    const negative = val < _0n;
+    if (negative) val = -val;
+    const bits = val.toString(2);
+    let len = bits.length;
+    const mod = len % 8;
+    if (mod > 0) {
+      len += 8 - mod;
+    } else if (negative && first(bits) === "1" && bits.indexOf("1", 1) !== -1) {
+      len += 8;
+    }
+    const mask = (1n << BigInt(len)) - 1n;
+    return (~val & mask) + 1n;
+  }
+  function writeVLQ(writer, value) {
+    if (value === 0) return writer.write(0);
+    if (value < 0) {
+      throw new RangeError("Variable Length Quantity not supported for negative numbers.");
+    }
+    let val = value;
+    do {
+      let lower7bits = val & 127;
+      val >>= 7;
+      if (val > 0) lower7bits |= 128;
+      writer.write(lower7bits);
+    } while (val > 0);
+    return writer;
+  }
+  function readVLQ(reader) {
+    if (reader.isEmpty) {
+      return 0;
+    }
+    let value = 0;
+    let shift = 0;
+    let lower7bits = 0;
+    do {
+      lower7bits = reader.readByte();
+      value |= (lower7bits & 127) << shift;
+      shift += 7;
+    } while ((lower7bits & 128) !== 0);
+    return value;
+  }
+  function writeBigVLQ(writer, value) {
+    if (value === _0n) return writer.write(0);
+    if (value < _0n) {
+      throw new RangeError("Variable Length Quantity not supported for negative numbers");
+    }
+    let val = value;
+    do {
+      let lower7bits = Number(val & _127n);
+      val >>= _7n;
+      if (val > 0) lower7bits |= 128;
+      writer.write(lower7bits);
+    } while (val > 0);
+    return writer;
+  }
+  function readBigVLQ(reader) {
+    if (reader.isEmpty) return _0n;
+    let value = _0n;
+    let shift = _0n;
+    let lower7bits;
+    do {
+      lower7bits = BigInt(reader.readByte());
+      value |= (lower7bits & _127n) << shift;
+      shift += _7n;
+    } while ((lower7bits & _128n) !== _0n);
+    return value;
+  }
+  function estimateVLQSize(value) {
+    let size = 0;
+    let val = value;
+    if (typeof val === "number") {
+      do {
+        size++;
+        val = Math.floor(val / 128);
+      } while (val > 0);
+      return size;
+    }
+    val = ensureBigInt(val);
+    do {
+      size++;
+      val /= _128n;
+    } while (val > _0n);
+    return size;
+  }
+  function isColl(type) {
+    return type.code >= descriptors.coll.simpleCollTypeCode && type.code <= descriptors.coll.nestedCollTypeCode + MAX_PRIMITIVE_TYPE_CODE;
+  }
+  function isTuple(type) {
+    return type.code >= descriptors.tuple.pairOneTypeCode && type.code <= descriptors.tuple.genericTupleTypeCode;
+  }
+  function getPrimitiveType(typeCode) {
+    switch (typeCode) {
+      case descriptors.bool.code:
+        return descriptors.bool;
+      case descriptors.byte.code:
+        return descriptors.byte;
+      case descriptors.short.code:
+        return descriptors.short;
+      case descriptors.int.code:
+        return descriptors.int;
+      case descriptors.long.code:
+        return descriptors.long;
+      case descriptors.bigInt.code:
+        return descriptors.bigInt;
+      case descriptors.groupElement.code:
+        return descriptors.groupElement;
+      case descriptors.sigmaProp.code:
+        return descriptors.sigmaProp;
+      default:
+        throw new Error(
+          `The type code '0x${typeCode.toString(16)}' is not a valid primitive type code.`
+        );
+    }
+  }
+  function monoProxy(ctor, cache, forceConstruction) {
+    return new Proxy(ctor, {
+      apply: (target, _, args) => {
+        const instance = cache ?? new target();
+        if (!forceConstruction && isEmpty(args)) return instance;
+        return new SConstant(instance, ...args);
+      }
+    });
+  }
+  function genericProxy(ctor, handler) {
+    return new Proxy(ctor, {
+      apply: handler
+    });
+  }
+  function serializeAvlTree(data, writer = new SigmaByteWriter(4096)) {
+    return writer.writeBytes(hex2.decode(data.digest)).write(serializeFlags(data)).writeUInt(data.keyLength).writeOption(data.valueLengthOpt, (w) => w.writeUInt(data.valueLengthOpt));
+  }
+  function deserializeAvlTree(reader) {
+    return {
+      digest: hex2.encode(reader.readBytes(DIGEST_SIZE)),
+      ...parseFlags(reader.readByte()),
+      keyLength: reader.readUInt(),
+      valueLengthOpt: reader.readOption((r) => r.readUInt())
+    };
+  }
+  function parseFlags(byte) {
+    return {
+      insertAllowed: (byte & 1) !== 0,
+      updateAllowed: (byte & 2) !== 0,
+      removeAllowed: (byte & 4) !== 0
+    };
+  }
+  function serializeFlags(flags) {
+    let byte = 0;
+    if (flags.insertAllowed) byte |= 1;
+    if (flags.updateAllowed) byte |= 2;
+    if (flags.removeAllowed) byte |= 4;
+    return byte;
+  }
+  function serializeBox(box, writer = new SigmaByteWriter(4096), distinctTokenIds) {
+    writer.writeBigUInt(ensureBigInt(box.value)).writeHex(box.ergoTree).writeUInt(box.creationHeight);
+    writeTokens(writer, box.assets, distinctTokenIds);
+    writeRegisters(writer, box.additionalRegisters);
+    if (isDefined(distinctTokenIds)) return writer;
+    if (!isBox(box)) throw new Error("Invalid box type.");
+    return writer.writeHex(box.transactionId).writeUInt(box.index);
+  }
+  function isBox(box) {
+    const castedBox = box;
+    return isDefined(castedBox.transactionId) && isDefined(castedBox.index);
+  }
+  function writeTokens(writer, tokens, tokenIds) {
+    if (tokenIds) {
+      writer.writeArray(
+        tokens,
+        (w, token) => w.writeUInt(tokenIds.indexOf(token.tokenId)).writeBigUInt(ensureBigInt(token.amount))
+      );
+    } else {
+      writer.writeArray(
+        tokens,
+        (w, token) => w.writeHex(token.tokenId).writeBigUInt(ensureBigInt(token.amount))
+      );
+    }
+  }
+  function writeRegisters(writer, registers) {
+    const keys = Object.keys(registers).sort();
+    const values = [];
+    for (const key of keys) {
+      const value = registers[key];
+      if (!value) continue;
+      values.push(value);
+    }
+    writer.writeArray(values, (w, value) => w.writeHex(value));
+  }
+  function deserializeBox(input2) {
+    const reader = input2 instanceof SigmaByteReader ? input2 : new SigmaByteReader(input2);
+    const begin = reader.cursor;
+    const box = {
+      boxId: "",
+      // placeholder, will be calculated later
+      value: reader.readBigUInt(),
+      ergoTree: hex2.encode(readErgoTree(reader)),
+      creationHeight: reader.readUInt(),
+      assets: readTokens(reader),
+      additionalRegisters: readRegisters(reader),
+      transactionId: hex2.encode(reader.readBytes(32)),
+      index: reader.readUInt()
+    };
+    box.boxId = hex2.encode(blake2b256(reader.bytes.subarray(begin, reader.cursor)));
+    return box;
+  }
+  function readErgoTree(reader) {
+    if (reader.match(FEE_CONTRACT_BYTES)) {
+      return reader.readBytes(FEE_CONTRACT_BYTES.length);
+    }
+    if (reader.match(P2PK_CONTRACT_PREFIX) && validateEcPoint(reader.peek(COMPRESSED_PK_LENGTH, P2PK_CONTRACT_PREFIX.length))) {
+      return reader.readBytes(P2PK_CONTRACT_LENGTH);
+    }
+    const header = reader.readByte();
+    const hasSize = (header & ergoTreeHeaderFlags.sizeInclusion) !== 0;
+    if (!hasSize) {
+      throw new Error("ErgoTree parsing without the size flag is not supported.");
+    }
+    const size = reader.readUInt();
+    return new SigmaByteWriter(1 + 4 + size).write(header).writeUInt(size).writeBytes(reader.readBytes(size)).toBytes();
+  }
+  function readTokens(reader, tokenIds) {
+    return reader.readArray((r) => ({
+      tokenId: tokenIds ? tokenIds[r.readUInt()] : hex2.encode(r.readBytes(32)),
+      amount: r.readBigUInt()
+    }));
+  }
+  function readRegisters(reader) {
+    const registers = {};
+    const count = reader.readUInt();
+    for (let i = 0; i < count; i++) {
+      const value = SConstant.from(reader).toHex();
+      registers[`R${(i + 4).toString()}`] = value;
+    }
+    return registers;
+  }
+  function guessConstantBytesSize(type, data) {
+    const dataSize = 1;
+    if (type.code === descriptors.short.code) return dataSize + 8;
+    if (type.code === descriptors.int.code) return dataSize + 16;
+    if (type.code === descriptors.long.code) return dataSize + 32;
+    if (type.code === descriptors.bigInt.code) return dataSize + 64;
+    if (type.code === descriptors.bool.code) return dataSize + 1;
+    if (type.code === descriptors.byte.code) return dataSize + 1;
+    if (type.code === descriptors.unit.code) return dataSize + 0;
+    if (type.code === descriptors.groupElement.code) return dataSize + 33;
+    if (type.code === descriptors.sigmaProp.code) return dataSize + 35;
+    if (isColl(type) && !isColl(type.elementsType) && !isTuple(type.elementsType)) {
+      const len = data.length;
+      return dataSize + estimateVLQSize(len) + guessConstantBytesSize(type.elementsType) * len;
+    }
+    return MAX_CONSTANT_LENGTH;
+  }
+  var MAX_U8, MAX_I8, MIN_I16, MAX_I16, MIN_I32, MAX_I32, MIN_I64, MAX_I64, MIN_I256, MAX_I256, _31n, u64, i64, i32, u322, zigZag32, zigZag64, SigmaByteReader, SigmaByteWriter, SType, SMonomorphicType, SPrimitiveType, SGenericType, SBoolType, SByteType, SShortType, SIntType, SLongType, SBigIntType, SGroupElementType, SSigmaPropType, SUnitType, SBoxType, SAvlTreeType, constructorCode, MAX_PRIMITIVE_TYPE_CODE, PRIMITIVE_TYPE_RANGE, typeCodeOf, collDescriptor, tupleDescriptor, descriptors, SCollType, STupleType, SByte, SBool, SShort, SInt, SLong, SBigInt, SGroupElement, SSigmaProp, SUnit, SBox, SAvlTree, SColl, SPair, DIGEST_SIZE, FEE_CONTRACT_BYTES, P2PK_CONTRACT_PREFIX, COMPRESSED_PK_LENGTH, P2PK_CONTRACT_LENGTH, GROUP_ELEMENT_LENGTH, PROVE_DLOG_OP, dataSerializer, typeSerializer, MAX_CONSTANT_LENGTH, SConstant;
+  var init_dist3 = __esm({
+    "node_modules/@fleet-sdk/serializer/dist/index.mjs"() {
+      "use strict";
+      init_dist();
+      init_dist2();
+      MAX_U8 = 255;
+      MAX_I8 = 127;
+      MIN_I16 = -32768;
+      MAX_I16 = 32767;
+      MIN_I32 = -2147483648;
+      MAX_I32 = 2147483647;
+      MIN_I64 = -BigInt("0x8000000000000000");
+      MAX_I64 = BigInt("0x7fffffffffffffff");
+      MIN_I256 = -BigInt(
+        "0x8000000000000000000000000000000000000000000000000000000000000000"
+      );
+      MAX_I256 = BigInt(
+        "0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      );
+      _31n = BigInt(31);
+      u64 = (v) => BigInt.asUintN(64, v);
+      i64 = (v) => BigInt.asIntN(64, v);
+      i32 = (v) => BigInt.asIntN(32, v);
+      u322 = (v) => BigInt.asUintN(32, v);
+      zigZag32 = {
+        encode: (input2) => {
+          const v = i32(BigInt(input2));
+          return u64(i32(v << _1n) ^ i32(v >> _31n));
+        },
+        decode: (input2) => {
+          const v = u322(input2);
+          return Number(v >> _1n ^ -(v & _1n));
+        }
+      };
+      zigZag64 = {
+        encode: (input2) => {
+          return u64(input2 << _1n ^ input2 >> _63n);
+        },
+        decode: (input2) => {
+          return i64(input2 >> _1n ^ -(input2 & _1n));
+        }
+      };
+      SigmaByteReader = class {
+        #bytes;
+        #cursor;
+        get isEmpty() {
+          return this.#bytes.length === this.#cursor;
+        }
+        get bytes() {
+          return this.#bytes;
+        }
+        get cursor() {
+          return this.#cursor;
+        }
+        constructor(bytes) {
+          this.#bytes = ensureBytes(bytes);
+          this.#cursor = 0;
+        }
+        readArray(readFn) {
+          const length = this.readUInt();
+          const items = new Array(length);
+          for (let i = 0; i < length; i++) {
+            items[i] = readFn(this, i);
+          }
+          return items;
+        }
+        readBool() {
+          return this.readByte() === 1;
+        }
+        readBits(length) {
+          const bits = new Array(length);
+          let bitOffset = 0;
+          for (let i = 0; i < length; i++) {
+            const bit = this.#bytes[this.#cursor] >> bitOffset++ & 1;
+            bits[i] = bit === 1;
+            if (bitOffset === 8) {
+              bitOffset = 0;
+              this.#cursor++;
+            }
+          }
+          if (bitOffset > 0) this.#cursor++;
+          return bits;
+        }
+        readByte() {
+          return this.#bytes[this.#cursor++];
+        }
+        readBytes(length) {
+          return this.#bytes.subarray(this.#cursor, this.#cursor += length);
+        }
+        readUInt() {
+          return readVLQ(this);
+        }
+        readBigUInt() {
+          return readBigVLQ(this);
+        }
+        readI8() {
+          const byte = this.readByte();
+          return byte > MAX_I8 ? byte - (MAX_U8 + 1) : byte;
+        }
+        readI16() {
+          return zigZag32.decode(readBigVLQ(this));
+        }
+        readI32() {
+          return zigZag32.decode(readBigVLQ(this));
+        }
+        readI64() {
+          return zigZag64.decode(readBigVLQ(this));
+        }
+        readI256() {
+          const len = readVLQ(this);
+          return hexToBigInt(hex2.encode(this.readBytes(len)));
+        }
+        readRemainingBytes() {
+          return this.readBytes(this.#bytes.length - this.#cursor);
+        }
+        readOption(processor) {
+          if (this.readByte()) return processor(this);
+          return void 0;
+        }
+        /**
+         * Returns bytes without advancing the cursor.
+         */
+        peek(count, offset = 0) {
+          const begin = this.#cursor + offset;
+          return this.#bytes.subarray(begin, begin + count);
+        }
+        /**
+         * Checks if the current position in the byte array starts with the given bytes.
+         */
+        match(bytes, offset = 0) {
+          return startsWith(this.#bytes, bytes, this.#cursor + offset);
+        }
+      };
+      SigmaByteWriter = class {
+        #bytes;
+        #cursor;
+        get length() {
+          return this.#cursor;
+        }
+        constructor(length) {
+          this.#bytes = new Uint8Array(length);
+          this.#cursor = 0;
+        }
+        writeBool(value) {
+          this.write(value === true ? 1 : 0);
+          return this;
+        }
+        writeUInt(value) {
+          return writeVLQ(this, value);
+        }
+        writeBigUInt(value) {
+          return writeBigVLQ(this, value);
+        }
+        writeI16(value) {
+          if (value < MIN_I16 || value > MAX_I16) {
+            throw new RangeError(`Value ${value} is out of range for a 16-bit integer`);
+          }
+          this.writeBigUInt(zigZag32.encode(value));
+          return this;
+        }
+        writeI32(value) {
+          if (value < MIN_I32 || value > MAX_I32) {
+            throw new RangeError(`Value ${value} is out of range for a 32-bit integer`);
+          }
+          return this.writeBigUInt(zigZag32.encode(value));
+        }
+        writeI64(value) {
+          if (value < MIN_I64 || value > MAX_I64) {
+            throw new RangeError(`Value ${value} is out of range for a 64-bit integer`);
+          }
+          return this.writeBigUInt(zigZag64.encode(value));
+        }
+        writeI256(value) {
+          if (value < MIN_I256 || value > MAX_I256) {
+            throw new RangeError(`Value ${value} is out of range for a 256-bit integer`);
+          }
+          const hex9 = bigIntToHex(value);
+          return this.writeUInt(hex9.length / 2).writeHex(hex9);
+        }
+        write(byte) {
+          this.#bytes[this.#cursor++] = byte;
+          return this;
+        }
+        writeBytes(bytes) {
+          this.#bytes.set(bytes, this.#cursor);
+          this.#cursor += bytes.length;
+          return this;
+        }
+        writeHex(bytesHex) {
+          return this.writeBytes(hex2.decode(bytesHex));
+        }
+        writeBits(bits) {
+          let bitOffset = 0;
+          for (let i = 0; i < bits.length; i++) {
+            if (bits[i]) {
+              this.#bytes[this.#cursor] |= 1 << bitOffset++;
+            } else {
+              this.#bytes[this.#cursor] &= ~(1 << bitOffset++);
+            }
+            if (bitOffset === 8) {
+              bitOffset = 0;
+              this.#cursor++;
+            }
+          }
+          if (bitOffset > 0) this.#cursor++;
+          return this;
+        }
+        writeOption(value, processor) {
+          if (value === void 0) {
+            this.write(0);
+            return this;
+          }
+          this.write(1);
+          processor(this);
+          return this;
+        }
+        writeChecksum(length = 4, hashFn = blake2b256) {
+          const hash = hashFn(this.toBytes());
+          return this.writeBytes(length ? hash.subarray(0, length) : hash);
+        }
+        /**
+         * Writes a length-delimited array of items to the byte stream using a provided
+         * serializer function.
+         *
+         * @typeParam T - The type of items in the array.
+         * @param items - The array of items to serialize and write.
+         * @param serializer - A function that serializes each item and writes it using the provided SigmaByteWriter.
+         * @returns The current instance of SigmaByteWriter for method chaining.
+         */
+        writeArray(items, serializer) {
+          this.writeUInt(items.length);
+          if (items.length === 0) return this;
+          for (const item of items) {
+            serializer(this, item);
+          }
+          return this;
+        }
+        encode(coder) {
+          return coder.encode(this.toBytes());
+        }
+        toBytes() {
+          if (this.#cursor === this.#bytes.length) return this.#bytes;
+          return this.#bytes.subarray(0, this.#cursor);
+        }
+      };
+      SType = class {
+        coerce(data) {
+          return data;
+        }
+      };
+      SMonomorphicType = class extends SType {
+        get embeddable() {
+          return false;
+        }
+      };
+      SPrimitiveType = class extends SMonomorphicType {
+        get embeddable() {
+          return true;
+        }
+      };
+      SGenericType = class extends SType {
+        #internalType;
+        constructor(type) {
+          super();
+          this.#internalType = type;
+        }
+        get elementsType() {
+          return this.#internalType;
+        }
+        get embeddable() {
+          return false;
+        }
+      };
+      SBoolType = class extends SPrimitiveType {
+        get code() {
+          return 1;
+        }
+        toString() {
+          return "SBool";
+        }
+      };
+      SByteType = class extends SPrimitiveType {
+        get code() {
+          return 2;
+        }
+        toString() {
+          return "SByte";
+        }
+      };
+      SShortType = class extends SPrimitiveType {
+        get code() {
+          return 3;
+        }
+        toString() {
+          return "SShort";
+        }
+      };
+      SIntType = class extends SPrimitiveType {
+        get code() {
+          return 4;
+        }
+        toString() {
+          return "SInt";
+        }
+      };
+      SLongType = class extends SPrimitiveType {
+        get code() {
+          return 5;
+        }
+        coerce(data) {
+          return ensureBigInt(data);
+        }
+        toString() {
+          return "SLong";
+        }
+      };
+      SBigIntType = class extends SPrimitiveType {
+        get code() {
+          return 6;
+        }
+        coerce(data) {
+          return ensureBigInt(data);
+        }
+        toString() {
+          return "SBigInt";
+        }
+      };
+      SGroupElementType = class extends SPrimitiveType {
+        get code() {
+          return 7;
+        }
+        coerce(data) {
+          return typeof data === "string" ? hex2.decode(data) : data;
+        }
+        toString() {
+          return "SGroupElement";
+        }
+      };
+      SSigmaPropType = class extends SPrimitiveType {
+        get code() {
+          return 8;
+        }
+        toString() {
+          return "SSigmaProp";
+        }
+      };
+      SUnitType = class extends SMonomorphicType {
+        get code() {
+          return 98;
+        }
+        toString() {
+          return "SUnit";
+        }
+      };
+      SBoxType = class extends SMonomorphicType {
+        get code() {
+          return 99;
+        }
+        toString() {
+          return "SBox";
+        }
+      };
+      SAvlTreeType = class extends SMonomorphicType {
+        get code() {
+          return 100;
+        }
+        toString() {
+          return "SAvlTree";
+        }
+      };
+      constructorCode = Object.freeze({
+        embeddable: 0,
+        simpleColl: 1,
+        nestedColl: 2,
+        option: 3,
+        optionCollection: 4,
+        pairOne: 5,
+        pairTwo: 6,
+        symmetricPair: 7,
+        genericTuple: 8
+      });
+      MAX_PRIMITIVE_TYPE_CODE = 11;
+      PRIMITIVE_TYPE_RANGE = MAX_PRIMITIVE_TYPE_CODE + 1;
+      typeCodeOf = (ctor) => PRIMITIVE_TYPE_RANGE * ctor;
+      collDescriptor = Object.freeze({
+        code: typeCodeOf(constructorCode.simpleColl),
+        embeddable: false,
+        simpleCollTypeCode: typeCodeOf(constructorCode.simpleColl),
+        nestedCollTypeCode: typeCodeOf(constructorCode.nestedColl)
+      });
+      tupleDescriptor = Object.freeze({
+        code: typeCodeOf(constructorCode.pairOne),
+        embeddable: false,
+        pairOneTypeCode: typeCodeOf(constructorCode.pairOne),
+        pairTwoTypeCode: typeCodeOf(constructorCode.pairTwo),
+        tripleTypeCode: typeCodeOf(constructorCode.pairTwo),
+        symmetricPairTypeCode: typeCodeOf(constructorCode.symmetricPair),
+        quadrupleTypeCode: typeCodeOf(constructorCode.symmetricPair),
+        genericTupleTypeCode: typeCodeOf(constructorCode.genericTuple)
+      });
+      descriptors = {
+        bool: new SBoolType(),
+        byte: new SByteType(),
+        short: new SShortType(),
+        int: new SIntType(),
+        long: new SLongType(),
+        bigInt: new SBigIntType(),
+        groupElement: new SGroupElementType(),
+        sigmaProp: new SSigmaPropType(),
+        unit: new SUnitType(),
+        box: new SBoxType(),
+        avlTree: new SAvlTreeType(),
+        coll: collDescriptor,
+        tuple: tupleDescriptor
+      };
+      SCollType = class extends SGenericType {
+        get code() {
+          return descriptors.coll.code;
+        }
+        coerce(elements) {
+          if (this.elementsType.code === descriptors.byte.code && !(elements instanceof Uint8Array)) {
+            return typeof elements === "string" ? hex2.decode(elements) : Uint8Array.from(elements);
+          }
+          return elements.map((el) => this.elementsType.coerce(el));
+        }
+        toString() {
+          return `SColl[${this.elementsType.toString()}]`;
+        }
+      };
+      STupleType = class extends SGenericType {
+        get code() {
+          return descriptors.tuple.code;
+        }
+        coerce(elements) {
+          const output = new Array(elements.length);
+          for (let i = 0; i < elements.length; i++) {
+            output[i] = this.elementsType[i].coerce(elements[i]);
+          }
+          return output;
+        }
+        toString() {
+          return `(${this.elementsType.map((el) => el.toString()).join(", ")})`;
+        }
+      };
+      SByte = monoProxy(SByteType, descriptors.byte);
+      SBool = monoProxy(SBoolType, descriptors.bool);
+      SShort = monoProxy(SShortType, descriptors.short);
+      SInt = monoProxy(SIntType, descriptors.int);
+      SLong = monoProxy(SLongType, descriptors.long);
+      SBigInt = monoProxy(SBigIntType, descriptors.bigInt);
+      SGroupElement = monoProxy(
+        SGroupElementType,
+        descriptors.groupElement
+      );
+      SSigmaProp = monoProxy(
+        SSigmaPropType,
+        descriptors.sigmaProp
+      );
+      SUnit = monoProxy(SUnitType, void 0, true);
+      SBox = monoProxy(SBoxType, void 0, true);
+      SAvlTree = monoProxy(SAvlTreeType, void 0, true);
+      SColl = genericProxy(SCollType, (target, _, args) => {
+        const [type, elements] = args;
+        const elementsType = type();
+        if (!elements) return () => new target(elementsType);
+        return new SConstant(new target(elementsType), elements);
+      });
+      SPair = genericProxy(STupleType, (target, _, args) => {
+        const [left, right] = args;
+        if (typeof left === "function" && typeof right === "function") {
+          return () => new target([left(), right()]);
+        }
+        if (left instanceof SConstant && right instanceof SConstant) {
+          return new SConstant(new target([left.type, right.type]), [left.data, right.data]);
+        }
+        throw new Error("Invalid tuple declaration.");
+      });
+      DIGEST_SIZE = 33;
+      FEE_CONTRACT_BYTES = hex2.decode(FEE_CONTRACT);
+      P2PK_CONTRACT_PREFIX = hex2.decode("0008cd");
+      COMPRESSED_PK_LENGTH = 33;
+      P2PK_CONTRACT_LENGTH = P2PK_CONTRACT_PREFIX.length + COMPRESSED_PK_LENGTH;
+      GROUP_ELEMENT_LENGTH = 33;
+      PROVE_DLOG_OP = 205;
+      dataSerializer = {
+        serialize(data, type, writer) {
+          if (type.embeddable) {
+            switch (type.code) {
+              case descriptors.bool.code:
+                return writer.writeBool(data);
+              case descriptors.byte.code:
+                return writer.write(data);
+              case descriptors.short.code:
+                return writer.writeI16(data);
+              case descriptors.int.code:
+                return writer.writeI32(data);
+              case descriptors.long.code:
+                return writer.writeI64(data);
+              case descriptors.bigInt.code:
+                return writer.writeI256(data);
+              case descriptors.groupElement.code:
+                return writer.writeBytes(data);
+              case descriptors.sigmaProp.code: {
+                const node = data;
+                if (node.type === descriptors.groupElement) {
+                  writer.write(PROVE_DLOG_OP);
+                  return dataSerializer.serialize(node.data, node.type, writer);
+                }
+                throw Error("Serialization error: SigmaProp operation not implemented.");
+              }
+            }
+          }
+          if (isColl(type)) {
+            if (type.elementsType.code === descriptors.byte.code) {
+              assert(
+                data instanceof Uint8Array,
+                `SColl[Byte] expected an UInt8Array, got ${typeof data}.`
+              );
+            } else {
+              assert(Array.isArray(data), `SColl expected an array, got ${typeof data}.`);
+            }
+            writer.writeUInt(data.length);
+            switch (type.elementsType.code) {
+              case descriptors.bool.code: {
+                return writer.writeBits(data);
+              }
+              case descriptors.byte.code: {
+                return writer.writeBytes(data);
+              }
+              default: {
+                for (let i = 0; i < data.length; i++) {
+                  dataSerializer.serialize(data[i], type.elementsType, writer);
+                }
+                return writer;
+              }
+            }
+          }
+          if (isTuple(type)) {
+            assert(
+              Array.isArray(data),
+              `STupleType serialization expected an array, got ${typeof data}.`
+            );
+            const len = type.elementsType.length;
+            for (let i = 0; i < len; i++) {
+              dataSerializer.serialize(data[i], type.elementsType[i], writer);
+            }
+            return writer;
+          }
+          if (type.code === descriptors.unit.code) return writer;
+          if (type.code === descriptors.box.code) return serializeBox(data, writer);
+          if (type.code === descriptors.avlTree.code) {
+            return serializeAvlTree(data, writer);
+          }
+          throw Error(`Serialization error: '0x${type.code.toString(16)}' type not implemented.`);
+        },
+        deserialize(type, reader) {
+          if (type.embeddable) {
+            switch (type.code) {
+              case descriptors.bool.code:
+                return reader.readBool();
+              case descriptors.byte.code:
+                return reader.readI8();
+              case descriptors.short.code:
+                return reader.readI16();
+              case descriptors.int.code:
+                return reader.readI32();
+              case descriptors.long.code:
+                return reader.readI64();
+              case descriptors.bigInt.code:
+                return reader.readI256();
+              case descriptors.groupElement.code:
+                return reader.readBytes(GROUP_ELEMENT_LENGTH);
+              case descriptors.sigmaProp.code: {
+                if (reader.readByte() === PROVE_DLOG_OP) {
+                  return this.deserialize(descriptors.groupElement, reader);
+                }
+                break;
+              }
+            }
+          } else {
+            switch (type.code) {
+              case descriptors.coll.code: {
+                const length = reader.readUInt();
+                const embeddedType = type.elementsType;
+                switch (embeddedType.code) {
+                  case descriptors.bool.code:
+                    return reader.readBits(length);
+                  case descriptors.byte.code:
+                    return reader.readBytes(length);
+                  default: {
+                    const elements = new Array(length);
+                    for (let i = 0; i < length; i++) {
+                      elements[i] = this.deserialize(embeddedType, reader);
+                    }
+                    return elements;
+                  }
+                }
+              }
+              case descriptors.tuple.code: {
+                return type.elementsType.map((t) => this.deserialize(t, reader));
+              }
+              case descriptors.unit.code:
+                return void 0;
+              case descriptors.box.code:
+                return deserializeBox(reader);
+              case descriptors.avlTree.code:
+                return deserializeAvlTree(reader);
+            }
+          }
+          throw new Error(`Parsing error: '0x${type.code.toString(16)}' type not implemented.`);
+        }
+      };
+      typeSerializer = {
+        serialize(type, writer) {
+          if (type.embeddable) {
+            writer.write(type.code);
+          } else if (type.code === descriptors.unit.code) {
+            writer.write(type.code);
+          } else if (type.code === descriptors.box.code) {
+            writer.write(type.code);
+          } else if (type.code === descriptors.avlTree.code) {
+            writer.write(type.code);
+          } else if (isColl(type)) {
+            if (type.elementsType.embeddable) {
+              writer.write(descriptors.coll.simpleCollTypeCode + type.elementsType.code);
+            } else if (isColl(type.elementsType)) {
+              const nestedColl = type.elementsType;
+              if (nestedColl.elementsType.embeddable) {
+                writer.write(descriptors.coll.nestedCollTypeCode + nestedColl.elementsType.code);
+              } else {
+                writer.write(descriptors.coll.simpleCollTypeCode);
+                this.serialize(nestedColl, writer);
+              }
+            } else {
+              writer.write(descriptors.coll.simpleCollTypeCode);
+              this.serialize(type.elementsType, writer);
+            }
+          } else if (isTuple(type)) {
+            switch (type.elementsType.length) {
+              case 2: {
+                const left = first(type.elementsType);
+                const right = last(type.elementsType);
+                if (left.embeddable) {
+                  if (left.code === right.code) {
+                    writer.write(descriptors.tuple.symmetricPairTypeCode + left.code);
+                  } else {
+                    writer.write(descriptors.tuple.pairOneTypeCode + left.code);
+                    this.serialize(right, writer);
+                  }
+                } else if (right.embeddable) {
+                  writer.write(descriptors.tuple.pairTwoTypeCode + right.code);
+                  this.serialize(left, writer);
+                } else {
+                  writer.write(descriptors.tuple.pairOneTypeCode);
+                  this.serialize(left, writer);
+                  this.serialize(right, writer);
+                }
+                return;
+              }
+              case 3:
+                writer.write(descriptors.tuple.tripleTypeCode);
+                break;
+              case 4:
+                writer.write(descriptors.tuple.quadrupleTypeCode);
+                break;
+              default: {
+                const len = type.elementsType.length;
+                assert(len >= 2 && len <= 255, "Invalid type: tuples must have between 2 and 255 items.");
+                writer.write(descriptors.tuple.genericTupleTypeCode);
+                writer.writeUInt(len);
+              }
+            }
+            for (let i = 0; i < type.elementsType.length; i++) {
+              this.serialize(type.elementsType[i], writer);
+            }
+          } else {
+            throw new Error("Serialization error: type not implemented.");
+          }
+        },
+        deserialize(r) {
+          const byte = r.readByte();
+          assert(byte > 0, `Parsing Error: Unexpected type code '0x${byte.toString(16)}'`);
+          if (byte < descriptors.tuple.genericTupleTypeCode) {
+            const ctorCode = Math.floor(byte / PRIMITIVE_TYPE_RANGE);
+            const embdCode = Math.floor(byte % PRIMITIVE_TYPE_RANGE);
+            switch (ctorCode) {
+              case constructorCode.embeddable: {
+                return getPrimitiveType(embdCode);
+              }
+              case constructorCode.simpleColl: {
+                const internal = embdCode === 0 ? this.deserialize(r) : getPrimitiveType(embdCode);
+                return new SCollType(internal);
+              }
+              case constructorCode.nestedColl: {
+                return new SCollType(new SCollType(getPrimitiveType(embdCode)));
+              }
+              case constructorCode.pairOne: {
+                const internal = embdCode === 0 ? [this.deserialize(r), this.deserialize(r)] : [getPrimitiveType(embdCode), this.deserialize(r)];
+                return new STupleType(internal);
+              }
+              case constructorCode.pairTwo: {
+                const internal = embdCode === 0 ? [this.deserialize(r), this.deserialize(r), this.deserialize(r)] : [this.deserialize(r), getPrimitiveType(embdCode)];
+                return new STupleType(internal);
+              }
+              case constructorCode.symmetricPair: {
+                const internal = embdCode === 0 ? [this.deserialize(r), this.deserialize(r), this.deserialize(r), this.deserialize(r)] : [getPrimitiveType(embdCode), getPrimitiveType(embdCode)];
+                return new STupleType(internal);
+              }
+            }
+          }
+          switch (byte) {
+            case descriptors.tuple.genericTupleTypeCode: {
+              const len = r.readUInt();
+              const wrapped = new Array(len);
+              for (let i = 0; i < len; i++) {
+                wrapped[i] = this.deserialize(r);
+              }
+              return new STupleType(wrapped);
+            }
+            case descriptors.unit.code:
+              return descriptors.unit;
+            case descriptors.box.code:
+              return descriptors.box;
+            case descriptors.avlTree.code:
+              return descriptors.avlTree;
+          }
+          throw new Error("Not implemented.");
+        }
+      };
+      MAX_CONSTANT_LENGTH = 4096;
+      SConstant = class _SConstant {
+        #type;
+        #data;
+        #bytes;
+        constructor(type, data) {
+          this.#type = type;
+          this.#data = type.coerce(data);
+        }
+        static from(bytes) {
+          const reader = bytes instanceof SigmaByteReader ? bytes : new SigmaByteReader(bytes);
+          if (reader.isEmpty) throw new Error("Empty constant bytes.");
+          const start = reader.cursor;
+          const type = typeSerializer.deserialize(reader);
+          const data = dataSerializer.deserialize(type, reader);
+          return new _SConstant(type, data).#withBytes(reader.bytes.slice(start, reader.cursor));
+        }
+        #withBytes(bytes) {
+          this.#bytes = bytes;
+          return this;
+        }
+        get type() {
+          return this.#type;
+        }
+        get data() {
+          return this.#data;
+        }
+        /**
+         * Returns the serialized representation of the current instance as a `Uint8Array`.
+         * If the bytes have already been computed and cached, returns the cached value.
+         * Otherwise, serializes the instance and returns the resulting bytes.
+         */
+        get bytes() {
+          if (this.#bytes) return this.#bytes;
+          return this.serialize();
+        }
+        /**
+         * Serializes the current object into a `Uint8Array`.
+         */
+        serialize() {
+          const writer = new SigmaByteWriter(guessConstantBytesSize(this.type, this.data));
+          typeSerializer.serialize(this.type, writer);
+          dataSerializer.serialize(this.data, this.type, writer);
+          this.#bytes = writer.toBytes();
+          return this.#bytes;
+        }
+        /**
+         * @deprecated use `serialize` instead
+         */
+        toBytes() {
+          return this.serialize();
+        }
+        toHex() {
+          return hex2.encode(this.serialize());
+        }
+      };
+    }
+  });
+
+  // node_modules/@rosen-bridge/abstract-logger/dist/abstractLogger.js
+  var AbstractLogger;
+  var init_abstractLogger = __esm({
+    "node_modules/@rosen-bridge/abstract-logger/dist/abstractLogger.js"() {
+      "use strict";
+      AbstractLogger = class {
+      };
+    }
+  });
+
+  // node_modules/@rosen-bridge/abstract-logger/dist/defaultLogger.js
+  var init_defaultLogger = __esm({
+    "node_modules/@rosen-bridge/abstract-logger/dist/defaultLogger.js"() {
+      "use strict";
+      init_abstractLogger();
+    }
+  });
+
+  // node_modules/@rosen-bridge/abstract-logger/dist/dummyLogger.js
+  var DummyLogger;
+  var init_dummyLogger = __esm({
+    "node_modules/@rosen-bridge/abstract-logger/dist/dummyLogger.js"() {
+      "use strict";
+      init_abstractLogger();
+      DummyLogger = class extends AbstractLogger {
+        /**
+         * No-op trace logging method.
+         */
+        trace = () => void 0;
+        /**
+         * No-op critical logging method.
+         */
+        critical = () => void 0;
+        /**
+         * Returns the same DummyLogger instance.
+         * @returns The same DummyLogger instance
+         */
+        child = () => this;
+        /**
+         * No-op debug logging method.
+         */
+        debug = () => void 0;
+        /**
+         * No-op error logging method.
+         */
+        error = () => void 0;
+        /**
+         * No-op info logging method.
+         */
+        info = () => void 0;
+        /**
+         * No-op warning logging method.
+         */
+        warn = () => void 0;
+      };
+    }
+  });
+
+  // node_modules/@rosen-bridge/abstract-logger/dist/consoleLogger.js
+  var init_consoleLogger = __esm({
+    "node_modules/@rosen-bridge/abstract-logger/dist/consoleLogger.js"() {
+      "use strict";
+      init_abstractLogger();
+    }
+  });
+
+  // node_modules/@rosen-bridge/abstract-logger/dist/types.js
+  var init_types = __esm({
+    "node_modules/@rosen-bridge/abstract-logger/dist/types.js"() {
+      "use strict";
+    }
+  });
+
+  // node_modules/@rosen-bridge/abstract-logger/dist/index.js
+  var init_dist4 = __esm({
+    "node_modules/@rosen-bridge/abstract-logger/dist/index.js"() {
+      "use strict";
+      init_defaultLogger();
+      init_abstractLogger();
+      init_dummyLogger();
+      init_consoleLogger();
+      init_types();
+    }
+  });
+
+  // node_modules/@rosen-bridge/semaphore/dist/semaphore.js
+  var Semaphore;
+  var init_semaphore = __esm({
+    "node_modules/@rosen-bridge/semaphore/dist/semaphore.js"() {
+      "use strict";
+      Semaphore = class {
+        tasks = [];
+        count;
+        /**
+         * Creates an instance of a Semaphore.
+         * @param count - The maximum number of tasks allowed to run concurrently.
+         */
+        constructor(count) {
+          this.count = count;
+        }
+        /**
+         * Internal scheduler that processes the task queue.
+         * Decrements the available count and executes the next waiting task if slots are free.
+         * @private
+         */
+        sched = () => {
+          if (this.count > 0 && this.tasks.length > 0) {
+            this.count--;
+            const next = this.tasks.shift();
+            next();
+          }
+        };
+        /**
+         * Manually acquires a slot in the semaphore.
+         * Returns a Promise that resolves once a slot becomes available.
+         *
+         * @returns A promise resolving to a release function `() => void`.
+         */
+        acquire = () => {
+          return new Promise((resolve) => {
+            var task = () => {
+              var released = false;
+              resolve(() => {
+                if (!released) {
+                  released = true;
+                  this.count++;
+                  this.sched();
+                }
+              });
+            };
+            this.tasks.push(task);
+            if (process && process.nextTick) {
+              process.nextTick(this.sched.bind(this));
+            } else {
+              setImmediate(this.sched.bind(this));
+            }
+          });
+        };
+        /**
+         * Safely executes an asynchronous function within a semaphore slot.
+         */
+        use = (f) => {
+          return this.acquire().then((release) => {
+            return f().then((res) => {
+              release();
+              return res;
+            }).catch((err) => {
+              release();
+              throw err;
+            });
+          });
+        };
+      };
+    }
+  });
+
+  // node_modules/@rosen-bridge/semaphore/dist/index.js
+  var init_dist5 = __esm({
+    "node_modules/@rosen-bridge/semaphore/dist/index.js"() {
+      "use strict";
+      init_semaphore();
+    }
+  });
+
+  // node_modules/@rosen-bridge/tokens/dist/constants.js
+  var ERGO_CHAIN, NATIVE_RESIDENCY;
+  var init_constants2 = __esm({
+    "node_modules/@rosen-bridge/tokens/dist/constants.js"() {
+      "use strict";
+      ERGO_CHAIN = "ergo";
+      NATIVE_RESIDENCY = "native";
+    }
+  });
+
+  // node_modules/@rosen-bridge/tokens/dist/errors.js
+  var CorruptedConfigError;
+  var init_errors = __esm({
+    "node_modules/@rosen-bridge/tokens/dist/errors.js"() {
+      "use strict";
+      CorruptedConfigError = class extends Error {
+        constructor(msg) {
+          super(`CorruptedConfigError: ` + msg);
+        }
+      };
+    }
+  });
+
+  // node_modules/@rosen-bridge/tokens/dist/tokenMap.js
+  var TokenMap;
+  var init_tokenMap = __esm({
+    "node_modules/@rosen-bridge/tokens/dist/tokenMap.js"() {
+      "use strict";
+      init_dist4();
+      init_dist5();
+      init_constants2();
+      init_errors();
+      TokenMap = class {
+        tokensConfig;
+        unbridgeableTokens;
+        updateSemaphore;
+        callbacks;
+        logger;
+        nextCallbackId;
+        constructor(logger) {
+          this.tokensConfig = [];
+          this.unbridgeableTokens = [];
+          this.updateSemaphore = new Semaphore(1);
+          this.callbacks = /* @__PURE__ */ new Map();
+          this.logger = logger ?? new DummyLogger();
+          this.nextCallbackId = 0;
+        }
+        /**
+         * registers a callback function
+         * @param callback function to be called
+         * @returns the ID of the registered callback
+         */
+        registerCallback = (callback) => {
+          const callbackId = this.nextCallbackId++;
+          this.callbacks.set(callbackId, callback);
+          this.logger.info(`New callback function is registered with id [${callbackId}]`);
+          return callbackId;
+        };
+        /**
+         * removes a callback function
+         * @param id unique identifier for the callback
+         */
+        unregisterCallback = (id) => {
+          if (!this.callbacks.has(id)) {
+            this.logger.debug(`No callback function is set with id [${id}]`);
+            return;
+          }
+          this.callbacks.delete(id);
+          this.logger.info(`Removed callback function with id [${id}]`);
+        };
+        /**
+         * returns tokens config
+         */
+        getConfig = () => {
+          return structuredClone(this.tokensConfig);
+        };
+        /**
+         * returns tokens config including unbridgeable tokens
+         */
+        getRawConfig = () => {
+          return [
+            ...structuredClone(this.tokensConfig),
+            ...structuredClone(this.unbridgeableTokens)
+          ];
+        };
+        /**
+         * set tokens config by json
+         * @param tokens
+         */
+        updateConfigByJson = async (tokens) => {
+          await this.updateSemaphore.acquire().then(async (release) => {
+            const newTokenConfig = [];
+            const newUnbridgeableTokens = [];
+            tokens.forEach((tokenSet) => {
+              const chains = Object.keys(tokenSet);
+              if (chains.length === 0) {
+                throw new CorruptedConfigError(`Found empty token set`);
+              } else if (chains.length === 1 && chains[0] !== ERGO_CHAIN) {
+                newUnbridgeableTokens.push(tokenSet);
+              } else if (chains.includes(ERGO_CHAIN)) {
+                newTokenConfig.push(tokenSet);
+              } else {
+                throw new CorruptedConfigError(`Found token set without chain [${ERGO_CHAIN}]`);
+              }
+            });
+            this.tokensConfig = newTokenConfig;
+            this.unbridgeableTokens = newUnbridgeableTokens;
+            for (const callback of this.callbacks.values())
+              callback();
+            release();
+          });
+        };
+        /**
+         * Get a list of tokens that can be transferred between specific chains
+         * @param fromChain
+         * @param toChain
+         */
+        getTokens = (fromChain, toChain) => {
+          return this.tokensConfig.filter((item) => Object.hasOwn(item, fromChain) && Object.hasOwn(item, toChain)).map((item) => item[fromChain]);
+        };
+        /**
+         * get a list of all supported network names
+         */
+        getAllChains = () => {
+          return this.tokensConfig.map((item) => Object.keys(item)).reduce((allUniqChains, tokenChains) => [
+            .../* @__PURE__ */ new Set([...allUniqChains, ...tokenChains])
+          ], []);
+        };
+        /**
+         * get list of all supported chains for specific chain
+         * @param sourceChain
+         */
+        getSupportedChains = (sourceChain) => {
+          return this.tokensConfig.filter((token) => Object.hasOwn(token, sourceChain)).map((token) => Object.keys(token)).reduce((allChains, newChains) => [.../* @__PURE__ */ new Set([...allChains, ...newChains])], []).filter((chain2) => chain2 !== sourceChain);
+        };
+        /**
+         * it returns specific token with respect to condition on the specific chain
+         * @param chain
+         *  example: "ergo"
+         * @param condition
+         *  example: {tokenId:"tokenId"}
+         */
+        search = (chain2, condition) => {
+          return this.tokensConfig.filter((token) => {
+            if (Object.hasOwn(token, chain2)) {
+              const resToken = token[chain2];
+              return Object.entries(condition).every(([key, val]) => {
+                const typedKey = key;
+                if (typedKey === "extra" && typeof val === "object") {
+                  return Object.entries(condition.extra).every(([key2, val2]) => resToken.extra[key2] === val2);
+                } else
+                  return resToken[typedKey] === val;
+              });
+            } else {
+              return false;
+            }
+          });
+        };
+        /**
+         * returns tokenId in specific chain with respect to idKeys in the tokensConfig
+         * @param token
+         *  example: {
+         *       "ergo": {
+         *         "tokenId": "tokenId",
+         *         "tokenName": "token1"
+         *       },
+         *       "cardano": {
+         *         "tokenId": "...",
+         *         "policyId": "policy",
+         *         "assetName": "id"
+         *       }
+         *     }
+         * @param chain
+         *  example: "cardano"
+         */
+        getID = (token, chain2) => {
+          return token[chain2].tokenId;
+        };
+        /**
+         * return all native tokens for a specific chain.
+         * @param chain: one of supported chains
+         */
+        getAllNativeTokens = (chain2) => {
+          return this.tokensConfig.filter((token) => Object.hasOwn(token, chain2) && token[chain2].residency == NATIVE_RESIDENCY).map((token) => token[chain2]);
+        };
+        /**
+         * get a token set by the id of one of them
+         * @param tokenId
+         * @param includeUnbridgeableTokens if true, also searches in unbridgeable tokens
+         */
+        getTokenSet = (tokenId, includeUnbridgeableTokens = false) => {
+          const tokens = includeUnbridgeableTokens ? [...this.tokensConfig, ...this.unbridgeableTokens] : this.tokensConfig;
+          const result = tokens.filter((tokenSet) => Object.keys(tokenSet).filter((chain2) => tokenSet[chain2].tokenId === tokenId).length);
+          if (result.length === 0)
+            return void 0;
+          return result[0];
+        };
+        /**
+         * wraps amount of a token on the given chain
+         * @param tokenId
+         * @param amount
+         * @param chain
+         */
+        wrapAmount = (tokenId, amount, chain2) => {
+          const tokens = this.getTokenSet(tokenId, true);
+          if (tokens === void 0) {
+            return {
+              amount,
+              decimals: 0
+            };
+          } else if (!tokens[chain2]) {
+            throw Error(`Token [${tokenId}] is not supported on chain [${chain2}]`);
+          } else {
+            const significantDecimals = Math.min(...Object.keys(tokens).map((supportedChain) => tokens[supportedChain].decimals));
+            const divisor = BigInt("1" + "0".repeat(tokens[chain2].decimals - significantDecimals));
+            const result = amount / divisor + (amount % divisor ? 1n : 0n);
+            return {
+              amount: result,
+              decimals: significantDecimals
+            };
+          }
+        };
+        /**
+         * wraps amount of a token on the given chain
+         * @param tokenId
+         * @param amount
+         * @param toChain
+         */
+        unwrapAmount = (tokenId, amount, toChain) => {
+          const tokens = this.getTokenSet(tokenId, true);
+          if (tokens === void 0) {
+            return {
+              amount,
+              decimals: 0
+            };
+          } else if (!tokens[toChain]) {
+            throw Error(`Token [${tokenId}] is not supported on chain [${toChain}]`);
+          } else {
+            const significantDecimals = Math.min(...Object.keys(tokens).map((chain2) => tokens[chain2].decimals));
+            const result = amount * BigInt("1" + "0".repeat(tokens[toChain].decimals - significantDecimals));
+            return {
+              amount: result,
+              decimals: tokens[toChain].decimals
+            };
+          }
+        };
+        /**
+         * returns significant decimals (decimals of the wrapped value) for a token
+         * @param tokenId
+         */
+        getSignificantDecimals = (tokenId) => {
+          const tokens = this.getTokenSet(tokenId, true);
+          if (tokens === void 0) {
+            return void 0;
+          }
+          return Math.min(...Object.keys(tokens).map((chain2) => tokens[chain2].decimals));
+        };
+      };
+    }
+  });
+
+  // service/src/lib/rosen/tokensMap.json
+  var tokensMap_default;
+  var init_tokensMap = __esm({
+    "service/src/lib/rosen/tokensMap.json"() {
+      tokensMap_default = {
+        version: "7.2.0",
+        tokens: [
+          {
+            handshake: {
+              tokenId: "hns",
+              name: "HNS",
+              decimals: 6,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "edaa0362f492cbb7c284a76d1bab12ff3468061e00b73db4a3f2cebc5aec77b3",
+              name: "HNS",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "fe8f658ef440d755aedc322b128f6047d295c23b1215ffb24383e5e6.484e53",
+              name: "HNS",
+              decimals: 6,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "fe8f658ef440d755aedc322b128f6047d295c23b1215ffb24383e5e6",
+                assetName: "484e53"
+              }
+            },
+            ethereum: {
+              tokenId: "0x7db56cac06c840835d488c6f41300fb9115da804",
+              name: "HNS",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x034ab5561e64194b583aa2d3b0a0382c7d3ebf8a",
+              name: "HNS",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "975972:1441",
+              name: "HNS\u2022ROSEN\u2022TECH",
+              decimals: 6,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "HNSROSENTECH"
+              }
+            }
+          },
+          {
+            ergo: {
+              tokenId: "012c74dcd0920ce0c3f9f3945d509ea07b33872f3f144b816bcd7b664b22d5b3",
+              name: "Troll",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xbbbd56d33cce26cf47cccce9489d0c2fafe8ba50",
+              name: "rsTroll",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.727354726f6c6c",
+              name: "rsTroll",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "727354726f6c6c"
+              }
+            },
+            binance: {
+              tokenId: "0x2cf7d28159464d64eaaec73fa1164fc9ce6e4380",
+              name: "rsTroll",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "9a9693a9a37912a5097918f97918d15240c92ab729a0b7c4aa144d77.53554e444145",
+              name: "SUNDAE",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "9a9693a9a37912a5097918f97918d15240c92ab729a0b7c4aa144d77",
+                assetName: "53554e444145"
+              }
+            },
+            ergo: {
+              tokenId: "d1dcfca3330bc884298c7111a9ef1e7b2970ab0c1d11bbcbacf31d319f0c2d55",
+              name: "rsSUNDAE",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xc60df4e02152670073b6b41eb3a7267e7f3a1aa1",
+              name: "rsSUNDAE",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x95b4e19e1038d07a43aa22f1b06b8c0e6705d0f0",
+              name: "rsSUNDAE",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "5d16cc1a177b5d9ba9cfa9793b07e60f1fb70fea1f8aef064415d114.494147",
+              name: "IAG",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "5d16cc1a177b5d9ba9cfa9793b07e60f1fb70fea1f8aef064415d114",
+                assetName: "494147"
+              }
+            },
+            ergo: {
+              tokenId: "a50d95830f150f8ffb5da1a65e2313b1269807a855e30cd2f0b3fbaee0a47386",
+              name: "rsIAG",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x295b6b8aca24810d1f3e3d3fc5798a6f0dfce83c",
+              name: "rsIAG",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xaef21c7c147bcb0e3f97ad5409c49ed4630badc3",
+              name: "rsIAG",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "016be5325fd988fea98ad422fcfd53e5352cacfced5c106a932a35a4.42544e",
+              name: "BTN",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "016be5325fd988fea98ad422fcfd53e5352cacfced5c106a932a35a4",
+                assetName: "42544e"
+              }
+            },
+            ergo: {
+              tokenId: "b2bb4d99ffd6f73c06a4ca1fe9fadd1ad4a20b5b9052373e3cee5ddeb4534e27",
+              name: "rsBTN",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xbe2fe1ed9d20172e1ec058eb358cee3d8fde6083",
+              name: "rsBTN",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x7ffe4755701fb8be6cf2a0ebced4c9d63d4e6b63",
+              name: "rsBTN",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "840000:3",
+              name: "DOG\u2022GO\u2022TO\u2022THE\u2022MOON",
+              decimals: 5,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "DOGGOTOTHEMOON"
+              }
+            },
+            ergo: {
+              tokenId: "9a2349affa9ab70cfbfd221fc889052279f241b65a2eb171190bef2f69ef9348",
+              name: "rsDOG",
+              decimals: 5,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.7273444f47",
+              name: "rsDOG",
+              decimals: 5,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "7273444f47"
+              }
+            },
+            ethereum: {
+              tokenId: "0x99ebf260e939d00dfcaf9cfaab01564487918d06",
+              name: "rsDOG",
+              decimals: 5,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x976925ae77922f0c5db1db835d4b83ce115c613a",
+              name: "rsDOG",
+              decimals: 5,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "843b5a2a0658550339c38f29827861fe459ce5206edaf17163113cccafc77af1",
+              name: "GIF",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273474946",
+              name: "rsGIF",
+              decimals: 6,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273474946"
+              }
+            },
+            ethereum: {
+              tokenId: "0xa43d9f9982ba219e8cbc442aec1304ad014caaa5",
+              name: "rsGIF",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xd2e5d5b38f022f4e8b858fc4401b41c504d5c06f",
+              name: "rsGIF",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "02a574e2f048e288e2a77f48872bf8ffd61d73f9476ac5a83601610b.",
+              name: "sOADA",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "02a574e2f048e288e2a77f48872bf8ffd61d73f9476ac5a83601610b",
+                assetName: ""
+              }
+            },
+            ethereum: {
+              tokenId: "0x2235683f908e4e5fbd66166fcfcbacfbf03a539c",
+              name: "rsSOADA",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "fa8fd58c4ad2203dace0d517226da72facf1421c6bae1935d591b526316a7af9",
+              name: "rsSOADA",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xeee6ed895475a217135d512e69d26ab939986e33",
+              name: "rsSOADA",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "da8c30857834c6ae7203935b89278c532b3995245295456f993e1d24.4c51",
+              name: "LQ",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "da8c30857834c6ae7203935b89278c532b3995245295456f993e1d24",
+                assetName: "4c51"
+              }
+            },
+            ergo: {
+              tokenId: "a01cb7b8ab08dec2e191b3ba58165a88a510d0f310dff5d81eb8e62e4ea6ab20",
+              name: "rsLQ",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xc33af5c6672afa348111003e98ddbecc099f5dc4",
+              name: "rsLQ",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x64935bb405da9a761a9c0c13d81c6c91e78d42b7",
+              name: "rsLQ",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f.534e454b",
+              name: "SNEK",
+              decimals: 0,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "279c909f348e533da5808898f87f9a14bb2c3dfbbacccd631d927a3f",
+                assetName: "534e454b"
+              }
+            },
+            ergo: {
+              tokenId: "4ba9550720bc6520c8d58b1e8d7615627b775440f8d642415df1581eacf6d68a",
+              name: "rsSNEK",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x7fb555a93e8654c3ce113e6ac3c0d7d603c76603",
+              name: "rsSNEK",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xe84434a3e8423ff9cdcbc706f89389f2a74b4bee",
+              name: "rsSNEK",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "9944ff273ff169f32b851b96bbecdbb67f223101c15ae143de82b3e7f75b19d2",
+              name: "GluonW GAUC",
+              decimals: 9,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x6f26b2260341e57fc56be3dff14f660dfaaae63b",
+              name: "rsGAUC",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273476c756f6e572047415543",
+              name: "rsGAUC",
+              decimals: 9,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273476c756f6e572047415543"
+              }
+            },
+            binance: {
+              tokenId: "0x4a448c9f62ca5f6ce2b7004e71bcb2fae4fdef18",
+              name: "rsGAUC",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "f6099832f9563e4cf59602b3351c3c5a8a7dda2d44575ef69b82cf8d.",
+              name: "OADA",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "f6099832f9563e4cf59602b3351c3c5a8a7dda2d44575ef69b82cf8d",
+                assetName: ""
+              }
+            },
+            ethereum: {
+              tokenId: "0xd3f08c6b01d3aefcf9e457396a9c6727d2e60d7d",
+              name: "rsOADA",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "8b607006f2d9b9f4d6875b54026a191676ab23d2c8e49c2593bca87b26757579",
+              name: "rsOADA",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x35aea122df1c3772b08f8695da3a13eedbd1994b",
+              name: "rsOADA",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "533bb94a8850ee3ccbe483106489399112b74c905342cb1792a797a0.494e4459",
+              name: "INDY",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "533bb94a8850ee3ccbe483106489399112b74c905342cb1792a797a0",
+                assetName: "494e4459"
+              }
+            },
+            ergo: {
+              tokenId: "8da6eec252f720a09bc0655abfc4ac943a9769728e1b167454ed9c3298d151ff",
+              name: "rsINDY",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x09a7dc4e994afe7d1ed9f1a76843a1692944ee27",
+              name: "rsINDY",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x8e8958ed1d14fe81aa49f989853805c912ea98c0",
+              name: "rsINDY",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "59ee24951ce668f0ed32bdb2e2e5731b6c36128748a3b23c28407c5f8ccbf0f6",
+              name: "WALRUS",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xea8449729c7f5ff7adff31a43d816183cd01dfcd",
+              name: "rsWALRUS",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.727357414c525553",
+              name: "rsWALRUS",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "727357414c525553"
+              }
+            },
+            binance: {
+              tokenId: "0xa924593a286eb2d46d565e241e47bc8fb8dcd0ff",
+              name: "rsWALRUS",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "b0b312cde931c8bbdac0dac5bfd8e2c03bf4611275dc967988c8d15bd5ec20e0",
+              name: "Bober",
+              decimals: 3,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xf10e6cde5cb065cefa3261cbf80f38b6d53dad96",
+              name: "rsBober",
+              decimals: 3,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273426f626572",
+              name: "rsBober",
+              decimals: 3,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273426f626572"
+              }
+            },
+            binance: {
+              tokenId: "0x7067bcefd0dc5af87449ad0fc1380f45c8462686",
+              name: "rsBober",
+              decimals: 3,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "7a51950e5f548549ec1aa63ffdc38279505b11e7e803d01bcf8347e0123c88b0",
+              name: "rsBTC",
+              decimals: 8,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "2dbc49f682ad21f6d18705cf446f9f7a277731ab70ae21a454f888b2.7273425443",
+              name: "rsBTC",
+              decimals: 8,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "2dbc49f682ad21f6d18705cf446f9f7a277731ab70ae21a454f888b2",
+                assetName: "7273425443"
+              }
+            },
+            bitcoin: {
+              tokenId: "btc",
+              name: "BTC",
+              decimals: 8,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xd753cd1f5cb336aec4836dc7269bc45ea8607fbc",
+              name: "rsBTC",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xd6416c1b66484ea7d1b3fb20a4d49b73d25a65d2",
+              name: "rsBTC",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "erg",
+              name: "ERG",
+              decimals: 9,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "04b95368393c821f180deee8229fbd941baaf9bd748ebcdbf7adbb14.7273455247",
+              name: "rsERG",
+              decimals: 9,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "04b95368393c821f180deee8229fbd941baaf9bd748ebcdbf7adbb14",
+                assetName: "7273455247"
+              }
+            },
+            ethereum: {
+              tokenId: "0x6c060ba738af39a09f3b45ac6487dfc9ebb885f6",
+              name: "rsERG",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xe0e8a04242f35b95dc64b07e0eae23a8e43a78e4",
+              name: "rsERG",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1754",
+              name: "ERG\u2022ROSEN\u2022TECH",
+              decimals: 9,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "ERGROSENTECH"
+              }
+            }
+          },
+          {
+            doge: {
+              tokenId: "doge",
+              name: "DOGE",
+              decimals: 8,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "48132396ebd00831e603c73cf01e01f248dd1966d2cc976caf52ef76f7ac6e36",
+              name: "rsDOGE",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "14e81567e5650354ad7c0ea6a705b53d4fd3a61da873b8c20379ca6e.7273444f4745",
+              name: "rsDOGE",
+              decimals: 6,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "14e81567e5650354ad7c0ea6a705b53d4fd3a61da873b8c20379ca6e",
+                assetName: "7273444f4745"
+              }
+            },
+            ethereum: {
+              tokenId: "0xcd7d30d224c940ca93c9943661c25533d9d420b1",
+              name: "rsDOGE",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xd101ebe047b99e227474de6d4d0753dc0c40b45d",
+              name: "rsDOGE",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1756",
+              name: "DOGE\u2022ROSEN\u2022TECH",
+              decimals: 6,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "DOGEROSENTECH"
+              }
+            }
+          },
+          {
+            cardano: {
+              tokenId: "c881c20e49dbaca3ff6cef365969354150983230c39520b917f5cf7c.4e696b65",
+              name: "NIKEPIG",
+              decimals: 0,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "c881c20e49dbaca3ff6cef365969354150983230c39520b917f5cf7c",
+                assetName: "4e696b65"
+              }
+            },
+            ethereum: {
+              tokenId: "0x6281a14b1e599e4aeeb72ce01c388dc7fa495f5e",
+              name: "rsNIKEPIG",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "46936b4b906f8853696f533427af2099bf07fbc25f20f3273e1def166b7c88d0",
+              name: "rsNIKEPIG",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x94654ab49c8bcec591aed536eb6e78e693bc1111",
+              name: "rsNIKEPIG",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "03faf2cb329f2e90d6d23b58d91bbb6c046aa143261cc21f52fbe2824bfcbf04",
+              name: "SigUSD",
+              decimals: 2,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "04b95368393c821f180deee8229fbd941baaf9bd748ebcdbf7adbb14.7273536967555344",
+              name: "rsSigUSD",
+              decimals: 2,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "04b95368393c821f180deee8229fbd941baaf9bd748ebcdbf7adbb14",
+                assetName: "7273536967555344"
+              }
+            },
+            ethereum: {
+              tokenId: "0xe4d00106b3b9c27b59b7f752417d00f6a8517019",
+              name: "rsSigUSD",
+              decimals: 2,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xe5e7a549339644c8df4a69ab493a47fbe41f4372",
+              name: "rsSigUSD",
+              decimals: 2,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1746",
+              name: "SIGMA\u2022ROSEN\u2022TECH",
+              decimals: 2,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "SIGMAROSENTECH"
+              }
+            }
+          },
+          {
+            cardano: {
+              tokenId: "43b07d4037f0d75ee10f9863097463fc02ff3c0b8b705ae61d9c75bf.4d796e746820546f6b656e",
+              name: "MNT",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "43b07d4037f0d75ee10f9863097463fc02ff3c0b8b705ae61d9c75bf",
+                assetName: "4d796e746820546f6b656e"
+              }
+            },
+            ethereum: {
+              tokenId: "0xf10cf9cb8ded35cbf43babfc9aecf50a05da4cba",
+              name: "rsMNT",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "c15a8e1ff8c60e1cd280d9c5b4daa0e92292da06919c2496c27374f9507da65d",
+              name: "rsMNT",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xb402f6e4e6df7db4085a520aeb25914af88c1ed1",
+              name: "rsMNT",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "865193:4006",
+              name: "GIZMO\u2022IMAGINARY\u2022KITTEN",
+              decimals: 8,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "GIZMOIMAGINARYKITTEN"
+              }
+            },
+            ergo: {
+              tokenId: "0019fd2bf9b619bc3c181c5f727139fdd2a4139371f48a5c31af0703953ddeaf",
+              name: "rsGIZMO",
+              decimals: 8,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.727347495a4d4f",
+              name: "rsGIZMO",
+              decimals: 8,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "727347495a4d4f"
+              }
+            },
+            ethereum: {
+              tokenId: "0x95bfdd5b284ae10f27943d67b5b363421fa489fc",
+              name: "rsGIZMO",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x9739b141883c7290000cca393fed2d9db8125bd0",
+              name: "rsGIZMO",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "b7c5cd554f3e83c8aa0900a0c9053284a5348244d23d0406c28eaf4d.50414c4d0a",
+              name: "PALM",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "b7c5cd554f3e83c8aa0900a0c9053284a5348244d23d0406c28eaf4d",
+                assetName: "50414c4d0a"
+              }
+            },
+            binance: {
+              tokenId: "0x502a641decfe32b1e3d030e05effb8ae5146e64b",
+              name: "rsPALM",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "49cb7b7cbdb799b8dff2d1378ce9ebaf1e48945b34b47865b3d1b6ae4a467011",
+              name: "rsPALM",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "9a06d9e545a41fd51eeffc5e20d818073bf820c635e2a9d922269913e0de369d",
+              name: "SPF",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "bb99f13b062933c326f552db5325355ee2ff3cc795fc2e4ee3b17326.7273535046",
+              name: "rsSPF",
+              decimals: 6,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "bb99f13b062933c326f552db5325355ee2ff3cc795fc2e4ee3b17326",
+                assetName: "7273535046"
+              }
+            },
+            ethereum: {
+              tokenId: "0x5d4d4e1ab6f66dd2239f3a83412a7e3fcaaee487",
+              name: "rsSPF",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x66eeeb4434e28de75b0495c5b48eec581f287ae1",
+              name: "rsSPF",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "766fce8055f39d40fcfc19721677b3deb2e7846950ae08dce757f1e7.53554741522042555348",
+              name: "SUGAR",
+              decimals: 0,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "766fce8055f39d40fcfc19721677b3deb2e7846950ae08dce757f1e7",
+                assetName: "53554741522042555348"
+              }
+            },
+            ethereum: {
+              tokenId: "0x97334b49dad0b1df7fb2fe9f75c5cd8672c27474",
+              name: "rsSUGAR",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "556598b2ca017610a0c5911f1eb1185f1d5a539287979730394d291dbd87186f",
+              name: "rsSUGAR",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xbeb98005288df49f977449303bc549b983df0178",
+              name: "rsSUGAR",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "840000:45",
+              name: "MAGIC\u2022INTERNET\u2022MONEY",
+              decimals: 0,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "MAGICINTERNETMONEY"
+              }
+            },
+            ergo: {
+              tokenId: "20116c9d694800f8e71ab8fbc03c19d46fdb3a0746e85263eaa5812576112fde",
+              name: "rsMIM",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.72734d494d",
+              name: "rsMIM",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "72734d494d"
+              }
+            },
+            ethereum: {
+              tokenId: "0x0ef565052882cbb6772a1539c369336def396175",
+              name: "rsMIM",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xf9bbf70010f1cbccd82b979829bf08cde6a1315b",
+              name: "rsMIM",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "e13f55c16b8718edac43614146c00cadc45991af3a5355d0386a9f03.43727970746f536f636b7a",
+              name: "SOCKZ",
+              decimals: 0,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "e13f55c16b8718edac43614146c00cadc45991af3a5355d0386a9f03",
+                assetName: "43727970746f536f636b7a"
+              }
+            },
+            binance: {
+              tokenId: "0x7b9f7269d1b6c2381f881476c260670baf080f86",
+              name: "rsSOCKZ",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "285776315233d73976a50e4d8121606e53cfd3c9ecf03dd455d72cfa0a762631",
+              name: "rsSOCKZ",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xa54ab6f54209e135e6a20379674fa0cea10d6fe2",
+              name: "rsSOCKZ",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "089990451bb430f05a85f4ef3bcb6ebf852b3d6ee68d86d78658b9ccef20074f",
+              name: "QUACKS",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xd2443e724e30fc67b1034b3100ec3836f1dbc7da",
+              name: "rsQUACKS",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273515541434b53",
+              name: "rsQUACKS",
+              decimals: 6,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273515541434b53"
+              }
+            },
+            binance: {
+              tokenId: "0x635ccce00385b88ef177c4ba8f13e803abfc365e",
+              name: "rsQUACKS",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1751",
+              name: "QUACKS\u2022ROSEN\u2022TECH",
+              decimals: 6,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "QUACKSROSENTECH"
+              }
+            }
+          },
+          {
+            ergo: {
+              tokenId: "a55b8735ed1a99e46c2c89f8994aacdf4b1109bdcf682f1e5b34479c6e392669",
+              name: "USE",
+              decimals: 3,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xe275e4739b5eaafea596b983ab344d34fb0d00c8",
+              name: "USE",
+              decimals: 3,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x04458bd623824e7e7df04be619b553fc5f286151",
+              name: "USE",
+              decimals: 3,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "ca769ee7ee7307ceff20508dbb01a873a5b3226f0a563a81912c67b5.555345",
+              name: "USE",
+              decimals: 3,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "ca769ee7ee7307ceff20508dbb01a873a5b3226f0a563a81912c67b5",
+                assetName: "555345"
+              }
+            },
+            "bitcoin-runes": {
+              tokenId: "925403:591",
+              name: "USE\u2022ROSEN\u2022TECH",
+              decimals: 6,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "USEROSENTECH"
+              }
+            }
+          },
+          {
+            cardano: {
+              tokenId: "3a89cf5f2f18887fcaec3d2e9bd4fee52caeaebc50f338ff23861cec.42414e41",
+              name: "BANA",
+              decimals: 4,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "3a89cf5f2f18887fcaec3d2e9bd4fee52caeaebc50f338ff23861cec",
+                assetName: "42414e41"
+              }
+            },
+            ethereum: {
+              tokenId: "0x1ac593d366ee64eb4b63b509f357eaf042b2dc1b",
+              name: "rsBANA",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "993e5e617ac834a5f57409b39e408fc5f2e674fa5e33cf488e7dfe1fa1b7930f",
+              name: "rsBANA",
+              decimals: 4,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x73abfd06c67375f388eec927a41ec40fbcaeff39",
+              name: "rsBANA",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "29d222ce763455e3d7a09a665ce554f00ac89d2e99a1a83d267170c6.4d494e",
+              name: "MIN",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "29d222ce763455e3d7a09a665ce554f00ac89d2e99a1a83d267170c6",
+                assetName: "4d494e"
+              }
+            },
+            ergo: {
+              tokenId: "da754307c5823cf39e098414919b3fac8821f4aa0c909fac474742942878dc1c",
+              name: "rsMIN",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xd5732714353845880d42cc8454d8f360bb0d20c3",
+              name: "rsMIN",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x0ad817ff926fafc90f7ae6684ba5d81ac6ab5b8c",
+              name: "rsMIN",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "f0d5bdf474fcbd4249608e6dc6e9cf34a327b218f66445ea545b4c711b4676e3",
+              name: "COS",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x1192848d2c33333885d3067ed146d8e79b3f24f8",
+              name: "rsCOS",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273434f53",
+              name: "rsCOS",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273434f53"
+              }
+            },
+            binance: {
+              tokenId: "0xc72f2645229e8a3c9e45f367a630cf63ea33a07b",
+              name: "rsCOS",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "5612bee388219c1b76fd527ed0fa5aa1d28652838bcab4ee4ee63197.446973636f696e",
+              name: "DIS",
+              decimals: 8,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "5612bee388219c1b76fd527ed0fa5aa1d28652838bcab4ee4ee63197",
+                assetName: "446973636f696e"
+              }
+            },
+            ethereum: {
+              tokenId: "0x1336d2829dc39557e3efd6442faf8b8589143a63",
+              name: "rsDIS",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "b780a9682ba1ea68eedfe3dd00169e414ea8968d96142ee95e2391d64df05c3d",
+              name: "rsDIS",
+              decimals: 8,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x8e66f6521fbbe06af88356ccc98f20f5122336ea",
+              name: "rsDIS",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "845764:84",
+              name: "BILLION\u2022DOLLAR\u2022CAT",
+              decimals: 0,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "BILLIONDOLLARCAT"
+              }
+            },
+            ergo: {
+              tokenId: "09a39277e042c71a14ff44a30daac7082a09c1d746d794de93da2e25919b8394",
+              name: "rsBDC",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.7273424443",
+              name: "rsBDC",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "7273424443"
+              }
+            },
+            ethereum: {
+              tokenId: "0x87fc57a2be29960fe6362a9710f468be232cd5d8",
+              name: "rsBDC",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x182fe4102f94645e0df0f2a3ca2386b21c94818f",
+              name: "rsBDC",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "95a427e384527065f2f8946f5e86320d0117839a5e98ea2c0b55fb00.48554e54",
+              name: "HUNT",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "95a427e384527065f2f8946f5e86320d0117839a5e98ea2c0b55fb00",
+                assetName: "48554e54"
+              }
+            },
+            ergo: {
+              tokenId: "1a0dad7633c634ffda3578a3eab07e949c19b0c82f05fb00461c1e429a874298",
+              name: "rsHUNT",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xe1db903a09b70688da692414f014f63ff1a12530",
+              name: "rsHUNT",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x79b5d81fe74315e87a1f2eab5fd0a37da52d465b",
+              name: "rsHUNT",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "6c35aa395c7c75b0f67f7804d6930f0e11ef93c3387dc1faa86498d54af7962c",
+              name: "MEW",
+              decimals: 2,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x02e4069db36a74bd62d145d88d83967f5db6be88",
+              name: "rsMEW",
+              decimals: 2,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.72734d4557",
+              name: "rsMEW",
+              decimals: 2,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "72734d4557"
+              }
+            },
+            binance: {
+              tokenId: "0xd169fa8c9c33bd5bb2cc9bdd7cc3eeabcd1fffbc",
+              name: "rsMEW",
+              decimals: 2,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923440:1446",
+              name: "MEW\u2022ROSEN\u2022TECH",
+              decimals: 2,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "MEWROSENTECH"
+              }
+            }
+          },
+          {
+            cardano: {
+              tokenId: "804f5544c1962a40546827cab750a88404dc7108c0f588b72964754f.56594649",
+              name: "VYFI",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "804f5544c1962a40546827cab750a88404dc7108c0f588b72964754f",
+                assetName: "56594649"
+              }
+            },
+            ergo: {
+              tokenId: "eeb17283c641d1c74c1d44b1dee7509766350ec31ca954c420ddd788bff8f412",
+              name: "rsVYFI",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x916eae0b2514c3057974c74b86626d21e4d31dd6",
+              name: "rsVYFI",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x400b9a9628e258e2b3fe2403e10c1f461db6b1bf",
+              name: "rsVYFI",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "e023c5f382b6e96fbd878f6811aac73345489032157ad5affb84aefd4956c297",
+              name: "rsADA",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "ada",
+              name: "ADA",
+              decimals: 6,
+              type: "native",
+              residency: "native",
+              extra: {
+                policyId: "",
+                assetName: "414441"
+              }
+            },
+            ethereum: {
+              tokenId: "0x00ea2a20351793c754f1d3f33ef6459642fd78d7",
+              name: "rsADA",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xc8c652bcc20048f27c0fa8d96324e8bab8be5599",
+              name: "rsADA",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1745",
+              name: "ADA\u2022ROSEN\u2022TECH",
+              decimals: 6,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "ADAROSENTECH"
+              }
+            }
+          },
+          {
+            ergo: {
+              tokenId: "0cd8c9f416e5b1ca9f986a7f10a84191dfb85941619e49e53c0dc30ebf83324b",
+              name: "COMET",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "d85d4588d4625b370121597ff88f3c1fa66f2a0cb7e4a7a9573a3c3e.7273434f4d4554",
+              name: "rsCOMET",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "d85d4588d4625b370121597ff88f3c1fa66f2a0cb7e4a7a9573a3c3e",
+                assetName: "7273434f4d4554"
+              }
+            },
+            ethereum: {
+              tokenId: "0x725dcf18e942e7d5b4696f7a2490cc48334a9d67",
+              name: "rsCOMET",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x0b77aeaa694f42cfe6a8075e21e4e8e0b4c9b3f2",
+              name: "rsCOMET",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "fcfca7654fb0da57ecf9a3f489bcbeb1d43b56dce7e73b352f7bc6f2561d2a1b",
+              name: "ErgOne",
+              decimals: 8,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x56c33fbad9211c3c3ded5580eea568454ddf7503",
+              name: "rsErgOne",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.72734572674f6e65",
+              name: "rsErgOne",
+              decimals: 8,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "72734572674f6e65"
+              }
+            },
+            binance: {
+              tokenId: "0xf64df3cc2b8a599ce207c578005e6c32cc370d0b",
+              name: "rsErgOne",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "00bd762484086cf560d3127eb53f0769d76244d9737636b2699d55c56cd470bf",
+              name: "EPOS",
+              decimals: 4,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xb8dc34b4199d60780503b51926a3679272bb482c",
+              name: "rsEPOS",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.727345504f53",
+              name: "rsEPOS",
+              decimals: 4,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "727345504f53"
+              }
+            },
+            binance: {
+              tokenId: "0xfc59134953b67197951b9b04e2c88397c74fb883",
+              name: "rsEPOS",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "1fd6e032e8476c4aa54c18c1a308dce83940e8f4a28f576440513ed7326ad489",
+              name: "Paideia",
+              decimals: 4,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xd53d6c940fbf7c2ba0d92630b29534f2798d6bb8",
+              name: "rsPaideia",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.727350616964656961",
+              name: "rsPaideia",
+              decimals: 4,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "727350616964656961"
+              }
+            },
+            binance: {
+              tokenId: "0x68d847e0aa10a9046d8c88617fc44802323c9a30",
+              name: "rsPaideia",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1755",
+              name: "PAIDEIA\u2022ROSEN\u2022TECH",
+              decimals: 4,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "PAIDEIAROSENTECH"
+              }
+            }
+          },
+          {
+            cardano: {
+              tokenId: "ececc92aeaaac1f5b665f567b01baec8bc2771804b4c21716a87a4e3.53504c415348",
+              name: "SPLASH",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "ececc92aeaaac1f5b665f567b01baec8bc2771804b4c21716a87a4e3",
+                assetName: "53504c415348"
+              }
+            },
+            ergo: {
+              tokenId: "27fd0367536ef3f05c460115087c38b6ff25a944047cc6ab06a74aaec52ccb48",
+              name: "rsSPLASH",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xecf8da84942e8084af6c8d0035fb8b004919a200",
+              name: "rsSPLASH",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xe2bb0b82b3f6647ca08497b83f3accfdf15648aa",
+              name: "rsSPLASH",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "6ad70cdbf928a2bdd397041a36a5c2490a35beb4d20eabb5666f004b103c7189",
+              name: "rsHOSKY",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "a0028f350aaabe0545fdcb56b039bfb08e4bb4d8c4d7c3c7d481c235.484f534b59",
+              name: "HOSKY",
+              decimals: 0,
+              type: "CIP26",
+              residency: "native",
+              extra: {
+                policyId: "a0028f350aaabe0545fdcb56b039bfb08e4bb4d8c4d7c3c7d481c235",
+                assetName: "484f534b59"
+              }
+            },
+            ethereum: {
+              tokenId: "0x0f068432e1a1c6574fad1bc8ff751b76d5f95d43",
+              name: "rsHOSKY",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xaadf6aaabf0b2cca2b91c3a32803fa426b786af2",
+              name: "rsHOSKY",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            binance: {
+              tokenId: "bnb",
+              name: "BNB",
+              decimals: 18,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0xd8cb11d1f33afe61bf090c2c08ed0966a833253e",
+              name: "rsBNB",
+              decimals: 18,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "050322548722d36f094e341f59ed93eb22118b363eb4efe8c461a52c4d93e2c3",
+              name: "rsBNB",
+              decimals: 9,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "acf4acc66ec68969dc27b74727f85e44ab317c3060c5993929651fb7.7273424e42",
+              name: "rsBNB",
+              decimals: 9,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "acf4acc66ec68969dc27b74727f85e44ab317c3060c5993929651fb7",
+                assetName: "7273424e42"
+              }
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1752",
+              name: "BNB\u2022ROSEN\u2022TECH",
+              decimals: 9,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "BNBROSENTECH"
+              }
+            }
+          },
+          {
+            ethereum: {
+              tokenId: "eth",
+              name: "ETH",
+              decimals: 18,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "77a846ea2b33ad1711cdb957f84688403acb61e87cb861ef25cda7d6.7273455448",
+              name: "rsETH",
+              decimals: 9,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "77a846ea2b33ad1711cdb957f84688403acb61e87cb861ef25cda7d6",
+                assetName: "7273455448"
+              }
+            },
+            ergo: {
+              tokenId: "203ef3066a912f35c488487cc2cb94bdb0d30680dab22551c7e6fdbc70dfcc8e",
+              name: "rsETH",
+              decimals: 9,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x35811ea62e8e738ebe34bf084f062d79b31d5a96",
+              name: "rsETH",
+              decimals: 18,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1750",
+              name: "ETH\u2022ROSEN\u2022TECH",
+              decimals: 9,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "ETHROSENTECH"
+              }
+            }
+          },
+          {
+            ergo: {
+              tokenId: "886b7721bef42f60c6317d37d8752da8aca01898cae7dae61808c4a14225edc8",
+              name: "GluonW GAU",
+              decimals: 9,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x785c1771d7ba16397ca104a8bb6dd128383f020d",
+              name: "rsGAU",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273476c756f6e5720474155",
+              name: "rsGAU",
+              decimals: 9,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273476c756f6e5720474155"
+              }
+            },
+            binance: {
+              tokenId: "0x26c2eb9227aeb2cb29054fb62376c3360f778401",
+              name: "rsGAU",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923462:1757",
+              name: "GLUON\u2022ROSEN\u2022TECH",
+              decimals: 9,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "GLUONROSENTECH"
+              }
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "1:0",
+              name: "UNCOMMON\u2022GOODS",
+              decimals: 0,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "UNCOMMONGOODS"
+              }
+            },
+            ergo: {
+              tokenId: "567486ce7a1a9aef42362e3c65f7ae6cfc7d0ce5626234f1948bc321dc16fcde",
+              name: "rsUCGOODS",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.72735543474f4f4453",
+              name: "rsUCGOODS",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "72735543474f4f4453"
+              }
+            },
+            ethereum: {
+              tokenId: "0xc86012da3cb785e629e4cf743398acfc3a727675",
+              name: "rsUCGOODS",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x9e1f3176cedf35c620eba545bacee29fcfb3d06f",
+              name: "rsUCGOODS",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "840010:907",
+              name: "LIQUIDIUM\u2022TOKEN",
+              decimals: 2,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "LIQUIDIUMTOKEN"
+              }
+            },
+            ergo: {
+              tokenId: "2839764c15f72c47e85dd4e8a21ca86c8e0bdd561438c2fff052f484d58b683e",
+              name: "rsLIQ",
+              decimals: 2,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.72734c4951",
+              name: "rsLIQ",
+              decimals: 2,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "72734c4951"
+              }
+            },
+            ethereum: {
+              tokenId: "0xf13e34c9290eb62406d469213d669a42ccf3b4a9",
+              name: "rsLIQ",
+              decimals: 2,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xe32b8404bd40fd19a4a781716a04ff38a18bf976",
+              name: "rsLIQ",
+              decimals: 2,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "8b08cdd5449a9592a9e79711d7d79249d7a03c535d17efaee83e216e80a44c4b",
+              name: "RSN",
+              decimals: 3,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "4191c1e574abf439c79d86648e4199e44c82dead7db49a13c5303fc1.52534e",
+              name: "RSN",
+              decimals: 3,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "4191c1e574abf439c79d86648e4199e44c82dead7db49a13c5303fc1",
+                assetName: "52534e"
+              }
+            },
+            ethereum: {
+              tokenId: "0xeafe171bffb77547c05952c5b9bf314268328fda",
+              name: "RSN",
+              decimals: 3,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x1172f88512304442634153978391d1757dec05d1",
+              name: "RSN",
+              decimals: 3,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "923489:1220",
+              name: "ROSEN\u2022TECH",
+              decimals: 3,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "ROSENTECH"
+              }
+            }
+          },
+          {
+            firo: {
+              tokenId: "firo",
+              name: "FIRO",
+              decimals: 8,
+              type: "native",
+              residency: "native",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "581d7df25808881b2b8b9b4e03e2f637c46a94f74a69a5da36434125bacb4e08",
+              name: "rsFIRO",
+              decimals: 8,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "368e0faaeb80678dcc21649a15419ac3e569c428084f150d63be0e93.72734649524f",
+              name: "rsFIRO",
+              decimals: 8,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "368e0faaeb80678dcc21649a15419ac3e569c428084f150d63be0e93",
+                assetName: "72734649524f"
+              }
+            },
+            ethereum: {
+              tokenId: "0x2744ea5ac9b11cb5e3cd63d3a88e858336aeddc2",
+              name: "rsFIRO",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x13cdb5f7f398f6af2cc3b34eb04476af3488853f",
+              name: "rsFIRO",
+              decimals: 8,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "958568:3167",
+              name: "FIRO\u2022ROSEN\u2022TECH",
+              decimals: 8,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "FIROROSENTECH"
+              }
+            }
+          },
+          {
+            ergo: {
+              tokenId: "18c938e1924fc3eadc266e75ec02d81fe73b56e4e9f4e268dffffcb30387c42d",
+              name: "AHT",
+              decimals: 4,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x88cc9dcb40665bd815b54ceb680856b2418d7046",
+              name: "rsAHT",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.7273414854",
+              name: "rsAHT",
+              decimals: 4,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "7273414854"
+              }
+            },
+            binance: {
+              tokenId: "0x092c1a96e92b15ad31407ec41fcc48bf4f8c1e7a",
+              name: "rsAHT",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "003bd19d0187117f130b62e1bcab0939929ff5c7709f843c5c4dd158949285d0",
+              name: "SigRSV",
+              decimals: 0,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "e6e5dbd69a741e73b0d89d50c23c96dff38a60ab26dcd40077e23704.7273536967525356",
+              name: "rsSigRSV",
+              decimals: 0,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "e6e5dbd69a741e73b0d89d50c23c96dff38a60ab26dcd40077e23704",
+                assetName: "7273536967525356"
+              }
+            },
+            ethereum: {
+              tokenId: "0xe90f17b6d888bc986609eb9607556894a165e2dc",
+              name: "rsSigRSV",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0xa3e1ba3397fa7388ad11206935b08514dd729264",
+              name: "rsSigRSV",
+              decimals: 0,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            ergo: {
+              tokenId: "01dce8a5632d19799950ff90bca3b5d0ca3ebfa8aaafd06f0cc6dd1e97150e7f",
+              name: "CYPX",
+              decimals: 4,
+              type: "EIP-004",
+              residency: "native",
+              extra: {}
+            },
+            ethereum: {
+              tokenId: "0x3c80506f5d5ce63d1ce2ab080c6d400b10335611",
+              name: "rsCYPX",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8.727343595058",
+              name: "rsCYPX",
+              decimals: 4,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "12f76218ef19e357b0684d3a9ebe0c66aa18dd9e4cf496161e6d98a8",
+                assetName: "727343595058"
+              }
+            },
+            binance: {
+              tokenId: "0x4cd2f21407f8cc854919a451ea9edba79615e29b",
+              name: "rsCYPX",
+              decimals: 4,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            "bitcoin-runes": {
+              tokenId: "840000:41",
+              name: "PUPS\u2022WORLD\u2022PEACE",
+              decimals: 18,
+              type: "Runes",
+              residency: "native",
+              extra: {
+                uniqueName: "PUPSWORLDPEACE"
+              }
+            },
+            ergo: {
+              tokenId: "6cc0b3bec5fc5916d0e8e53776103641c439bece5ea2b62ddc15a892118dcc30",
+              name: "rsPUPS",
+              decimals: 9,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            cardano: {
+              tokenId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601.727350555053",
+              name: "rsPUPS",
+              decimals: 9,
+              type: "CIP26",
+              residency: "wrapped",
+              extra: {
+                policyId: "941eee950c8074a2bc55826de02a8bd1de8f1dd62caabac02d37b601",
+                assetName: "727350555053"
+              }
+            },
+            ethereum: {
+              tokenId: "0x0d7500ba42a548ec6c58c05938851596712040fa",
+              name: "rsPUPS",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x98ca5b1e641bcaf06e18f6ff5715c644cd8aeaad",
+              name: "rsPUPS",
+              decimals: 9,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "2852268cf6e2db42e20f2fd3125f541e5d6c5a3d70b4dda17c2daa82.",
+              name: "O",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "2852268cf6e2db42e20f2fd3125f541e5d6c5a3d70b4dda17c2daa82",
+                assetName: ""
+              }
+            },
+            ethereum: {
+              tokenId: "0xb951b650daee775d3cd446567d5248c54a7202ed",
+              name: "rsO",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "f31bfeaa68564b49775eface452f831d9f60b4567837bbeb909c6401e0a19485",
+              name: "rsO",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x56e241e5da1e06f09a722040ba144b82e24ec4a0",
+              name: "rsO ",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            }
+          },
+          {
+            cardano: {
+              tokenId: "0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa.4e49474854",
+              name: "NIGHT",
+              decimals: 6,
+              type: "CIP-26",
+              residency: "native",
+              extra: {
+                policyId: "0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa",
+                assetName: "4e49474854"
+              }
+            },
+            ethereum: {
+              tokenId: "0xfd6859deb1d76db10ed462a7eac099ca5adce2df",
+              name: "rsNIGHT",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            binance: {
+              tokenId: "0x71bfff96e44534bd1d2a64c922796d3fda07ee7c",
+              name: "rsNIGHT",
+              decimals: 6,
+              type: "ERC-20",
+              residency: "wrapped",
+              extra: {}
+            },
+            ergo: {
+              tokenId: "76dfd2a08bb3d586f1b75136915d051c1de31ba3252c1240cafdc1699a4f777c",
+              name: "rsNIGHT",
+              decimals: 6,
+              type: "EIP-004",
+              residency: "wrapped",
+              extra: {}
+            },
+            "bitcoin-runes": {
+              tokenId: "926675:814",
+              name: "NIGHT\u2022ROSEN\u2022TECH",
+              decimals: 6,
+              type: "Runes",
+              residency: "wrapped",
+              extra: {
+                uniqueName: "NIGHTROSENTECH"
+              }
+            }
+          }
+        ]
+      };
+    }
+  });
+
   // service/src/lib/models.ts
+  async function getTokenMap() {
+    await ready;
+    return tokenMap;
+  }
+  function initializeTransactionRegisters(transactions) {
+    for (const tx of transactions) {
+      for (const box of [...tx.inputs, ...tx.outputs]) {
+        const registers = box.additionalRegisters;
+        if (!registers) continue;
+        for (const key of Object.keys(registers)) {
+          const id = key;
+          const register = registers[id];
+          if (register && !(register instanceof Register)) {
+            registers[id] = new Register(
+              register.serializedValue
+            );
+          }
+        }
+      }
+    }
+    return transactions;
+  }
   function createChainNumber() {
     return Object.fromEntries(
       getChainTypes().map((key) => [key, void 0])
@@ -396,12 +5606,19 @@
       getChainTypes().map((chainType) => [chainType, getValue(chainType)])
     );
   }
-  var EventType, Address, Asset, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, WatchersAmounts, WatchersStats;
+  var tokenMap, ready, EventType, Address, Asset, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
   var init_models = __esm({
     "service/src/lib/models.ts"() {
       "use strict";
       init_chain_service();
       init_constants();
+      init_dist3();
+      init_tokenMap();
+      init_tokensMap();
+      tokenMap = new TokenMap();
+      ready = tokenMap.updateConfigByJson(
+        tokensMap_default.tokens
+      );
       EventType = /* @__PURE__ */ ((EventType2) => {
         EventType2["StartFullDownload"] = "StartFullDownload";
         EventType2["EndFullDownload"] = "EndFullDownload";
@@ -466,6 +5683,7 @@
           this.accumulatedAmount = accumulatedAmount;
           this.amount = amount;
           this.chainType = chainType;
+          this.additionalRegisters = null;
         }
       };
       Token = class {
@@ -532,6 +5750,25 @@
           this.chart = chart;
           this.chainType = chainType;
           this.color = color;
+        }
+      };
+      Register = class {
+        constructor(serializedValue = null) {
+          this.decodedValue = void 0;
+          this.serializedValue = null;
+          this.serializedValue = serializedValue;
+        }
+        get value() {
+          if (this.decodedValue === void 0) {
+            this.decodedValue = this.deserialize();
+          }
+          return this.decodedValue;
+        }
+        deserialize() {
+          if (!this.serializedValue) {
+            return null;
+          }
+          return SConstant.from(this.serializedValue);
         }
       };
       WatchersAmounts = class {
@@ -1197,18 +6434,18 @@
             addressCounts[permit.address] = (addressCounts[permit.address] ?? 0) + 1;
           });
           const watcherPerformanceByChainType = {};
-          Object.entries(reportCountsByChainTypeAndMonth).forEach(([chain, monthCounts]) => {
-            watcherPerformanceByChainType[chain] = {};
+          Object.entries(reportCountsByChainTypeAndMonth).forEach(([chain2, monthCounts]) => {
+            watcherPerformanceByChainType[chain2] = {};
             Object.entries(monthCounts).forEach(([month, addressCounts]) => {
               const addressStats = Object.entries(addressCounts).map(([address, reports]) => ({
                 address: {
                   address,
-                  chainType: chain
+                  chainType: chain2
                 },
                 reports
               })).sort((a, b) => b.reports - a.reports);
               if (addressStats.length > 0) {
-                watcherPerformanceByChainType[chain][month] = addressStats;
+                watcherPerformanceByChainType[chain2][month] = addressStats;
               }
             });
           });
@@ -1352,9 +6589,9 @@
               {}
             );
             return Object.fromEntries(
-              Object.values(ChainType).map((chain) => [
-                chain,
-                result[chain] || { chart: 0 }
+              Object.values(ChainType).map((chain2) => [
+                chain2,
+                result[chain2] || { chart: 0 }
               ])
             );
           } catch (error) {
@@ -2907,11 +8144,11 @@
           _bufferSize < Infinity && adjustedBufferSize < _buffer.length && _buffer.splice(0, _buffer.length - adjustedBufferSize);
           if (!_infiniteTimeWindow) {
             var now = _timestampProvider.now();
-            var last2 = 0;
+            var last3 = 0;
             for (var i = 1; i < _buffer.length && _buffer[i] <= now; i += 2) {
-              last2 = i;
+              last3 = i;
             }
-            last2 && _buffer.splice(0, last2 + 1);
+            last3 && _buffer.splice(0, last3 + 1);
           }
         };
         return ReplaySubject2;
@@ -2943,11 +8180,11 @@
   });
 
   // node_modules/rxjs/dist/esm5/internal/util/args.js
-  function last(arr) {
+  function last2(arr) {
     return arr[arr.length - 1];
   }
   function popScheduler(args) {
-    return isScheduler(last(args)) ? args.pop() : void 0;
+    return isScheduler(last2(args)) ? args.pop() : void 0;
   }
   var init_args = __esm({
     "node_modules/rxjs/dist/esm5/internal/util/args.js"() {
@@ -3169,7 +8406,7 @@
   }
   function fromAsyncIterable(asyncIterable) {
     return new Observable(function(subscriber) {
-      process(asyncIterable, subscriber).catch(function(err) {
+      process2(asyncIterable, subscriber).catch(function(err) {
         return subscriber.error(err);
       });
     });
@@ -3177,7 +8414,7 @@
   function fromReadableStreamLike(readableStream) {
     return fromAsyncIterable(readableStreamLikeToAsyncGenerator(readableStream));
   }
-  function process(asyncIterable, subscriber) {
+  function process2(asyncIterable, subscriber) {
     var asyncIterable_1, asyncIterable_1_1;
     var e_2, _a;
     return __awaiter(this, void 0, void 0, function() {
@@ -3756,7 +8993,7 @@
   });
 
   // node_modules/rxjs/dist/esm5/internal/types.js
-  var init_types = __esm({
+  var init_types2 = __esm({
     "node_modules/rxjs/dist/esm5/internal/types.js"() {
       "use strict";
     }
@@ -4001,7 +9238,7 @@
       init_of();
       init_throwError();
       init_empty();
-      init_types();
+      init_types2();
     }
   });
 
@@ -4105,12 +9342,35 @@
   });
 
   // service/src/lib/price.service.ts
-  var PriceService;
+  var COINGECKO_TOKEN_MAP, PriceService;
   var init_price_service = __esm({
     "service/src/lib/price.service.ts"() {
       "use strict";
       init_operators();
       init_esm5();
+      COINGECKO_TOKEN_MAP = {
+        // Native blockchain currencies
+        ERG: "ergo",
+        BTC: "bitcoin",
+        ADA: "cardano",
+        ETH: "ethereum",
+        BNB: "binancecoin",
+        DOGE: "dogecoin",
+        FIRO: "zcoin",
+        CKB: "nervos-network",
+        HNS: "handshake",
+        // Rosen Bridge
+        RSN: "rosen-bridge",
+        // Stablecoins
+        USDT: "tether",
+        USDC: "usd-coin",
+        DAI: "dai",
+        // Ecosystem tokens
+        SPF: "spectrum-finance",
+        PAIDEIA: "paideia",
+        HOSKY: "hosky",
+        FLUX: "zelcash"
+      };
       PriceService = class _PriceService {
         constructor(downloadService) {
           this.downloadService = downloadService;
@@ -4118,16 +9378,89 @@
         static {
           this.refreshIntervalMs = 6e4;
         }
+        /**
+         * Normalize native and Rosen-wrapped currencies.
+         *
+         * rsBTC  -> BTC
+         * rsADA  -> ADA
+         * rsFIRO -> FIRO
+         * rsERG  -> ERG
+         * RSN    -> RSN
+         */
+        normalizeCurrency(currency) {
+          const symbol = currency.trim().toUpperCase();
+          if (symbol === "EUR" || symbol === "USD" || Object.prototype.hasOwnProperty.call(
+            COINGECKO_TOKEN_MAP,
+            symbol
+          )) {
+            return symbol;
+          }
+          if (symbol.startsWith("RS")) {
+            const underlying = symbol.substring(2);
+            if (Object.prototype.hasOwnProperty.call(
+              COINGECKO_TOKEN_MAP,
+              underlying
+            )) {
+              return underlying;
+            }
+          }
+          return symbol;
+        }
+        /**
+         * Convert between supported crypto and fiat currencies.
+         * Returns NaN when a market price is unavailable.
+         */
         convert(amount, from2, to) {
+          const source = this.normalizeCurrency(from2);
+          const target = this.normalizeCurrency(to);
+          if (!Number.isFinite(amount)) {
+            return of(NaN);
+          }
+          if (source === target) {
+            return of(amount);
+          }
           return this.getPrices().pipe(
             map((rates) => {
-              if (rates[from2][to] || rates[from2][to] == 0) {
-                return rates[from2][to] * amount;
-              } else {
-                return rates[from2]["EUR"] / rates[to]["EUR"] * amount;
+              const directRate = rates[source]?.[target];
+              if (directRate !== void 0) {
+                return directRate * amount;
               }
+              for (const base of ["EUR", "USD"]) {
+                const sourceRate = rates[source]?.[base];
+                const targetRate = rates[target]?.[base];
+                if (sourceRate !== void 0 && targetRate !== void 0 && targetRate > 0) {
+                  return sourceRate / targetRate * amount;
+                }
+              }
+              return NaN;
             })
           );
+        }
+        /**
+         * Get the unit price of a currency.
+         */
+        getPrice(currency, fiat = "USD") {
+          return this.convert(1, currency, fiat);
+        }
+        /**
+         * Check whether a market price is available.
+         */
+        hasPrice(currency, fiat = "USD") {
+          return this.getPrice(currency, fiat).pipe(
+            map((price) => Number.isFinite(price))
+          );
+        }
+        /**
+         * Get all available currency rates.
+         */
+        getAllPrices() {
+          return this.getPrices();
+        }
+        /**
+         * Get all configured native currency symbols.
+         */
+        getSupportedCurrencies() {
+          return Object.keys(COINGECKO_TOKEN_MAP);
         }
         getPrices() {
           return defer(() => {
@@ -4137,16 +9470,55 @@
             if (_PriceService.currencyRates && _PriceService.lastRefreshTime !== void 0 && Date.now() - _PriceService.lastRefreshTime < _PriceService.refreshIntervalMs) {
               return of(_PriceService.currencyRates);
             }
-            const pricesUrl = `https://api.coingecko.com/api/v3/simple/price?ids=rosen-bridge,ergo&vs_currencies=eur,usd`;
+            const ids = [
+              ...new Set(Object.values(COINGECKO_TOKEN_MAP))
+            ].join(",");
+            const pricesUrl = `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=eur,usd`;
             let receivedPrices = false;
             _PriceService.pricesInFlight = this.downloadService.downloadStream(pricesUrl).pipe(
               map((data) => {
-                _PriceService.currencyRates = {
-                  ERG: { EUR: data.ergo.eur, USD: data.ergo.usd },
-                  RSN: { EUR: data["rosen-bridge"].eur, USD: data["rosen-bridge"].usd }
+                const rates = {
+                  EUR: { EUR: 1 },
+                  USD: { USD: 1 }
                 };
-                receivedPrices = true;
-                return _PriceService.currencyRates;
+                for (const [symbol, id] of Object.entries(
+                  COINGECKO_TOKEN_MAP
+                )) {
+                  const price = data[id];
+                  if (!price) {
+                    continue;
+                  }
+                  const tokenRates = {};
+                  if (typeof price.eur === "number" && Number.isFinite(price.eur) && price.eur >= 0) {
+                    tokenRates["EUR"] = price.eur;
+                  }
+                  if (typeof price.usd === "number" && Number.isFinite(price.usd) && price.usd >= 0) {
+                    tokenRates["USD"] = price.usd;
+                  }
+                  if (Object.keys(tokenRates).length > 0) {
+                    rates[symbol] = tokenRates;
+                    if (symbol !== "RSN") {
+                      rates[`rs${symbol}`] = tokenRates;
+                    }
+                  }
+                }
+                for (const symbol of Object.keys(
+                  COINGECKO_TOKEN_MAP
+                )) {
+                  const rate = rates[symbol];
+                  if (rate?.["EUR"] > 0 && rate?.["USD"] > 0) {
+                    rates["EUR"]["USD"] = rate["USD"] / rate["EUR"];
+                    rates["USD"]["EUR"] = rate["EUR"] / rate["USD"];
+                    break;
+                  }
+                }
+                receivedPrices = Object.keys(
+                  COINGECKO_TOKEN_MAP
+                ).some((symbol) => rates[symbol] !== void 0);
+                if (receivedPrices) {
+                  _PriceService.currencyRates = rates;
+                }
+                return rates;
               }),
               tap({
                 complete: () => {
@@ -4158,7 +9530,10 @@
               finalize(() => {
                 _PriceService.pricesInFlight = void 0;
               }),
-              shareReplay({ bufferSize: 1, refCount: false })
+              shareReplay({
+                bufferSize: 1,
+                refCount: false
+              })
             );
             return _PriceService.pricesInFlight;
           });
@@ -4295,7 +9670,8 @@
                   accumulatedAmount: amount,
                   amount: asset.amount / Math.pow(10, asset.decimals),
                   chainType: input2.chainType ?? getChainType(input2.address),
-                  outputCreatedAt: 0
+                  outputCreatedAt: 0,
+                  additionalRegisters: null
                 });
               });
             });
@@ -4379,6 +9755,7 @@
             const url = `https://${getUrlConfig(urlAction).url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await this.fetchTransactions(url);
+            initializeTransactionRegisters(response.items);
             const result = {
               transactions: response.items,
               total: response.total,
@@ -10460,8 +15837,8 @@ To fix this, switch the \`${attributeName}\` binding to a static attribute in a 
       throw new RuntimeError(906, `The ${stringifyForError(type)} is not an Angular component, make sure it has the \`@Component\` decorator.`);
     }
   }
-  function throwMultipleComponentError(tNode, first, second) {
-    throw new RuntimeError(-300, `Multiple components match node with tagname ${tNode.value}: ${stringifyForError(first)} and ${stringifyForError(second)}`);
+  function throwMultipleComponentError(tNode, first2, second) {
+    throw new RuntimeError(-300, `Multiple components match node with tagname ${tNode.value}: ${stringifyForError(first2)} and ${stringifyForError(second)}`);
   }
   function throwErrorIfNoChangesMode(creationMode, oldValue, currValue, propName, lView) {
     const hostComponentDef = getDeclarationComponentDef(lView);
@@ -19464,8 +24841,8 @@ ${errorReason}`;
     const hydrationInfo = lView[HYDRATION];
     const isNodeCreationMode = !hydrationInfo || isInSkipHydrationBlock();
     const componentHostNode = lView[DECLARATION_COMPONENT_VIEW][T_HOST];
-    const isEmpty = componentHostNode.projection[tProjectionNode.projection] === null;
-    if (isEmpty && fallbackIndex !== null) {
+    const isEmpty2 = componentHostNode.projection[tProjectionNode.projection] === null;
+    if (isEmpty2 && fallbackIndex !== null) {
       insertFallbackContent(lView, tView, fallbackIndex);
     } else if (isNodeCreationMode && !isDetachedByI18n(tProjectionNode)) {
       applyProjection(tView, lView, tProjectionNode);
@@ -28279,6 +33656,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     Period: () => Period,
     PermitsDataService: () => PermitsDataService,
     ProcessEventService: () => ProcessEventService,
+    Register: () => Register,
     ReportsDataService: () => ReportsDataService,
     RewardDataService: () => RewardDataService,
     ServiceProfile: () => ServiceProfile,
@@ -28302,8 +33680,10 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     getChainTypeForPermitTriggerAddress: () => getChainTypeForPermitTriggerAddress,
     getChainTypes: () => getChainTypes,
     getPermitCost: () => getPermitCost,
+    getTokenMap: () => getTokenMap,
     getUrlConfig: () => getUrlConfig,
     hotWalletAddress: () => hotWalletAddress,
+    initializeTransactionRegisters: () => initializeTransactionRegisters,
     permitAddresses: () => permitAddresses,
     permitBulkAddresses: () => permitBulkAddresses,
     permitTriggerAddresses: () => permitTriggerAddresses,
@@ -28371,6 +33751,12 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
   init_index();
 })();
 /*! Bundled license information:
+
+@noble/hashes/esm/utils.js:
+  (*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) *)
+
+@scure/base/lib/esm/index.js:
+  (*! scure-base - MIT License (c) 2022 Paul Miller (paulmillr.com) *)
 
 @angular/core/fesm2022/_effect-chunk.mjs:
 @angular/core/fesm2022/_not_found-chunk.mjs:

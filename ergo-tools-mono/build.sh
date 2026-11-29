@@ -5,7 +5,7 @@ npm install
 #nx build rosen-watcher-pwa --configuration production
 #nx build rosen-watcher-elements --configuration production
 ./build_service_worker.sh
-nx run-many --target=build,build-common --all --configuration=production --parallel=false
+nx run-many --target=prebuild,build,build-common --all --configuration=production --parallel=false
 
 ./prep_web_component.sh
 
@@ -21,5 +21,6 @@ npm install
 #nx build rosen-watcher-pwa --configuration production
 #nx build rosen-watcher-elements --configuration production
 ./build_service_worker.sh
-nx run-many --target=build,build-common --all --configuration=production --parallel=false
+downloadTokensMap.sh
+nx run-many --target=prebuild,build,build-common --all --configuration=production --parallel=false
 

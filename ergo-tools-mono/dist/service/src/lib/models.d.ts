@@ -1,4 +1,7 @@
 import { ChainType } from "./chain.service";
+import { SConstant } from '@fleet-sdk/serializer';
+import { TokenMap } from '@rosen-bridge/tokens/dist/tokenMap.js';
+export declare function getTokenMap(): Promise<TokenMap>;
 export declare enum EventType {
     StartFullDownload = "StartFullDownload",
     EndFullDownload = "EndFullDownload",
@@ -58,6 +61,7 @@ export declare class Input {
     accumulatedAmount?: number;
     amount?: number;
     chainType?: string | null;
+    additionalRegisters: AdditionalRegisters | null;
     constructor(inputDate: Date, address: string, outputCreatedAt: number, assets: Asset[], outputAddress: string, boxId: string, accumulatedAmount?: number, amount?: number, chainType?: string | null);
 }
 export declare class Token {
@@ -194,6 +198,27 @@ export interface Output {
     outputDate: Date;
     assets: Asset[];
     address: string;
+    additionalRegisters: AdditionalRegisters;
+}
+export interface AdditionalRegisters {
+    R0: Register | null;
+    R1: Register | null;
+    R2: Register | null;
+    R3: Register | null;
+    R4: Register | null;
+    R5: Register | null;
+    R6: Register | null;
+    R7: Register | null;
+    R8: Register | null;
+    R9: Register | null;
+}
+export declare function initializeTransactionRegisters(transactions: TransactionItem[]): TransactionItem[];
+export declare class Register {
+    decodedValue: SConstant | null | undefined;
+    constructor(serializedValue?: string | null);
+    serializedValue: string | null;
+    get value(): SConstant | null;
+    private deserialize;
 }
 export declare function createChainNumber(): Record<string, number | undefined>;
 export declare class WatchersAmounts {

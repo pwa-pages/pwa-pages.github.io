@@ -1,0 +1,2 @@
+- list of individual transactions in time span
+- best performing watchers over longer period

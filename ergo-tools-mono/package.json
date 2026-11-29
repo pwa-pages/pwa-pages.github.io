@@ -9,7 +9,9 @@
     "watch": "nx build --watch --configuration development",
     "test": "nx run-many -t test",
     "format": "prettier --write 'apps/rosen-watcher-pwa/src/**/*.{ts,css,html}'",
-    "ts:custom": "tsc -p tsconfig.service.json"
+    "ts:custom": "tsc -p tsconfig.service.json",
+    "download-rosen-config": "npx @rosen-bridge/cli download-assets --chain-type mainnet --out service/src/lib/rosen",
+    "prebuild": "npm run download-rosen-config"
   },
   "private": true,
   "dependencies": {
@@ -33,6 +35,7 @@
     "@fortawesome/free-solid-svg-icons": "^7.0.0",
     "@mariozechner/pi-coding-agent": "^0.73.1",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@rosen-bridge/tokens": "^6.0.2",
     "angularx-qrcode": "^22.0.0",
     "better-sqlite3": "^13.2.0",
     "chart.js": "^4.5.0",

@@ -163,7 +163,8 @@ export class RewardDataService extends DataService<DbInput> {
             accumulatedAmount: amount,
             amount: asset.amount / Math.pow(10, asset.decimals),
             chainType: (input.chainType as ChainType) ?? getChainType(input.address),
-            outputCreatedAt: 0
+            outputCreatedAt: 0,
+            additionalRegisters: null,
           });
         });
       });
