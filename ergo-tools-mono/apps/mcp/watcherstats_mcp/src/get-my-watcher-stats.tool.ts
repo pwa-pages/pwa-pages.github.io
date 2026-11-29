@@ -7,6 +7,7 @@ import {
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
+import { handleToolError } from './tool-error.js';
 
 type ActiveRequest = {
   requestedSet: Set<string>;
@@ -50,82 +51,79 @@ export class GetMyWatcherStatsTool {
             .describe('Watcher addresses to retrieve permits for'),
         }),
       },
-      async ({ addresses }) => {
-        const requestedAddresses = addresses;
+      this.handle.bind(this),
+    );
+  }
 
-        let request: ActiveRequest | undefined;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+  private async handle({ addresses }: { addresses: string[] }) {
+    const requestedAddresses = addresses;
 
-        try {
-          const operation = new Promise<PermitInfo[]>(
-            (resolve, reject) => {
-              request = {
-                requestedSet: new Set(requestedAddresses),
-                resolve,
-              };
+    let request: ActiveRequest | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-              this.activeRequests.add(request);
-
-              setImmediate(() => {
-                void this.processEventService.processEvent({
-                  type: EventType.MyWatcherStatsRequested,
-                  data: { addresses: requestedAddresses },
-                }, { throwOnError: true }).catch(reject);
-              });
-            },
-          );
-
-          const permits = await Promise.race([
-            operation,
-            new Promise<never>((_, reject) => {
-              timer = setTimeout(() => {
-                reject(new Error(
-                  'Watcher permits were not available before the request timed out.',
-                ));
-              }, this.timeoutMs);
-            }),
-          ]);
-
-          const selected = permits.map(
-            ({ address, chainType, permitCount, activePermitCount }) => ({
-              address,
-              chainType,
-              permitCount,
-              activePermitCount,
-            }),
-          );
-
-          return {
-            content: [{
-              type: 'text' as const,
-              text: JSON.stringify(selected),
-            }],
-            structuredContent: { permits: selected },
+    try {
+      const operation = new Promise<PermitInfo[]>(
+        (resolve, reject) => {
+          request = {
+            requestedSet: new Set(requestedAddresses),
+            resolve,
           };
-        } catch (error) {
-          console.error('[GetMyWatcherStatsTool] Error:', error);
 
-          const message = error instanceof Error
-            ? error.message
-            : String(error);
+          this.activeRequests.add(request);
 
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Failed to retrieve watcher permits: ${message}`,
-            }],
-            isError: true,
-          };
-        } finally {
-          if (request) {
-            this.activeRequests.delete(request);
-          }
+          setImmediate(() => {
+            void this.processEventService.processEvent({
+              type: EventType.MyWatcherStatsRequested,
+              data: { addresses: requestedAddresses },
+            }, { throwOnError: true }).catch(reject);
+          });
+        },
+      );
 
-          if (timer !== undefined) {
-            clearTimeout(timer);
-          }
-        }
-      },
+      const permits = await Promise.race([
+        operation,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(
+              'Watcher permits were not available before the request timed out.',
+            ));
+          }, this.timeoutMs);
+        }),
+      ]);
+
+      const selected = permits.map(
+        ({ address, chainType, permitCount, activePermitCount }) => ({
+          address,
+          chainType,
+          permitCount,
+          activePermitCount,
+        }),
+      );
+
+      return {
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify(selected),
+        }],
+        structuredContent: { permits: selected },
+      };
+    } catch (error) {
+      return this.handleError(error);
+    } finally {
+      if (request) {
+        this.activeRequests.delete(request);
+      }
+
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+
+    }
+  }
+
+  private handleError(error: unknown) {
+    return handleToolError(
+      'GetMyWatcherStatsTool', 'Failed to retrieve watcher permits', error,
     );
   }
 }

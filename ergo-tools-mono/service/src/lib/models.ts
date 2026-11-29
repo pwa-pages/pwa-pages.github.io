@@ -118,7 +118,6 @@ export class Asset {
 
 export class Event {
     constructor(
-        public sourceTxId: string,
         public sourceChain: string,
         public destinationChain: string,
         public sourceAddress: string,
@@ -127,12 +126,11 @@ export class Event {
         public bridgeFee: number,
         public sourceTokenId: string,
         public destinationTokenId: string,
-        public sourceBlockId: string,
         public networkFee: number,
-        public sourceChainHeight: number,
         public id: string,
         public amountUSD: number,
-        public amountEUR: number
+        public amountEUR: number,
+        public date: Date
           ) {}
 }
 

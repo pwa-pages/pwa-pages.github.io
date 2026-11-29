@@ -87,7 +87,6 @@ export class EventsDataService extends DataService<Event> {
         ));
 
         const event = new Event(
-          Utils.readTextField(fields[EventField.SourceTxId], transaction.id, output.boxId, EventField.SourceTxId),
           Utils.readTextField(fields[EventField.SourceChain], transaction.id, output.boxId, EventField.SourceChain),
           Utils.readTextField(fields[EventField.DestinationChain], transaction.id, output.boxId, EventField.DestinationChain),
           Utils.readTextField(fields[EventField.SourceAddress], transaction.id, output.boxId, EventField.SourceAddress),
@@ -96,12 +95,11 @@ export class EventsDataService extends DataService<Event> {
           Utils.readNumericField(fields[EventField.BridgeFee], transaction.id, output.boxId, EventField.BridgeFee),
           Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId),
           Utils.readTextField(fields[EventField.DestinationTokenId], transaction.id, output.boxId, EventField.DestinationTokenId),
-          Utils.readTextField(fields[EventField.SourceBlockId], transaction.id, output.boxId, EventField.SourceBlockId),
           Utils.readNumericField(fields[EventField.NetworkFee], transaction.id, output.boxId, EventField.NetworkFee),
-          Utils.readNumericField(fields[EventField.SourceChainHeight], transaction.id, output.boxId, EventField.SourceChainHeight),
           transaction.id,
           amountUSD,
-          amountEUR
+          amountEUR,
+          new Date(transaction.timestamp)
         );
         events.push(event);
         break;

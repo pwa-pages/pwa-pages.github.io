@@ -8,6 +8,7 @@ import {
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
+import { handleToolError, toolError } from './tool-error.js';
 
 type ActiveRequest = {
   address: string;
@@ -70,83 +71,79 @@ export class GetWatcherPerformanceTool {
             .describe('Chain type to retrieve report statistics for'),
         }),
       },
-      async ({ chainType }) => {
-        const address = Object.entries(permitTriggerAddresses)
-          .find(([supportedChain]) => supportedChain === chainType)?.[1];
+      this.handle.bind(this),
+    );
+  }
 
-        if (!address) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Reports are not available for chain type "${chainType}".`,
-            }],
-            isError: true,
+  private async handle({ chainType }: { chainType: string }) {
+    const address = Object.entries(permitTriggerAddresses)
+      .find(([supportedChain]) => supportedChain === chainType)?.[1];
+
+    if (!address) {
+      return toolError(`Reports are not available for chain type "${chainType}".`);
+    }
+
+    let request: ActiveRequest | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    try {
+      const stats = await Promise.race([
+        new Promise<WatchersPerformanceStats>((resolve, reject) => {
+          request = {
+            address,
+            latestStats: null,
+            resolve,
           };
-        }
+          this.activeRequests.add(request);
 
-        let request: ActiveRequest | undefined;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+          setImmediate(() => {
+            void this.processEventService.processEvent({
+              type: EventType.ReportsRequested,
+              data: chainType as unknown as object,
+            }, { throwOnError: true }).catch(reject);
+          });
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(
+              'Watcher report statistics were not available before the request timed out.',
+            ));
+          }, this.timeoutMs);
+        }),
+      ]);
 
-        try {
-          const stats = await Promise.race([
-            new Promise<WatchersPerformanceStats>((resolve, reject) => {
-              request = {
-                address,
-                latestStats: null,
-                resolve,
-              };
-              this.activeRequests.add(request);
+      const watcherPerformances =
+        stats.watcherPerformances?.[chainType] ?? {};
 
-              setImmediate(() => {
-                void this.processEventService.processEvent({
-                  type: EventType.ReportsRequested,
-                  data: chainType as unknown as object,
-                }, { throwOnError: true }).catch(reject);
-              });
-            }),
-            new Promise<never>((_, reject) => {
-              timer = setTimeout(() => {
-                reject(new Error(
-                  'Watcher report statistics were not available before the request timed out.',
-                ));
-              }, this.timeoutMs);
-            }),
-          ]);
+      const result = {
+        watcherPerformances: {
+          [chainType]: watcherPerformances,
+        },
+      };
+      const serialized = JSON.stringify(result);
 
-          const watcherPerformances =
-            stats.watcherPerformances?.[chainType] ?? {};
+      return {
+        content: [{ type: 'text' as const, text: serialized }],
+        structuredContent: result,
+      };
+    } catch (error) {
+      return this.handleError(error);
+    } finally {
+      if (request) {
+        this.activeRequests.delete(request);
+      }
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
 
-          const result = {
-            watcherPerformances: {
-              [chainType]: watcherPerformances,
-            },
-          };
-          const serialized = JSON.stringify(result);
+    }
+  }
 
-          return {
-            content: [{ type: 'text' as const, text: serialized }],
-            structuredContent: result,
-          };
-        } catch (error) {
-          console.error('[GetWatcherPerformanceTool] Error:', error);
-          const message = error instanceof Error ? error.message : String(error);
-
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Failed to retrieve watcher report statistics: ${message}`,
-            }],
-            isError: true,
-          };
-        } finally {
-          if (request) {
-            this.activeRequests.delete(request);
-          }
-          if (timer !== undefined) {
-            clearTimeout(timer);
-          }
-        }
-      },
+  private handleError(error: unknown) {
+    return handleToolError(
+      'GetWatcherPerformanceTool',
+      'Failed to retrieve watcher report statistics',
+      error,
     );
   }
 }

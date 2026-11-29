@@ -75,8 +75,7 @@ class Asset {
 }
 exports.Asset = Asset;
 class Event {
-    constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, sourceChainHeight, id, amountUSD, amountEUR) {
-        this.sourceTxId = sourceTxId;
+    constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date) {
         this.sourceChain = sourceChain;
         this.destinationChain = destinationChain;
         this.sourceAddress = sourceAddress;
@@ -85,12 +84,11 @@ class Event {
         this.bridgeFee = bridgeFee;
         this.sourceTokenId = sourceTokenId;
         this.destinationTokenId = destinationTokenId;
-        this.sourceBlockId = sourceBlockId;
         this.networkFee = networkFee;
-        this.sourceChainHeight = sourceChainHeight;
         this.id = id;
         this.amountUSD = amountUSD;
         this.amountEUR = amountEUR;
+        this.date = date;
     }
 }
 exports.Event = Event;

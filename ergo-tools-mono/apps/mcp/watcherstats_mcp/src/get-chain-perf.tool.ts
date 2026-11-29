@@ -9,6 +9,7 @@ import {
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
+import { handleBackgroundToolError, toolError } from './tool-error.js';
 
 export class ChainPerfStatsTool {
   private chainPerf: Record<ChainType, { chart: number }> | null = null;
@@ -42,66 +43,47 @@ export class ChainPerfStatsTool {
         description: loadToolDescription('get-chain-perf.md'),
         inputSchema: z.object({})
       },
-      async () => {
-        const chainPerfs = this.chainPerf;
-
-        if (chainPerfs === null) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: 'Chain performance statistics are not available yet.'
-              }
-            ],
-            isError: true
-          };
-        }
-
-        this.ready = false;
-
-        setImmediate(() => {
-          void this.processEventService
-            .processEvent({
-              data: null,
-              type: EventType.ChainPerformanceRequested
-            })
-            .catch((error) => {
-              console.error(
-                '[ChainPerfStatsTool] Background event failed:',
-                error
-              );
-            });
-        });
-
-        const deadline = Date.now() + 10_000;
-        while (!this.ready && Date.now() < deadline) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        }
-
-        if (!this.ready) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: 'Chain performance stats were not available after 10 seconds.'
-              }
-            ],
-            isError: true
-          };
-        }
-
-
-
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(chainPerfs)
-            }
-          ],
-          structuredContent: chainPerfs
-        };
-      }
+      this.handle.bind(this)
     );
+  }
+
+  private async handle() {
+    const chainPerfs = this.chainPerf;
+
+    if (chainPerfs === null) {
+      return toolError('Chain performance statistics are not available yet.');
+    }
+
+    this.ready = false;
+
+    setImmediate(() => {
+      void this.processEventService
+        .processEvent({
+          data: null,
+          type: EventType.ChainPerformanceRequested
+        })
+        .catch((error) => handleBackgroundToolError('ChainPerfStatsTool', error));
+    });
+
+    const deadline = Date.now() + 10_000;
+    while (!this.ready && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    if (!this.ready) {
+      return toolError('Chain performance stats were not available after 10 seconds.');
+    }
+
+
+
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify(chainPerfs)
+        }
+      ],
+      structuredContent: chainPerfs
+    };
   }
 }

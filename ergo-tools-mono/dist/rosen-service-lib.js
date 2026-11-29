@@ -5250,8 +5250,7 @@
         }
       };
       Event = class {
-        constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, sourceChainHeight, id, amountUSD, amountEUR) {
-          this.sourceTxId = sourceTxId;
+        constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date) {
           this.sourceChain = sourceChain;
           this.destinationChain = destinationChain;
           this.sourceAddress = sourceAddress;
@@ -5260,12 +5259,11 @@
           this.bridgeFee = bridgeFee;
           this.sourceTokenId = sourceTokenId;
           this.destinationTokenId = destinationTokenId;
-          this.sourceBlockId = sourceBlockId;
           this.networkFee = networkFee;
-          this.sourceChainHeight = sourceChainHeight;
           this.id = id;
           this.amountUSD = amountUSD;
           this.amountEUR = amountEUR;
+          this.date = date;
         }
       };
       Input = class {
@@ -9263,7 +9261,6 @@
                 PriceService.EUR
               ));
               const event = new Event(
-                Utils.readTextField(fields[0 /* SourceTxId */], transaction.id, output.boxId, 0 /* SourceTxId */),
                 Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */),
                 Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */),
                 Utils.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
@@ -9272,12 +9269,11 @@
                 Utils.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */),
                 Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
                 Utils.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
-                Utils.readTextField(fields[10 /* SourceBlockId */], transaction.id, output.boxId, 10 /* SourceBlockId */),
                 Utils.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */),
-                Utils.readNumericField(fields[11 /* SourceChainHeight */], transaction.id, output.boxId, 11 /* SourceChainHeight */),
                 transaction.id,
                 amountUSD,
-                amountEUR
+                amountEUR,
+                new Date(transaction.timestamp)
               );
               events.push(event);
               break;

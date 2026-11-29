@@ -54,6 +54,22 @@ const expectedPermit = (address: string, count: number) => ({
   address, chainType: 'Ergo', permitCount: count, activePermitCount: 1,
 });
 
+test('returns the processing failure as a tool error', async (t) => {
+  const { processor, client } = await setup(t);
+  processor.run = async () => {
+    throw new Error('permit download failed');
+  };
+  const result = await client.callTool({
+    name: 'get_my_watcher_stats',
+    arguments: { addresses: ['a'] },
+  });
+  assert.deepEqual(result.content, [{
+    type: 'text',
+    text: 'Failed to retrieve watcher permits: permit download failed',
+  }]);
+  assert.equal(result.isError, true);
+});
+
 test('refreshes permits for multiple addresses and validates input', async (t) => {
   const { events, processor, client } = await setup(t);
   processor.run = async () => {

@@ -63,7 +63,6 @@ export declare class Asset {
     constructor(amount: number, name: string, decimals: number, type: string, tokenId: string | null);
 }
 export declare class Event {
-    sourceTxId: string;
     sourceChain: string;
     destinationChain: string;
     sourceAddress: string;
@@ -72,13 +71,12 @@ export declare class Event {
     bridgeFee: number;
     sourceTokenId: string;
     destinationTokenId: string;
-    sourceBlockId: string;
     networkFee: number;
-    sourceChainHeight: number;
     id: string;
     amountUSD: number;
     amountEUR: number;
-    constructor(sourceTxId: string, sourceChain: string, destinationChain: string, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, sourceBlockId: string, networkFee: number, sourceChainHeight: number, id: string, amountUSD: number, amountEUR: number);
+    date: Date;
+    constructor(sourceChain: string, destinationChain: string, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, networkFee: number, id: string, amountUSD: number, amountEUR: number, date: Date);
 }
 export declare class Input {
     outputAddress: string;
