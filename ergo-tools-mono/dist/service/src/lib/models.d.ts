@@ -1,7 +1,15 @@
 import { ChainType } from "./chain.service";
 import { SConstant } from '@fleet-sdk/serializer';
-import { TokenMap } from '@rosen-bridge/tokens/dist/tokenMap.js';
-export declare function getTokenMap(): Promise<TokenMap>;
+export interface RosenChainToken {
+    tokenId: string;
+    name: string;
+    decimals: number;
+    type: string;
+    residency: string;
+    extra: Record<string, unknown>;
+}
+export type RosenTokenSet = Partial<Record<string, RosenChainToken>>;
+export declare function findRosenToken(chain: string, tokenId: string): RosenTokenSet | undefined;
 export declare enum EventType {
     StartFullDownload = "StartFullDownload",
     EndFullDownload = "EndFullDownload",
@@ -31,7 +39,10 @@ export declare enum EventType {
     AddressPermitsDownloaded = "AddressPermitsDownloaded",
     ReportsChanged = "ReportsChanged",
     ALLReportsDataAvailable = "ALLReportsDataAvailable",
-    MyWatcherStatsRequestFinished = "MyWatcherStatsRequestFinished"
+    AllEventsAvaialable = "AllEventsAvaialble",
+    MyWatcherStatsRequestFinished = "MyWatcherStatsRequestFinished",
+    EventsRequested = "EventsRequested",
+    EventsChanged = "EventsChanged"
 }
 export declare class Address {
     address: string;
@@ -50,6 +61,22 @@ export declare class Asset {
     type: string;
     tokenId: string | null;
     constructor(amount: number, name: string, decimals: number, type: string, tokenId: string | null);
+}
+export declare class Event {
+    sourceTxId: string;
+    sourceChain: string;
+    destinationChain: string;
+    sourceAddress: string;
+    destinationAddress: string;
+    amount: number;
+    bridgeFee: number;
+    sourceTokenId: string;
+    destinationTokenId: string;
+    sourceBlockId: string;
+    networkFee: number;
+    additionalNumericField: number;
+    id: string;
+    constructor(sourceTxId: string, sourceChain: string, destinationChain: string, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, sourceBlockId: string, networkFee: number, additionalNumericField: number, id: string);
 }
 export declare class Input {
     outputAddress: string;

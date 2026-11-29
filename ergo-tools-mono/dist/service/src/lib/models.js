@@ -1,20 +1,17 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Asset = exports.Address = exports.EventType = void 0;
-exports.getTokenMap = getTokenMap;
+exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Event = exports.Asset = exports.Address = exports.EventType = void 0;
+exports.findRosenToken = findRosenToken;
 exports.initializeTransactionRegisters = initializeTransactionRegisters;
 exports.createChainNumber = createChainNumber;
 const tslib_1 = require("tslib");
 const chain_service_1 = require("./chain.service");
 const constants_1 = require("./constants");
 const serializer_1 = require("@fleet-sdk/serializer");
-const tokenMap_js_1 = require("@rosen-bridge/tokens/dist/tokenMap.js");
 const tokensMap_json_1 = tslib_1.__importDefault(require("./rosen/tokensMap.json"));
-const tokenMap = new tokenMap_js_1.TokenMap();
-const ready = tokenMap.updateConfigByJson(tokensMap_json_1.default.tokens);
-async function getTokenMap() {
-    await ready;
-    return tokenMap;
+const tokens = tokensMap_json_1.default.tokens;
+function findRosenToken(chain, tokenId) {
+    return tokens.find(tokenSet => tokenSet[chain]?.tokenId === tokenId);
 }
 var EventType;
 (function (EventType) {
@@ -46,7 +43,10 @@ var EventType;
     EventType["AddressPermitsDownloaded"] = "AddressPermitsDownloaded";
     EventType["ReportsChanged"] = "ReportsChanged";
     EventType["ALLReportsDataAvailable"] = "ALLReportsDataAvailable";
+    EventType["AllEventsAvaialable"] = "AllEventsAvaialble";
     EventType["MyWatcherStatsRequestFinished"] = "MyWatcherStatsRequestFinished";
+    EventType["EventsRequested"] = "EventsRequested";
+    EventType["EventsChanged"] = "EventsChanged";
 })(EventType || (exports.EventType = EventType = {}));
 class Address {
     constructor(address, chainType, active = true, ownAddress = false) {
@@ -74,6 +74,24 @@ class Asset {
     }
 }
 exports.Asset = Asset;
+class Event {
+    constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, additionalNumericField, id) {
+        this.sourceTxId = sourceTxId;
+        this.sourceChain = sourceChain;
+        this.destinationChain = destinationChain;
+        this.sourceAddress = sourceAddress;
+        this.destinationAddress = destinationAddress;
+        this.amount = amount;
+        this.bridgeFee = bridgeFee;
+        this.sourceTokenId = sourceTokenId;
+        this.destinationTokenId = destinationTokenId;
+        this.sourceBlockId = sourceBlockId;
+        this.networkFee = networkFee;
+        this.additionalNumericField = additionalNumericField;
+        this.id = id;
+    }
+}
+exports.Event = Event;
 class Input {
     constructor(inputDate, address, outputCreatedAt, assets, outputAddress, boxId, accumulatedAmount, amount, chainType) {
         this.outputAddress = outputAddress;

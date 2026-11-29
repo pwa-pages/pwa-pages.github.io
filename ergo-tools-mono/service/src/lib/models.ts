@@ -1,22 +1,34 @@
 import { ChainType, getChainTypes } from "./chain.service";
 import { getPermitCost, rs_WatcherCollateralERG, rs_WatcherCollateralRSN, Currency } from "./constants";
 import { SConstant } from '@fleet-sdk/serializer';
-import { TokenMap } from '@rosen-bridge/tokens/dist/tokenMap.js';
-import type { RosenTokens } from '@rosen-bridge/tokens/dist/types.js';
+
 import tokensMap from './rosen/tokensMap.json';
 
-const tokenMap = new TokenMap();
 
-const ready = tokenMap.updateConfigByJson(
-  tokensMap.tokens as unknown as RosenTokens
-);
 
-export async function getTokenMap(): Promise<TokenMap> {
-  await ready;
-  return tokenMap;
+export interface RosenChainToken {
+  tokenId: string;
+  name: string;
+  decimals: number;
+  type: string;
+  residency: string;
+  extra: Record<string, unknown>;
 }
 
+export type RosenTokenSet = Partial<
+  Record<string, RosenChainToken>
+>;
 
+const tokens: RosenTokenSet[] = tokensMap.tokens;
+
+export function findRosenToken(
+  chain: string,
+  tokenId: string
+): RosenTokenSet | undefined {
+  return tokens.find(
+    tokenSet => tokenSet[chain]?.tokenId === tokenId
+  );
+}
 
 export enum EventType {
   StartFullDownload = 'StartFullDownload',
@@ -47,7 +59,10 @@ export enum EventType {
   AddressPermitsDownloaded = 'AddressPermitsDownloaded',
   ReportsChanged = 'ReportsChanged',
   ALLReportsDataAvailable = 'ALLReportsDataAvailable',
-  MyWatcherStatsRequestFinished = "MyWatcherStatsRequestFinished"
+  AllEventsAvaialable = 'AllEventsAvaialble',
+  MyWatcherStatsRequestFinished = "MyWatcherStatsRequestFinished",
+  EventsRequested = "EventsRequested",
+  EventsChanged = "EventsChanged"
 }
 
 export class Address {
@@ -101,6 +116,23 @@ export class Asset {
     }
 }
 
+export class Event {
+    constructor(
+        public sourceTxId: string,
+        public sourceChain: string,
+        public destinationChain: string,
+        public sourceAddress: string,
+        public destinationAddress: string,
+        public amount: number,
+        public bridgeFee: number,
+        public sourceTokenId: string,
+        public destinationTokenId: string,
+        public sourceBlockId: string,
+        public networkFee: number,
+        public additionalNumericField: number,
+        public id: string,
+    ) {}
+}
 
 
 export class Input {

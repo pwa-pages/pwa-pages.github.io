@@ -141,7 +141,7 @@ class TransactionDownloadService {
             if (this.dataService.getMaxDownloadDateDifference() >
                 new Date().getTime() -
                     new Date(result.transactions[result.transactions.length - 1].timestamp).getTime()) {
-                await this.downloadAllForAddress(address, offset + this.downloadFullSize, urlAction);
+                await this.downloadAllForAddress(address, offset + this.downloadFullSize, urlAction, callback);
             }
             else {
                 await this.downloadStatusServiceContract?.setDownloadStatus(address, 'true');
@@ -154,7 +154,7 @@ class TransactionDownloadService {
             this.decreaseBusyCounter(address);
         }
     }
-    async downloadForAddress(address, urlAction, callback) {
+    async downloadForAddress(address, urlAction, callback, options) {
         this.increaseBusyCounter(address);
         try {
             const result = await this.downloadTransactions(address, 0, this.downloadInitialSize, urlAction);
@@ -191,6 +191,9 @@ class TransactionDownloadService {
         }
         catch (e) {
             console.error(e);
+            if (options?.throwOnError) {
+                throw e;
+            }
         }
         finally {
             this.decreaseBusyCounter(address);

@@ -1,7 +1,8 @@
 import { ChainPerformanceDataService } from "./chain.performance.data.service";
 import { ChartService } from "./chart.service";
 import { IStorageService } from "./constants";
-import { PermitTx, EventType, DbInput, PerfTx } from "./models";
+import { EventsDataService } from "./events.data.service";
+import { PermitTx, EventType, DbInput, PerfTx, Event } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
 import { PermitsDataService } from "./permits.data.service";
 import { ServiceProfile } from "./process.event.service";
@@ -31,6 +32,8 @@ export interface Services {
     downloadActivePermitsService: TransactionDownloadService<PermitTx>;
     reportsDataService: ReportsDataService;
     downloadReportsService: TransactionDownloadService<PermitTx>;
+    eventsDataService: EventsDataService;
+    downloadEventsService: TransactionDownloadService<Event>;
 }
 export declare enum StorageType {
     Memory = 0,

@@ -58,7 +58,10 @@ export class EventService {
       [EventType.AddressPermitsDownloaded]:
         new Subject<EventData>(),
       [EventType.MyWatcherStatsRequestFinished]: new Subject<EventData>(),
-      [EventType.ALLReportsDataAvailable]: new Subject<EventData>()
+      [EventType.ALLReportsDataAvailable]: new Subject<EventData>(),
+      [EventType.AllEventsAvaialable]: new Subject<EventData>(),
+      [EventType.EventsRequested]: new Subject<EventData>(),
+      [EventType.EventsChanged]: new Subject<EventData>()
     };
 
     return this.eventSubscriptions;

@@ -6,6 +6,7 @@ export const rs_DbVersion = 54;
 export const rs_DownloadStoreName = 'downloads';
 export const rs_InputsStoreName = 'inputBoxes';
 export const rs_PerfTxStoreName = 'perfTxs';
+export const rs_EventStoreName = 'events';
 export const rs_PermitTxStoreName = 'permitTxs';
 export const rs_ActivePermitTxStoreName = 'activePermitTxs';
 export const rs_ReportsStoreName = 'reportsStore';
@@ -24,6 +25,7 @@ export const rs_Permit_Key = 'id';
 export const rs_WatcherReports_Key = 'chainType';
 export const rs_ActivePermit_Key = 'id';
 export const rs_PerfTx_Key = 'id';
+export const rs_Event_Key = 'id';
 export const rs_Address_Key = 'address';
 
 export const getPermitCost = (chainType: ChainType): number => {

@@ -8,6 +8,7 @@ const chart_service_1 = require("./chart.service");
 const constants_1 = require("./constants");
 const download_service_1 = require("./download.service");
 const download_status_service_1 = require("./download.status.service");
+const events_data_service_1 = require("./events.data.service");
 const memory_storage_service_1 = require("./memory.storage.service");
 const mywatcher_data_service_1 = require("./mywatcher.data.service");
 const permits_data_service_1 = require("./permits.data.service");
@@ -59,6 +60,7 @@ async function createServices(eventSender, storageService, serviceProfile) {
     const chartService = new chart_service_1.ChartService();
     const rewardDataService = new reward_data_service_1.RewardDataService(storageService, chartService, eventSender);
     const permitsDataService = new permits_data_service_1.PermitsDataService(storageService);
+    const eventsDataService = new events_data_service_1.EventsDataService(storageService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == process_event_service_1.ServiceProfile.MCP) {
         reportsMonthsDownload = 6;
@@ -75,11 +77,13 @@ async function createServices(eventSender, storageService, serviceProfile) {
     const downloadStatusPermitsDataService = createDownloadStatusService(permitsDataService);
     const downloadStatusReportsDataService = createDownloadStatusService(reportsDataService);
     const downloadStatusChainPerformanceDataService = createDownloadStatusService(chainPerformanceDataService);
+    const downloadStatusEventsDataService = createDownloadStatusService(eventsDataService);
     const downloadRewardService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_FullDownloadsBatchSize, constants_1.rs_InitialNDownloads, rewardDataService, eventSender, downloadStatusRewardDataService);
     const downloadMyWatchersService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_FullDownloadsBatchSize, constants_1.rs_InitialNDownloads, myWatcherDataService, eventSender, downloadStatusWatcherDataService);
     const downloadActivePermitsService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_FullDownloadsBatchSize, constants_1.rs_InitialNDownloads, permitsDataService, eventSender, downloadStatusPermitsDataService);
     const downloadReportsService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_FullDownloadsBatchSize, constants_1.rs_InitialNDownloads, reportsDataService, eventSender, downloadStatusReportsDataService);
     const downloadPerfService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_PerfFullDownloadsBatchSize, constants_1.rs_PerfInitialNDownloads, chainPerformanceDataService, eventSender, downloadStatusChainPerformanceDataService);
+    const downloadEventsService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_FullDownloadsBatchSize, constants_1.rs_InitialNDownloads, eventsDataService, eventSender, downloadStatusEventsDataService);
     return {
         dataService: rewardDataService,
         chainPerformanceDataService,
@@ -93,6 +97,8 @@ async function createServices(eventSender, storageService, serviceProfile) {
         permitsDataService,
         reportsDataService,
         downloadReportsService,
+        eventsDataService,
+        downloadEventsService,
     };
 }
 //# sourceMappingURL=service.factory.js.map

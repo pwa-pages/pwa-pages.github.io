@@ -232,7 +232,7 @@
   });
 
   // service/src/lib/constants.ts
-  var rs_DbName, rs_DbVersion, rs_DownloadStoreName, rs_InputsStoreName, rs_PerfTxStoreName, rs_PermitTxStoreName, rs_ActivePermitTxStoreName, rs_ReportsStoreName, rs_WatcherReportsStoreName, rs_DownloadStatusStoreName, rs_OpenBoxesStoreName, rs_AddressDataStoreName, rs_InitialNDownloads, rs_FullDownloadsBatchSize, rs_PerfInitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_StartFrom, rs_Input_Key, rs_Download_Key, rs_Permit_Key, rs_WatcherReports_Key, rs_ActivePermit_Key, rs_PerfTx_Key, rs_Address_Key, getPermitCost, rs_WatcherCollateralRSN, rs_WatcherCollateralERG, rs_ErgoExplorerHost, rs_ErgoNodeHost, UrlAction, urlConfig, getUrlConfig, rs_RSNTokenId, rs_eRSNTokenId, rs_TokenIdMap, rs_RSNDecimals, Period, Currency, watcherStatsEventIdentifier;
+  var rs_DbName, rs_DbVersion, rs_DownloadStoreName, rs_InputsStoreName, rs_PerfTxStoreName, rs_EventStoreName, rs_PermitTxStoreName, rs_ActivePermitTxStoreName, rs_ReportsStoreName, rs_WatcherReportsStoreName, rs_DownloadStatusStoreName, rs_OpenBoxesStoreName, rs_AddressDataStoreName, rs_InitialNDownloads, rs_FullDownloadsBatchSize, rs_PerfInitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_StartFrom, rs_Input_Key, rs_Download_Key, rs_Permit_Key, rs_WatcherReports_Key, rs_ActivePermit_Key, rs_PerfTx_Key, rs_Event_Key, rs_Address_Key, getPermitCost, rs_WatcherCollateralRSN, rs_WatcherCollateralERG, rs_ErgoExplorerHost, rs_ErgoNodeHost, UrlAction, urlConfig, getUrlConfig, rs_RSNTokenId, rs_eRSNTokenId, rs_TokenIdMap, rs_RSNDecimals, Period, Currency, watcherStatsEventIdentifier;
   var init_constants = __esm({
     "service/src/lib/constants.ts"() {
       "use strict";
@@ -242,6 +242,7 @@
       rs_DownloadStoreName = "downloads";
       rs_InputsStoreName = "inputBoxes";
       rs_PerfTxStoreName = "perfTxs";
+      rs_EventStoreName = "events";
       rs_PermitTxStoreName = "permitTxs";
       rs_ActivePermitTxStoreName = "activePermitTxs";
       rs_ReportsStoreName = "reportsStore";
@@ -260,6 +261,7 @@
       rs_WatcherReports_Key = "chainType";
       rs_ActivePermit_Key = "id";
       rs_PerfTx_Key = "id";
+      rs_Event_Key = "id";
       rs_Address_Key = "address";
       getPermitCost = (chainType) => {
         if (chainType === "Handshake" /* Handshake */) {
@@ -1907,15 +1909,15 @@
     const castedBox = box;
     return isDefined(castedBox.transactionId) && isDefined(castedBox.index);
   }
-  function writeTokens(writer, tokens, tokenIds) {
+  function writeTokens(writer, tokens2, tokenIds) {
     if (tokenIds) {
       writer.writeArray(
-        tokens,
+        tokens2,
         (w, token) => w.writeUInt(tokenIds.indexOf(token.tokenId)).writeBigUInt(ensureBigInt(token.amount))
       );
     } else {
       writer.writeArray(
-        tokens,
+        tokens2,
         (w, token) => w.writeHex(token.tokenId).writeBigUInt(ensureBigInt(token.amount))
       );
     }
@@ -2779,431 +2781,6 @@
         toHex() {
           return hex2.encode(this.serialize());
         }
-      };
-    }
-  });
-
-  // node_modules/@rosen-bridge/abstract-logger/dist/abstractLogger.js
-  var AbstractLogger;
-  var init_abstractLogger = __esm({
-    "node_modules/@rosen-bridge/abstract-logger/dist/abstractLogger.js"() {
-      "use strict";
-      AbstractLogger = class {
-      };
-    }
-  });
-
-  // node_modules/@rosen-bridge/abstract-logger/dist/defaultLogger.js
-  var init_defaultLogger = __esm({
-    "node_modules/@rosen-bridge/abstract-logger/dist/defaultLogger.js"() {
-      "use strict";
-      init_abstractLogger();
-    }
-  });
-
-  // node_modules/@rosen-bridge/abstract-logger/dist/dummyLogger.js
-  var DummyLogger;
-  var init_dummyLogger = __esm({
-    "node_modules/@rosen-bridge/abstract-logger/dist/dummyLogger.js"() {
-      "use strict";
-      init_abstractLogger();
-      DummyLogger = class extends AbstractLogger {
-        /**
-         * No-op trace logging method.
-         */
-        trace = () => void 0;
-        /**
-         * No-op critical logging method.
-         */
-        critical = () => void 0;
-        /**
-         * Returns the same DummyLogger instance.
-         * @returns The same DummyLogger instance
-         */
-        child = () => this;
-        /**
-         * No-op debug logging method.
-         */
-        debug = () => void 0;
-        /**
-         * No-op error logging method.
-         */
-        error = () => void 0;
-        /**
-         * No-op info logging method.
-         */
-        info = () => void 0;
-        /**
-         * No-op warning logging method.
-         */
-        warn = () => void 0;
-      };
-    }
-  });
-
-  // node_modules/@rosen-bridge/abstract-logger/dist/consoleLogger.js
-  var init_consoleLogger = __esm({
-    "node_modules/@rosen-bridge/abstract-logger/dist/consoleLogger.js"() {
-      "use strict";
-      init_abstractLogger();
-    }
-  });
-
-  // node_modules/@rosen-bridge/abstract-logger/dist/types.js
-  var init_types = __esm({
-    "node_modules/@rosen-bridge/abstract-logger/dist/types.js"() {
-      "use strict";
-    }
-  });
-
-  // node_modules/@rosen-bridge/abstract-logger/dist/index.js
-  var init_dist4 = __esm({
-    "node_modules/@rosen-bridge/abstract-logger/dist/index.js"() {
-      "use strict";
-      init_defaultLogger();
-      init_abstractLogger();
-      init_dummyLogger();
-      init_consoleLogger();
-      init_types();
-    }
-  });
-
-  // node_modules/@rosen-bridge/semaphore/dist/semaphore.js
-  var Semaphore;
-  var init_semaphore = __esm({
-    "node_modules/@rosen-bridge/semaphore/dist/semaphore.js"() {
-      "use strict";
-      Semaphore = class {
-        tasks = [];
-        count;
-        /**
-         * Creates an instance of a Semaphore.
-         * @param count - The maximum number of tasks allowed to run concurrently.
-         */
-        constructor(count) {
-          this.count = count;
-        }
-        /**
-         * Internal scheduler that processes the task queue.
-         * Decrements the available count and executes the next waiting task if slots are free.
-         * @private
-         */
-        sched = () => {
-          if (this.count > 0 && this.tasks.length > 0) {
-            this.count--;
-            const next = this.tasks.shift();
-            next();
-          }
-        };
-        /**
-         * Manually acquires a slot in the semaphore.
-         * Returns a Promise that resolves once a slot becomes available.
-         *
-         * @returns A promise resolving to a release function `() => void`.
-         */
-        acquire = () => {
-          return new Promise((resolve) => {
-            var task = () => {
-              var released = false;
-              resolve(() => {
-                if (!released) {
-                  released = true;
-                  this.count++;
-                  this.sched();
-                }
-              });
-            };
-            this.tasks.push(task);
-            if (process && process.nextTick) {
-              process.nextTick(this.sched.bind(this));
-            } else {
-              setImmediate(this.sched.bind(this));
-            }
-          });
-        };
-        /**
-         * Safely executes an asynchronous function within a semaphore slot.
-         */
-        use = (f) => {
-          return this.acquire().then((release) => {
-            return f().then((res) => {
-              release();
-              return res;
-            }).catch((err) => {
-              release();
-              throw err;
-            });
-          });
-        };
-      };
-    }
-  });
-
-  // node_modules/@rosen-bridge/semaphore/dist/index.js
-  var init_dist5 = __esm({
-    "node_modules/@rosen-bridge/semaphore/dist/index.js"() {
-      "use strict";
-      init_semaphore();
-    }
-  });
-
-  // node_modules/@rosen-bridge/tokens/dist/constants.js
-  var ERGO_CHAIN, NATIVE_RESIDENCY;
-  var init_constants2 = __esm({
-    "node_modules/@rosen-bridge/tokens/dist/constants.js"() {
-      "use strict";
-      ERGO_CHAIN = "ergo";
-      NATIVE_RESIDENCY = "native";
-    }
-  });
-
-  // node_modules/@rosen-bridge/tokens/dist/errors.js
-  var CorruptedConfigError;
-  var init_errors = __esm({
-    "node_modules/@rosen-bridge/tokens/dist/errors.js"() {
-      "use strict";
-      CorruptedConfigError = class extends Error {
-        constructor(msg) {
-          super(`CorruptedConfigError: ` + msg);
-        }
-      };
-    }
-  });
-
-  // node_modules/@rosen-bridge/tokens/dist/tokenMap.js
-  var TokenMap;
-  var init_tokenMap = __esm({
-    "node_modules/@rosen-bridge/tokens/dist/tokenMap.js"() {
-      "use strict";
-      init_dist4();
-      init_dist5();
-      init_constants2();
-      init_errors();
-      TokenMap = class {
-        tokensConfig;
-        unbridgeableTokens;
-        updateSemaphore;
-        callbacks;
-        logger;
-        nextCallbackId;
-        constructor(logger) {
-          this.tokensConfig = [];
-          this.unbridgeableTokens = [];
-          this.updateSemaphore = new Semaphore(1);
-          this.callbacks = /* @__PURE__ */ new Map();
-          this.logger = logger ?? new DummyLogger();
-          this.nextCallbackId = 0;
-        }
-        /**
-         * registers a callback function
-         * @param callback function to be called
-         * @returns the ID of the registered callback
-         */
-        registerCallback = (callback) => {
-          const callbackId = this.nextCallbackId++;
-          this.callbacks.set(callbackId, callback);
-          this.logger.info(`New callback function is registered with id [${callbackId}]`);
-          return callbackId;
-        };
-        /**
-         * removes a callback function
-         * @param id unique identifier for the callback
-         */
-        unregisterCallback = (id) => {
-          if (!this.callbacks.has(id)) {
-            this.logger.debug(`No callback function is set with id [${id}]`);
-            return;
-          }
-          this.callbacks.delete(id);
-          this.logger.info(`Removed callback function with id [${id}]`);
-        };
-        /**
-         * returns tokens config
-         */
-        getConfig = () => {
-          return structuredClone(this.tokensConfig);
-        };
-        /**
-         * returns tokens config including unbridgeable tokens
-         */
-        getRawConfig = () => {
-          return [
-            ...structuredClone(this.tokensConfig),
-            ...structuredClone(this.unbridgeableTokens)
-          ];
-        };
-        /**
-         * set tokens config by json
-         * @param tokens
-         */
-        updateConfigByJson = async (tokens) => {
-          await this.updateSemaphore.acquire().then(async (release) => {
-            const newTokenConfig = [];
-            const newUnbridgeableTokens = [];
-            tokens.forEach((tokenSet) => {
-              const chains = Object.keys(tokenSet);
-              if (chains.length === 0) {
-                throw new CorruptedConfigError(`Found empty token set`);
-              } else if (chains.length === 1 && chains[0] !== ERGO_CHAIN) {
-                newUnbridgeableTokens.push(tokenSet);
-              } else if (chains.includes(ERGO_CHAIN)) {
-                newTokenConfig.push(tokenSet);
-              } else {
-                throw new CorruptedConfigError(`Found token set without chain [${ERGO_CHAIN}]`);
-              }
-            });
-            this.tokensConfig = newTokenConfig;
-            this.unbridgeableTokens = newUnbridgeableTokens;
-            for (const callback of this.callbacks.values())
-              callback();
-            release();
-          });
-        };
-        /**
-         * Get a list of tokens that can be transferred between specific chains
-         * @param fromChain
-         * @param toChain
-         */
-        getTokens = (fromChain, toChain) => {
-          return this.tokensConfig.filter((item) => Object.hasOwn(item, fromChain) && Object.hasOwn(item, toChain)).map((item) => item[fromChain]);
-        };
-        /**
-         * get a list of all supported network names
-         */
-        getAllChains = () => {
-          return this.tokensConfig.map((item) => Object.keys(item)).reduce((allUniqChains, tokenChains) => [
-            .../* @__PURE__ */ new Set([...allUniqChains, ...tokenChains])
-          ], []);
-        };
-        /**
-         * get list of all supported chains for specific chain
-         * @param sourceChain
-         */
-        getSupportedChains = (sourceChain) => {
-          return this.tokensConfig.filter((token) => Object.hasOwn(token, sourceChain)).map((token) => Object.keys(token)).reduce((allChains, newChains) => [.../* @__PURE__ */ new Set([...allChains, ...newChains])], []).filter((chain2) => chain2 !== sourceChain);
-        };
-        /**
-         * it returns specific token with respect to condition on the specific chain
-         * @param chain
-         *  example: "ergo"
-         * @param condition
-         *  example: {tokenId:"tokenId"}
-         */
-        search = (chain2, condition) => {
-          return this.tokensConfig.filter((token) => {
-            if (Object.hasOwn(token, chain2)) {
-              const resToken = token[chain2];
-              return Object.entries(condition).every(([key, val]) => {
-                const typedKey = key;
-                if (typedKey === "extra" && typeof val === "object") {
-                  return Object.entries(condition.extra).every(([key2, val2]) => resToken.extra[key2] === val2);
-                } else
-                  return resToken[typedKey] === val;
-              });
-            } else {
-              return false;
-            }
-          });
-        };
-        /**
-         * returns tokenId in specific chain with respect to idKeys in the tokensConfig
-         * @param token
-         *  example: {
-         *       "ergo": {
-         *         "tokenId": "tokenId",
-         *         "tokenName": "token1"
-         *       },
-         *       "cardano": {
-         *         "tokenId": "...",
-         *         "policyId": "policy",
-         *         "assetName": "id"
-         *       }
-         *     }
-         * @param chain
-         *  example: "cardano"
-         */
-        getID = (token, chain2) => {
-          return token[chain2].tokenId;
-        };
-        /**
-         * return all native tokens for a specific chain.
-         * @param chain: one of supported chains
-         */
-        getAllNativeTokens = (chain2) => {
-          return this.tokensConfig.filter((token) => Object.hasOwn(token, chain2) && token[chain2].residency == NATIVE_RESIDENCY).map((token) => token[chain2]);
-        };
-        /**
-         * get a token set by the id of one of them
-         * @param tokenId
-         * @param includeUnbridgeableTokens if true, also searches in unbridgeable tokens
-         */
-        getTokenSet = (tokenId, includeUnbridgeableTokens = false) => {
-          const tokens = includeUnbridgeableTokens ? [...this.tokensConfig, ...this.unbridgeableTokens] : this.tokensConfig;
-          const result = tokens.filter((tokenSet) => Object.keys(tokenSet).filter((chain2) => tokenSet[chain2].tokenId === tokenId).length);
-          if (result.length === 0)
-            return void 0;
-          return result[0];
-        };
-        /**
-         * wraps amount of a token on the given chain
-         * @param tokenId
-         * @param amount
-         * @param chain
-         */
-        wrapAmount = (tokenId, amount, chain2) => {
-          const tokens = this.getTokenSet(tokenId, true);
-          if (tokens === void 0) {
-            return {
-              amount,
-              decimals: 0
-            };
-          } else if (!tokens[chain2]) {
-            throw Error(`Token [${tokenId}] is not supported on chain [${chain2}]`);
-          } else {
-            const significantDecimals = Math.min(...Object.keys(tokens).map((supportedChain) => tokens[supportedChain].decimals));
-            const divisor = BigInt("1" + "0".repeat(tokens[chain2].decimals - significantDecimals));
-            const result = amount / divisor + (amount % divisor ? 1n : 0n);
-            return {
-              amount: result,
-              decimals: significantDecimals
-            };
-          }
-        };
-        /**
-         * wraps amount of a token on the given chain
-         * @param tokenId
-         * @param amount
-         * @param toChain
-         */
-        unwrapAmount = (tokenId, amount, toChain) => {
-          const tokens = this.getTokenSet(tokenId, true);
-          if (tokens === void 0) {
-            return {
-              amount,
-              decimals: 0
-            };
-          } else if (!tokens[toChain]) {
-            throw Error(`Token [${tokenId}] is not supported on chain [${toChain}]`);
-          } else {
-            const significantDecimals = Math.min(...Object.keys(tokens).map((chain2) => tokens[chain2].decimals));
-            const result = amount * BigInt("1" + "0".repeat(tokens[toChain].decimals - significantDecimals));
-            return {
-              amount: result,
-              decimals: tokens[toChain].decimals
-            };
-          }
-        };
-        /**
-         * returns significant decimals (decimals of the wrapped value) for a token
-         * @param tokenId
-         */
-        getSignificantDecimals = (tokenId) => {
-          const tokens = this.getTokenSet(tokenId, true);
-          if (tokens === void 0) {
-            return void 0;
-          }
-          return Math.min(...Object.keys(tokens).map((chain2) => tokens[chain2].decimals));
-        };
       };
     }
   });
@@ -5574,9 +5151,10 @@
   });
 
   // service/src/lib/models.ts
-  async function getTokenMap() {
-    await ready;
-    return tokenMap;
+  function findRosenToken(chain2, tokenId) {
+    return tokens.find(
+      (tokenSet) => tokenSet[chain2]?.tokenId === tokenId
+    );
   }
   function initializeTransactionRegisters(transactions) {
     for (const tx of transactions) {
@@ -5606,19 +5184,15 @@
       getChainTypes().map((chainType) => [chainType, getValue(chainType)])
     );
   }
-  var tokenMap, ready, EventType, Address, Asset, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
+  var tokens, EventType, Address, Asset, Event, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
   var init_models = __esm({
     "service/src/lib/models.ts"() {
       "use strict";
       init_chain_service();
       init_constants();
       init_dist3();
-      init_tokenMap();
       init_tokensMap();
-      tokenMap = new TokenMap();
-      ready = tokenMap.updateConfigByJson(
-        tokensMap_default.tokens
-      );
+      tokens = tokensMap_default.tokens;
       EventType = /* @__PURE__ */ ((EventType2) => {
         EventType2["StartFullDownload"] = "StartFullDownload";
         EventType2["EndFullDownload"] = "EndFullDownload";
@@ -5648,7 +5222,10 @@
         EventType2["AddressPermitsDownloaded"] = "AddressPermitsDownloaded";
         EventType2["ReportsChanged"] = "ReportsChanged";
         EventType2["ALLReportsDataAvailable"] = "ALLReportsDataAvailable";
+        EventType2["AllEventsAvaialable"] = "AllEventsAvaialble";
         EventType2["MyWatcherStatsRequestFinished"] = "MyWatcherStatsRequestFinished";
+        EventType2["EventsRequested"] = "EventsRequested";
+        EventType2["EventsChanged"] = "EventsChanged";
         return EventType2;
       })(EventType || {});
       Address = class {
@@ -5670,6 +5247,23 @@
           this.decimals = decimals;
           this.type = type;
           this.tokenId = tokenId;
+        }
+      };
+      Event = class {
+        constructor(sourceTxId, sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, sourceBlockId, networkFee, additionalNumericField, id) {
+          this.sourceTxId = sourceTxId;
+          this.sourceChain = sourceChain;
+          this.destinationChain = destinationChain;
+          this.sourceAddress = sourceAddress;
+          this.destinationAddress = destinationAddress;
+          this.amount = amount;
+          this.bridgeFee = bridgeFee;
+          this.sourceTokenId = sourceTokenId;
+          this.destinationTokenId = destinationTokenId;
+          this.sourceBlockId = sourceBlockId;
+          this.networkFee = networkFee;
+          this.additionalNumericField = additionalNumericField;
+          this.id = id;
         }
       };
       Input = class {
@@ -5696,8 +5290,8 @@
         }
       };
       WatcherInfo = class {
-        constructor(tokens) {
-          this.tokens = tokens;
+        constructor(tokens2) {
+          this.tokens = tokens2;
         }
       };
       MyWatchersStats = class {
@@ -8406,7 +8000,7 @@
   }
   function fromAsyncIterable(asyncIterable) {
     return new Observable(function(subscriber) {
-      process2(asyncIterable, subscriber).catch(function(err) {
+      process(asyncIterable, subscriber).catch(function(err) {
         return subscriber.error(err);
       });
     });
@@ -8414,7 +8008,7 @@
   function fromReadableStreamLike(readableStream) {
     return fromAsyncIterable(readableStreamLikeToAsyncGenerator(readableStream));
   }
-  function process2(asyncIterable, subscriber) {
+  function process(asyncIterable, subscriber) {
     var asyncIterable_1, asyncIterable_1_1;
     var e_2, _a;
     return __awaiter(this, void 0, void 0, function() {
@@ -8993,7 +8587,7 @@
   });
 
   // node_modules/rxjs/dist/esm5/internal/types.js
-  var init_types2 = __esm({
+  var init_types = __esm({
     "node_modules/rxjs/dist/esm5/internal/types.js"() {
       "use strict";
     }
@@ -9238,7 +8832,7 @@
       init_of();
       init_throwError();
       init_empty();
-      init_types2();
+      init_types();
     }
   });
 
@@ -9336,6 +8930,128 @@
               })
             );
           });
+        }
+      };
+    }
+  });
+
+  // service/src/lib/events.data.service.ts
+  function runtimeType(value) {
+    if (value === null) return "null";
+    if (value instanceof Uint8Array) return "Uint8Array";
+    if (Array.isArray(value)) return "Array";
+    return typeof value;
+  }
+  function isByteArray(value) {
+    return Array.isArray(value) && Array.from(value).every(
+      (byte) => typeof byte === "number" && Number.isInteger(byte) && byte >= 0 && byte <= 255
+    );
+  }
+  var EventsDataService;
+  var init_events_data_service = __esm({
+    "service/src/lib/events.data.service.ts"() {
+      "use strict";
+      init_constants();
+      init_chain_service();
+      init_data_service();
+      init_models();
+      EventsDataService = class extends DataService {
+        constructor(db, eventSender) {
+          super(db);
+          this.eventSender = eventSender;
+        }
+        async getExistingData(transaction) {
+          return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
+        }
+        getData() {
+          return this.storageService.getData(rs_EventStoreName);
+        }
+        async allDataAvailable(address) {
+          await this.eventSender?.sendEvent({
+            type: "AllEventsAvaialble" /* AllEventsAvaialable */,
+            data: address
+          });
+        }
+        getDataType() {
+          return "event";
+        }
+        async addData(_address, transactions) {
+          const events = [];
+          for (const transaction of transactions) {
+            for (const output of transaction.outputs) {
+              if (output.address !== hotWalletAddress) {
+                continue;
+              }
+              const register = transaction.inputs.find(
+                (input2) => Object.values(permitBulkAddresses).includes(input2.address)
+              )?.additionalRegisters?.R5;
+              if (!register) {
+                continue;
+              }
+              const fields = register.value?.data;
+              if (!Array.isArray(fields) || fields.length <= 11 /* SourceChainHeight */) {
+                throw new Error(
+                  `Invalid R5 event register in transaction ${transaction.id}, output ${output.boxId}, field ${Array.isArray(fields) ? fields.length : "unavailable"} (type: ${runtimeType(fields)})`
+                );
+              }
+              const event = new Event(
+                this.readTextField(fields[0 /* SourceTxId */], transaction.id, output.boxId, 0 /* SourceTxId */),
+                this.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */),
+                this.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */),
+                this.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
+                this.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
+                this.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
+                this.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */),
+                this.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
+                this.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
+                this.readTextField(fields[10 /* SourceBlockId */], transaction.id, output.boxId, 10 /* SourceBlockId */),
+                this.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */),
+                this.readNumericField(fields[11 /* SourceChainHeight */], transaction.id, output.boxId, 11 /* SourceChainHeight */),
+                transaction.id
+              );
+              events.push(event);
+              break;
+            }
+          }
+          await this.storageService.addData(rs_EventStoreName, events);
+        }
+        getMaxDownloadDateDifference() {
+          return 30 * 24 * 60 * 60 * 1e3;
+        }
+        readTextField(value, transactionId, boxId, fieldIndex) {
+          if (typeof value === "string") {
+            return value;
+          }
+          if (value instanceof Uint8Array || isByteArray(value)) {
+            return new TextDecoder().decode(Uint8Array.from(value));
+          }
+          throw new Error(
+            `Invalid R5 text field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${runtimeType(value)})`
+          );
+        }
+        readNumericField(value, transactionId, boxId, fieldIndex) {
+          let decoded;
+          if (typeof value === "number" && Number.isSafeInteger(value)) {
+            decoded = BigInt(value);
+          } else if (typeof value === "bigint") {
+            decoded = value;
+          } else if (typeof value === "string") {
+            const hex3 = value.replace(/^0x/i, "");
+            if (hex3.length > 0 && hex3.length % 2 === 0 && /^[0-9a-f]+$/i.test(hex3)) {
+              decoded = BigInt(`0x${hex3}`);
+            }
+          } else if ((value instanceof Uint8Array || isByteArray(value)) && value.length > 0) {
+            decoded = 0n;
+            for (const byte of value) {
+              decoded = decoded * 256n + BigInt(byte);
+            }
+          }
+          if (decoded !== void 0 && decoded >= BigInt(Number.MIN_SAFE_INTEGER) && decoded <= BigInt(Number.MAX_SAFE_INTEGER)) {
+            return Number(decoded);
+          }
+          throw new Error(
+            `Invalid R5 numeric field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${runtimeType(value)}; malformed or outside the safe integer range)`
+          );
         }
       };
     }
@@ -9837,7 +9553,8 @@
               await this.downloadAllForAddress(
                 address,
                 offset + this.downloadFullSize,
-                urlAction
+                urlAction,
+                callback
               );
             } else {
               await this.downloadStatusServiceContract?.setDownloadStatus(address, "true");
@@ -9848,7 +9565,7 @@
             this.decreaseBusyCounter(address);
           }
         }
-        async downloadForAddress(address, urlAction, callback) {
+        async downloadForAddress(address, urlAction, callback, options) {
           this.increaseBusyCounter(address);
           try {
             const result = await this.downloadTransactions(
@@ -9894,6 +9611,9 @@
             }
           } catch (e) {
             console.error(e);
+            if (options?.throwOnError) {
+              throw e;
+            }
           } finally {
             this.decreaseBusyCounter(address);
             this.dataService.purgeData();
@@ -12648,12 +12368,12 @@ Please check that 1) the type for the parameter at index ${index} is correct and
         }
         toString() {
           if (ngDevMode) {
-            const tokens = [];
+            const tokens2 = [];
             const records = this.records;
             for (const token of records.keys()) {
-              tokens.push(stringify(token));
+              tokens2.push(stringify(token));
             }
-            return `R3Injector[${tokens.join(", ")}]`;
+            return `R3Injector[${tokens2.join(", ")}]`;
           }
           return "R3Injector[...]";
         }
@@ -33034,6 +32754,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       eventSender
     );
     const permitsDataService = new PermitsDataService(storageService);
+    const eventsDataService = new EventsDataService(storageService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == 0 /* MCP */) {
       reportsMonthsDownload = 6;
@@ -33058,6 +32779,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     const downloadStatusPermitsDataService = createDownloadStatusService(permitsDataService);
     const downloadStatusReportsDataService = createDownloadStatusService(reportsDataService);
     const downloadStatusChainPerformanceDataService = createDownloadStatusService(chainPerformanceDataService);
+    const downloadStatusEventsDataService = createDownloadStatusService(eventsDataService);
     const downloadRewardService = new TransactionDownloadService(
       rs_FullDownloadsBatchSize,
       rs_InitialNDownloads,
@@ -33093,6 +32815,13 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       eventSender,
       downloadStatusChainPerformanceDataService
     );
+    const downloadEventsService = new TransactionDownloadService(
+      rs_FullDownloadsBatchSize,
+      rs_InitialNDownloads,
+      eventsDataService,
+      eventSender,
+      downloadStatusEventsDataService
+    );
     return {
       dataService: rewardDataService,
       chainPerformanceDataService,
@@ -33105,7 +32834,9 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       downloadActivePermitsService,
       permitsDataService,
       reportsDataService,
-      downloadReportsService
+      downloadReportsService,
+      eventsDataService,
+      downloadEventsService
     };
   }
   var GetPermitTriggerAddresses, CreateWatcherDownloadService, StorageType;
@@ -33118,6 +32849,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       init_constants();
       init_download_service();
       init_download_status_service();
+      init_events_data_service();
       init_memory_storage_service();
       init_mywatcher_data_service();
       init_permits_data_service();
@@ -33187,7 +32919,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
         }
         async processEvent(event, options) {
           try {
-            if (event.type === "StatisticsRequested" /* StatisticsRequested */ || event.type === "ChainPerformanceRequested" /* ChainPerformanceRequested */ || event.type === "MyWatcherStatsRequested" /* MyWatcherStatsRequested */ || event.type === "RequestInputsDownload" /* RequestInputsDownload */ || event.type === "ReportsRequested" /* ReportsRequested */ || event.type === "WatcherStatsRequested" /* WatcherStatsRequested */) {
+            if (event.type === "StatisticsRequested" /* StatisticsRequested */ || event.type === "ChainPerformanceRequested" /* ChainPerformanceRequested */ || event.type === "MyWatcherStatsRequested" /* MyWatcherStatsRequested */ || event.type === "RequestInputsDownload" /* RequestInputsDownload */ || event.type === "ReportsRequested" /* ReportsRequested */ || event.type === "WatcherStatsRequested" /* WatcherStatsRequested */ || event.type === "EventsRequested" /* EventsRequested */) {
               if (!this.services) {
                 this.services = await createServices(this.eventSender, this.storageService, this.serviceProfile);
               }
@@ -33210,6 +32942,9 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 case "WatcherStatsRequested" /* WatcherStatsRequested */:
                   await this.processWatcherStatsRequested(this.services);
                   break;
+                case "EventsRequested" /* EventsRequested */:
+                  await this.processEventsRequested(this.services);
+                  break;
               }
             }
           } catch (error) {
@@ -33221,6 +32956,32 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
               throw error;
             }
           }
+        }
+        async processEventsRequested(services) {
+          const sendEventsChanged = async () => {
+            const events = await services.eventsDataService.getData();
+            await this.eventSender.sendEvent({
+              type: "EventsChanged" /* EventsChanged */,
+              data: events
+            });
+          };
+          await sendEventsChanged();
+          const addresses = [...new Set(
+            Object.values(permitBulkAddresses).filter((address) => !!address)
+          )];
+          const results = await Promise.allSettled(
+            addresses.map((address) => services.downloadEventsService.downloadForAddress(
+              address,
+              "permitBulkTransactions" /* PermitBulkTransactions */,
+              sendEventsChanged,
+              { throwOnError: true }
+            ))
+          );
+          const failures = results.filter((result) => result.status === "rejected");
+          if (failures.length > 0) {
+            throw new AggregateError(failures.map((failure) => failure.reason), "Failed to download events for one or more bulk addresses");
+          }
+          await sendEventsChanged();
         }
         async processWatcherStatsRequested(services) {
           console.log(
@@ -33498,7 +33259,10 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             ["RefreshPermits" /* RefreshPermits */]: new Subject(),
             ["AddressPermitsDownloaded" /* AddressPermitsDownloaded */]: new Subject(),
             ["MyWatcherStatsRequestFinished" /* MyWatcherStatsRequestFinished */]: new Subject(),
-            ["ALLReportsDataAvailable" /* ALLReportsDataAvailable */]: new Subject()
+            ["ALLReportsDataAvailable" /* ALLReportsDataAvailable */]: new Subject(),
+            ["AllEventsAvaialble" /* AllEventsAvaialable */]: new Subject(),
+            ["EventsRequested" /* EventsRequested */]: new Subject(),
+            ["EventsChanged" /* EventsChanged */]: new Subject()
           };
           return this.eventSubscriptions;
         }
@@ -33644,6 +33408,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     DataService: () => DataService,
     DownloadService: () => DownloadService,
     DownloadStatusService: () => DownloadStatusService,
+    Event: () => Event,
     EventService: () => EventService,
     EventType: () => EventType,
     GetPermitTriggerAddresses: () => GetPermitTriggerAddresses,
@@ -33674,13 +33439,13 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     chainTypeWatcherIdentifier: () => chainTypeWatcherIdentifier,
     createChainNumber: () => createChainNumber,
     createServices: () => createServices,
+    findRosenToken: () => findRosenToken,
     getActiveChainTypes: () => getActiveChainTypes,
     getChainType: () => getChainType,
     getChainTypeForPermitAddress: () => getChainTypeForPermitAddress,
     getChainTypeForPermitTriggerAddress: () => getChainTypeForPermitTriggerAddress,
     getChainTypes: () => getChainTypes,
     getPermitCost: () => getPermitCost,
-    getTokenMap: () => getTokenMap,
     getUrlConfig: () => getUrlConfig,
     hotWalletAddress: () => hotWalletAddress,
     initializeTransactionRegisters: () => initializeTransactionRegisters,
@@ -33700,6 +33465,8 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     rs_Download_Key: () => rs_Download_Key,
     rs_ErgoExplorerHost: () => rs_ErgoExplorerHost,
     rs_ErgoNodeHost: () => rs_ErgoNodeHost,
+    rs_EventStoreName: () => rs_EventStoreName,
+    rs_Event_Key: () => rs_Event_Key,
     rs_FullDownloadsBatchSize: () => rs_FullDownloadsBatchSize,
     rs_InitialNDownloads: () => rs_InitialNDownloads,
     rs_Input_Key: () => rs_Input_Key,

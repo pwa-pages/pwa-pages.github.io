@@ -5,8 +5,9 @@ import { IStorageService, rs_ActivePermitTxStoreName, rs_FullDownloadsBatchSize,
 import { DataService } from "./data.service";
 import { DownloadService } from "./download.service";
 import { DownloadStatusService, DownloadStatusServiceContract } from "./download.status.service";
+import { EventsDataService } from "./events.data.service";
 import { MemoryStorageService } from "./memory.storage.service";
-import { PermitTx, EventType, DbInput, PerfTx } from "./models";
+import { PermitTx, EventType, DbInput, PerfTx, Event } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
 import { PermitsDataService } from "./permits.data.service";
 import { PriceService } from "./price.service";
@@ -87,6 +88,8 @@ export interface Services {
   downloadActivePermitsService: TransactionDownloadService<PermitTx>;
   reportsDataService: ReportsDataService;
   downloadReportsService: TransactionDownloadService<PermitTx>;
+  eventsDataService: EventsDataService;
+  downloadEventsService: TransactionDownloadService<Event>;
 }
 
 export enum StorageType {
@@ -116,6 +119,7 @@ export async function createServices(
 
   const permitsDataService: PermitsDataService =
     new PermitsDataService(storageService);
+  const eventsDataService = new EventsDataService(storageService, eventSender);
 
     var reportsMonthsDownload = 2;
     if(serviceProfile == ServiceProfile.MCP) {
@@ -151,6 +155,8 @@ export async function createServices(
     createDownloadStatusService(reportsDataService);
   const downloadStatusChainPerformanceDataService =
     createDownloadStatusService(chainPerformanceDataService);
+  const downloadStatusEventsDataService =
+    createDownloadStatusService(eventsDataService);
 
   const downloadRewardService: TransactionDownloadService<DbInput> =
     new TransactionDownloadService<DbInput>(
@@ -192,6 +198,14 @@ export async function createServices(
       eventSender,
       downloadStatusChainPerformanceDataService,
     );
+  const downloadEventsService: TransactionDownloadService<Event> =
+    new TransactionDownloadService<Event>(
+      rs_FullDownloadsBatchSize,
+      rs_InitialNDownloads,
+      eventsDataService,
+      eventSender,
+      downloadStatusEventsDataService,
+    );
 
   return {
     dataService: rewardDataService,
@@ -206,5 +220,7 @@ export async function createServices(
     permitsDataService,
     reportsDataService,
     downloadReportsService,
+    eventsDataService,
+    downloadEventsService,
   };
 }

@@ -18,6 +18,7 @@ export declare class ProcessEventService {
     processEvent(event: EventPayload<object>, options?: {
         throwOnError?: boolean;
     }): Promise<void>;
+    private processEventsRequested;
     private processWatcherStatsRequested;
     private processReportsRequested;
     private processRequestInputsDownload;

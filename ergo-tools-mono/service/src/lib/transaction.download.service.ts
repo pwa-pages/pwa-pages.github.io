@@ -203,6 +203,7 @@ export class TransactionDownloadService<T> {
           address,
           offset + this.downloadFullSize,
           urlAction,
+          callback,
         );
       } else {
         await this.downloadStatusServiceContract?.setDownloadStatus(address, 'true');
@@ -219,6 +220,7 @@ export class TransactionDownloadService<T> {
     address: string,
     urlAction: UrlAction,
     callback?: () => Promise<void>,
+    options?: { throwOnError?: boolean },
   ): Promise<T[] | null> {
     this.increaseBusyCounter(address);
 
@@ -281,6 +283,9 @@ export class TransactionDownloadService<T> {
       }
     } catch (e) {
       console.error(e);
+      if (options?.throwOnError) {
+        throw e;
+      }
     } finally {
       this.decreaseBusyCounter(address);
       this.dataService.purgeData();

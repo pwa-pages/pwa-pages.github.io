@@ -39,7 +39,8 @@ class ProcessEventService {
                 event.type === models_1.EventType.MyWatcherStatsRequested ||
                 event.type === models_1.EventType.RequestInputsDownload ||
                 event.type === models_1.EventType.ReportsRequested ||
-                event.type === models_1.EventType.WatcherStatsRequested) {
+                event.type === models_1.EventType.WatcherStatsRequested ||
+                event.type === models_1.EventType.EventsRequested) {
                 if (!this.services) {
                     this.services = await (0, service_factory_1.createServices)(this.eventSender, this.storageService, this.serviceProfile);
                 }
@@ -62,6 +63,9 @@ class ProcessEventService {
                     case models_1.EventType.WatcherStatsRequested:
                         await this.processWatcherStatsRequested(this.services);
                         break;
+                    case models_1.EventType.EventsRequested:
+                        await this.processEventsRequested(this.services);
+                        break;
                 }
             }
         }
@@ -71,6 +75,23 @@ class ProcessEventService {
                 throw error;
             }
         }
+    }
+    async processEventsRequested(services) {
+        const sendEventsChanged = async () => {
+            const events = await services.eventsDataService.getData();
+            await this.eventSender.sendEvent({
+                type: models_1.EventType.EventsChanged,
+                data: events,
+            });
+        };
+        await sendEventsChanged();
+        const addresses = [...new Set(Object.values(chain_service_1.permitBulkAddresses).filter((address) => !!address))];
+        const results = await Promise.allSettled(addresses.map((address) => services.downloadEventsService.downloadForAddress(address, constants_1.UrlAction.PermitBulkTransactions, sendEventsChanged, { throwOnError: true })));
+        const failures = results.filter((result) => result.status === 'rejected');
+        if (failures.length > 0) {
+            throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
+        }
+        await sendEventsChanged();
     }
     async processWatcherStatsRequested(services) {
         console.log('Rosen service worker received WatcherStatsRequested initiating syncing of data by downloading from blockchain');

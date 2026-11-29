@@ -1,4 +1,4 @@
-import { permitTriggerAddresses, hotWalletAddress, ChainType, permitAddresses } from "./chain.service";
+import { permitTriggerAddresses, hotWalletAddress, ChainType, permitAddresses, permitBulkAddresses } from "./chain.service";
 import { IStorageService, UrlAction } from "./constants";
 import { PermitInfo, EventType } from "./models";
 import { createServices, EventPayload, EventSender, Services } from "./service.factory";
@@ -40,7 +40,8 @@ export class ProcessEventService {
         event.type === EventType.MyWatcherStatsRequested ||
         event.type === EventType.RequestInputsDownload ||
         event.type === EventType.ReportsRequested ||
-        event.type === EventType.WatcherStatsRequested
+        event.type === EventType.WatcherStatsRequested ||
+        event.type === EventType.EventsRequested
       ) {
 
         if (!this.services) {
@@ -66,6 +67,9 @@ export class ProcessEventService {
           case EventType.WatcherStatsRequested:
             await this.processWatcherStatsRequested(this.services);
             break;
+          case EventType.EventsRequested:
+            await this.processEventsRequested(this.services);
+            break;
         }
       }
     } catch (error) {
@@ -77,6 +81,34 @@ export class ProcessEventService {
         throw error;
       }
     }
+  }
+
+  private async processEventsRequested(services: Services) {
+    const sendEventsChanged = async () => {
+      const events = await services.eventsDataService.getData();
+      await this.eventSender.sendEvent({
+        type: EventType.EventsChanged,
+        data: events,
+      });
+    };
+
+    await sendEventsChanged();
+    const addresses = [...new Set(
+      Object.values(permitBulkAddresses).filter((address): address is string => !!address),
+    )];
+    const results = await Promise.allSettled(
+      addresses.map((address) => services.downloadEventsService.downloadForAddress(
+        address,
+        UrlAction.PermitBulkTransactions,
+        sendEventsChanged,
+        { throwOnError: true },
+      )),
+    );
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failures.length > 0) {
+      throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
+    }
+    await sendEventsChanged();
   }
 
 

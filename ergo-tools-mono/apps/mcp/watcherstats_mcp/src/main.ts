@@ -27,6 +27,7 @@ import { ChainPerfStatsTool } from './get-chain-perf.tool.js';
 import { GetAddressStatisticsTool } from './get-address-statistics.tool.js';
 import { GetMyWatcherStatsTool } from './get-my-watcher-stats.tool.js';
 import { GetWatcherPerformanceTool } from './get-watcher-performance.tool.js';
+import { GetEventsTool } from './get-events.tool.js';
 
 // Redirect console logs to stderr in stdio mode
 function redirectLogsToStderr(): void {
@@ -85,6 +86,9 @@ const getMyWatcherStatsTool =
 const getWatcherPerformanceTool =
   new GetWatcherPerformanceTool(eventService, processEventService);
 
+const getEventsTool =
+  new GetEventsTool(eventService, processEventService);
+
 function createRosenMcpServer(): McpServer {
   const server = new McpServer({
     name: 'rosen-mcp',
@@ -96,6 +100,7 @@ function createRosenMcpServer(): McpServer {
   getAddressPerformanceTool.register(server);
   getMyWatcherStatsTool.register(server);
   getWatcherPerformanceTool.register(server);
+  getEventsTool.register(server);
 
 
   return server;

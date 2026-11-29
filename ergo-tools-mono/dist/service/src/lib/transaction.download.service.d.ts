@@ -18,5 +18,7 @@ export declare class TransactionDownloadService<T> {
     private increaseBusyCounter;
     private decreaseBusyCounter;
     downloadAllForAddress(address: string, offset: number, urlAction: UrlAction, callback?: () => Promise<void>): Promise<void>;
-    downloadForAddress(address: string, urlAction: UrlAction, callback?: () => Promise<void>): Promise<T[] | null>;
+    downloadForAddress(address: string, urlAction: UrlAction, callback?: () => Promise<void>, options?: {
+        throwOnError?: boolean;
+    }): Promise<T[] | null>;
 }
