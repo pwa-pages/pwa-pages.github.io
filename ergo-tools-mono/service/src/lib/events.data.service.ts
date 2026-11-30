@@ -22,6 +22,8 @@ enum EventField {
   SourceChainHeight = 11,
 }
 
+const EVENT_DATA_START_DATE = Date.UTC(2026, 10, 26);
+
 export class EventsDataService extends DataService<Event> {
   override async getExistingData(transaction: TransactionItem): Promise<Event | null> {
     return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
@@ -55,6 +57,12 @@ export class EventsDataService extends DataService<Event> {
     const events: Event[] = [];
 
     for (const transaction of transactions) {
+      if (new Date(transaction.timestamp).setUTCHours(0, 0, 0, 0) < new Date(EVENT_DATA_START_DATE).setUTCHours(0, 0, 0, 0)) {
+        continue;
+      }
+
+      const eventDate = new Date(transaction.timestamp);
+
       for (const output of transaction.outputs) {
         if (output.address !== hotWalletAddress) {
           continue;
@@ -111,14 +119,16 @@ export class EventsDataService extends DataService<Event> {
           transaction.id,
           amountUSD,
           amountEUR,
-          new Date(transaction.timestamp)
+          eventDate
         );
         events.push(event);
         break;
       }
     }
 
-    await this.storageService.addData(rs_EventStoreName, events);
+    if (events.length > 0) {
+      await this.storageService.addData(rs_EventStoreName, events);
+    }
   }
 
   override getMaxDownloadDateDifference(): number {

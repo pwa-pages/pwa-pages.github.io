@@ -39,6 +39,8 @@ indicates whether more events follow the returned page.
 
 ## Data limitations
 
+- Transactions with timestamps earlier than November 26, 2026 00:00 UTC
+   are not shown.
 - Events are extracted from hot wallet outputs. The refresh normally scans
   30 days of transaction history; cached events may be older.
 - The tool returns an error if a download fails or the refresh takes more than

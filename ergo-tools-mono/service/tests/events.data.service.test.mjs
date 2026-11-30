@@ -28,8 +28,8 @@ function output(address = hotWalletAddress, boxId = 'box') {
   return { address, boxId };
 }
 
-function transaction(data, boxId = 'box') {
-  return { id: 'transaction', inputs: [input(data)], outputs: [output(hotWalletAddress, boxId)] };
+function transaction(data, boxId = 'box', timestamp) {
+  return { id: 'transaction', timestamp, inputs: [input(data)], outputs: [output(hotWalletAddress, boxId)] };
 }
 
 function setup() {
@@ -81,6 +81,21 @@ test('parses a complete event from a Fleet-serialized R5 register', async () => 
     amountUSD: 1,
     amountEUR: 1,
   });
+});
+
+test('does not store events before the data start date', async () => {
+  const { service, writes } = setup();
+  await service.addData('', [transaction(fields, 'box', '2026-11-25T23:59:59.999Z')]);
+
+  assert.deepEqual(writes, []);
+});
+
+test('stores events on the data start date', async () => {
+  const { service, writes } = setup();
+  await service.addData('', [transaction(fields, 'box', '2026-11-26T00:00:00.000Z')]);
+
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].data.length, 1);
 });
 
 test('decodes supported numeric forms and UTF-8 byte arrays', async () => {

@@ -9248,7 +9248,7 @@
   });
 
   // service/src/lib/events.data.service.ts
-  var EventsDataService;
+  var EVENT_DATA_START_DATE, EventsDataService;
   var init_events_data_service = __esm({
     "service/src/lib/events.data.service.ts"() {
       "use strict";
@@ -9259,6 +9259,7 @@
       init_price_service();
       init_esm5();
       init_utils2();
+      EVENT_DATA_START_DATE = Date.UTC(2026, 10, 26);
       EventsDataService = class extends DataService {
         constructor(db, priceService, eventSender) {
           super(db);
@@ -9283,6 +9284,10 @@
         async addData(_address, transactions) {
           const events = [];
           for (const transaction of transactions) {
+            if (new Date(transaction.timestamp).setUTCHours(0, 0, 0, 0) < new Date(EVENT_DATA_START_DATE).setUTCHours(0, 0, 0, 0)) {
+              continue;
+            }
+            const eventDate = new Date(transaction.timestamp);
             for (const output of transaction.outputs) {
               if (output.address !== hotWalletAddress) {
                 continue;
@@ -9330,13 +9335,15 @@
                 transaction.id,
                 amountUSD,
                 amountEUR,
-                new Date(transaction.timestamp)
+                eventDate
               );
               events.push(event);
               break;
             }
           }
-          await this.storageService.addData(rs_EventStoreName, events);
+          if (events.length > 0) {
+            await this.storageService.addData(rs_EventStoreName, events);
+          }
         }
         getMaxDownloadDateDifference() {
           return 30 * 24 * 60 * 60 * 1e3;
