@@ -19,6 +19,7 @@ const dateMarker = '__ergo_tools_storage_date__';
 const knownKeyPaths = new Map<string, string[] | null>([
   ['inputBoxes', ['boxId', 'outputAddress']],
   ['perfTxs', ['id']],
+  ['events', ['id']],
   ['permitTxs', ['id']],
   ['activePermitTxs', ['id']],
   ['reportsStore', ['id']],
