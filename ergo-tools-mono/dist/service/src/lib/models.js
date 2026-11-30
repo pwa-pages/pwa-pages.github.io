@@ -3,6 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Event = exports.Asset = exports.Address = exports.EventType = void 0;
 exports.getChainTypeForRosenChain = getChainTypeForRosenChain;
 exports.findRosenToken = findRosenToken;
+exports.getSignificantDecimals = getSignificantDecimals;
+exports.findNativeToken = findNativeToken;
+exports.normalizeRosenAmount = normalizeRosenAmount;
 exports.initializeTransactionRegisters = initializeTransactionRegisters;
 exports.createChainNumber = createChainNumber;
 const tslib_1 = require("tslib");
@@ -33,6 +36,31 @@ function getChainTypeForRosenChain(chain) {
 }
 function findRosenToken(chain, tokenId) {
     return tokens.find(tokenSet => tokenSet[chain]?.tokenId === tokenId);
+}
+function getSignificantDecimals(chain, tokenId) {
+    const tokenSet = findRosenToken(chain, tokenId);
+    if (!tokenSet) {
+        return undefined;
+    }
+    const decimals = Object.values(tokenSet)
+        .filter((token) => token !== undefined)
+        .map(token => token.decimals);
+    return decimals.length > 0
+        ? Math.min(...decimals)
+        : undefined;
+}
+function findNativeToken(chain, tokenId) {
+    const tokenSet = findRosenToken(chain, tokenId);
+    if (!tokenSet) {
+        return undefined;
+    }
+    return Object.values(tokenSet).find(token => token?.residency === 'native');
+}
+function normalizeRosenAmount(amount, chain, tokenId) {
+    const decimals = getSignificantDecimals(chain, tokenId);
+    return decimals === undefined
+        ? NaN
+        : amount / 10 ** decimals;
 }
 var EventType;
 (function (EventType) {

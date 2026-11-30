@@ -11,6 +11,9 @@ export interface RosenChainToken {
 export type RosenTokenSet = Partial<Record<string, RosenChainToken>>;
 export declare function getChainTypeForRosenChain(chain: string): ChainType;
 export declare function findRosenToken(chain: string, tokenId: string): RosenTokenSet | undefined;
+export declare function getSignificantDecimals(chain: string, tokenId: string): number | undefined;
+export declare function findNativeToken(chain: string, tokenId: string): RosenChainToken | undefined;
+export declare function normalizeRosenAmount(amount: number, chain: string, tokenId: string): number;
 export declare enum EventType {
     StartFullDownload = "StartFullDownload",
     EndFullDownload = "EndFullDownload",

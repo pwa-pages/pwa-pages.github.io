@@ -1,3 +1,5 @@
+import { normalizeRosenAmount } from "./models";
+
 export class Utils {
   public static runtimeType(value: unknown): string {
     if (value === null) return 'null';
@@ -28,6 +30,8 @@ export class Utils {
     transactionId: string,
     boxId: string,
     fieldIndex: number,
+    sourceTokenId: string,
+    sourceChain: string,
   ): number {
     let decoded: bigint | undefined;
     if (typeof value === 'number' && Number.isSafeInteger(value)) {
@@ -48,7 +52,11 @@ export class Utils {
     if (decoded !== undefined &&
         decoded >= BigInt(Number.MIN_SAFE_INTEGER) &&
         decoded <= BigInt(Number.MAX_SAFE_INTEGER)) {
-      return Number(decoded);
+      return normalizeRosenAmount(
+        Number(decoded),
+        sourceChain,
+        sourceTokenId
+      );
     }
     throw new Error(
       `Invalid R5 numeric field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${this.runtimeType(value)}; malformed or outside the safe integer range)`,

@@ -56,6 +56,55 @@ export function findRosenToken(
   );
 }
 
+export function getSignificantDecimals(
+  chain: string,
+  tokenId: string
+): number | undefined {
+  const tokenSet = findRosenToken(chain, tokenId);
+
+  if (!tokenSet) {
+    return undefined;
+  }
+
+  const decimals = Object.values(tokenSet)
+    .filter(
+      (token): token is RosenChainToken =>
+        token !== undefined
+    )
+    .map(token => token.decimals);
+
+  return decimals.length > 0
+    ? Math.min(...decimals)
+    : undefined;
+}
+
+export function findNativeToken(
+  chain: string,
+  tokenId: string
+): RosenChainToken | undefined {
+  const tokenSet = findRosenToken(chain, tokenId);
+
+  if (!tokenSet) {
+    return undefined;
+  }
+
+  return Object.values(tokenSet).find(
+    token => token?.residency === 'native'
+  );
+}
+
+export function normalizeRosenAmount(
+  amount: number,
+  chain: string,
+  tokenId: string
+): number {
+  const decimals = getSignificantDecimals(chain, tokenId);
+
+  return decimals === undefined
+    ? NaN
+    : amount / 10 ** decimals;
+}
+
 export enum EventType {
   StartFullDownload = 'StartFullDownload',
   EndFullDownload = 'EndFullDownload',

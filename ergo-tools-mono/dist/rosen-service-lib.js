@@ -5164,6 +5164,29 @@
       (tokenSet) => tokenSet[chain2]?.tokenId === tokenId
     );
   }
+  function getSignificantDecimals(chain2, tokenId) {
+    const tokenSet = findRosenToken(chain2, tokenId);
+    if (!tokenSet) {
+      return void 0;
+    }
+    const decimals = Object.values(tokenSet).filter(
+      (token) => token !== void 0
+    ).map((token) => token.decimals);
+    return decimals.length > 0 ? Math.min(...decimals) : void 0;
+  }
+  function findNativeToken(chain2, tokenId) {
+    const tokenSet = findRosenToken(chain2, tokenId);
+    if (!tokenSet) {
+      return void 0;
+    }
+    return Object.values(tokenSet).find(
+      (token) => token?.residency === "native"
+    );
+  }
+  function normalizeRosenAmount(amount, chain2, tokenId) {
+    const decimals = getSignificantDecimals(chain2, tokenId);
+    return decimals === void 0 ? NaN : amount / 10 ** decimals;
+  }
   function initializeTransactionRegisters(transactions) {
     for (const tx of transactions) {
       for (const box of [...tx.inputs, ...tx.outputs]) {
@@ -9168,6 +9191,7 @@
   var init_utils2 = __esm({
     "service/src/lib/utils.ts"() {
       "use strict";
+      init_models();
       Utils = class {
         static runtimeType(value) {
           if (value === null) return "null";
@@ -9186,7 +9210,7 @@
             `Invalid R5 text field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${this.runtimeType(value)})`
           );
         }
-        static readNumericField(value, transactionId, boxId, fieldIndex) {
+        static readNumericField(value, transactionId, boxId, fieldIndex, sourceTokenId, sourceChain) {
           let decoded;
           if (typeof value === "number" && Number.isSafeInteger(value)) {
             decoded = BigInt(value);
@@ -9204,7 +9228,11 @@
             }
           }
           if (decoded !== void 0 && decoded >= BigInt(Number.MIN_SAFE_INTEGER) && decoded <= BigInt(Number.MAX_SAFE_INTEGER)) {
-            return Number(decoded);
+            return normalizeRosenAmount(
+              Number(decoded),
+              sourceChain,
+              sourceTokenId
+            );
           }
           throw new Error(
             `Invalid R5 numeric field ${fieldIndex} in transaction ${transactionId}, output ${boxId} (type: ${this.runtimeType(value)}; malformed or outside the safe integer range)`
@@ -9271,32 +9299,34 @@
                   `Invalid R5 event register in transaction ${transaction.id}, output ${output.boxId}, field ${Array.isArray(fields) ? fields.length : "unavailable"} (type: ${Utils.runtimeType(fields)})`
                 );
               }
+              const sourceTokenId = Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */);
+              const sourceChain = Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */);
+              const sourceChainType = getChainTypeForRosenChain(
+                sourceChain
+              );
               const amountUSD = await firstValueFrom(this.priceService.convert(
-                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
-                Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
+                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */, sourceTokenId, sourceChain),
+                findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
                 PriceService.USD
               ));
               const amountEUR = await firstValueFrom(this.priceService.convert(
-                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
-                Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
+                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */, sourceTokenId, sourceChain),
+                findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
                 PriceService.EUR
               ));
-              const sourceChain = getChainTypeForRosenChain(
-                Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */)
-              );
               const destinationChain = getChainTypeForRosenChain(
                 Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */)
               );
               const event = new Event(
-                sourceChain,
+                sourceChainType,
                 destinationChain,
                 Utils.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
                 Utils.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
-                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */),
-                Utils.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */),
+                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */, sourceTokenId, sourceChain),
+                Utils.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */, sourceTokenId, sourceChain),
                 Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
                 Utils.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
-                Utils.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */),
+                Utils.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */, sourceTokenId, sourceChain),
                 transaction.id,
                 amountUSD,
                 amountEUR,
@@ -33497,6 +33527,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     chainTypeWatcherIdentifier: () => chainTypeWatcherIdentifier,
     createChainNumber: () => createChainNumber,
     createServices: () => createServices,
+    findNativeToken: () => findNativeToken,
     findRosenToken: () => findRosenToken,
     getActiveChainTypes: () => getActiveChainTypes,
     getChainType: () => getChainType,
@@ -33505,9 +33536,11 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     getChainTypeForRosenChain: () => getChainTypeForRosenChain,
     getChainTypes: () => getChainTypes,
     getPermitCost: () => getPermitCost,
+    getSignificantDecimals: () => getSignificantDecimals,
     getUrlConfig: () => getUrlConfig,
     hotWalletAddress: () => hotWalletAddress,
     initializeTransactionRegisters: () => initializeTransactionRegisters,
+    normalizeRosenAmount: () => normalizeRosenAmount,
     permitAddresses: () => permitAddresses,
     permitBulkAddresses: () => permitBulkAddresses,
     permitTriggerAddresses: () => permitTriggerAddresses,

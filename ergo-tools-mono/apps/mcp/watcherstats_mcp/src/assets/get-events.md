@@ -23,8 +23,15 @@ field cause an error rather than an unreliable ordering.
 ## Response structure
 
 The response contains an `events` array. Each event includes its source and
-destination chain, addresses, amount, fees, token ids, and block id. The
-structured response and text content contain the same JSON object.
+destination chains and addresses, `sourceTokenId`, `destinationTokenId`,
+`amount`, `bridgeFee`, `networkFee`, `amountUSD`, `amountEUR`, transaction
+`id`, and `date`. The amount and fee fields are expressed in the source token's
+display units, normalized using the token's significant precision. The USD and
+EUR fields are fiat estimates for the amount. Unknown token mappings or
+unavailable market prices may result in unavailable values (shown as `null` in
+the text JSON).
+
+The structured response and text content contain the same JSON object.
 When `offset` or `limit` is supplied, the response also contains `pagination`:
 `total` is the number of events before paging, `offset` is the requested
 offset, `limit` is the requested limit (or `null` if omitted), and `hasMore`

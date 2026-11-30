@@ -1,7 +1,7 @@
 import { IStorageService, rs_EventStoreName } from "./constants";
 import { hotWalletAddress, permitBulkAddresses } from "./chain.service";
 import { DataService } from "./data.service";
-import { Event, EventType, getChainTypeForRosenChain, TransactionItem } from "./models";
+import { Event, EventType, findNativeToken, getChainTypeForRosenChain, TransactionItem } from "./models";
 import { EventSender } from "./process.event.service";
 import { PriceService } from "./price.service";
 import { firstValueFrom } from "rxjs";
@@ -74,34 +74,40 @@ export class EventsDataService extends DataService<Event> {
             `Invalid R5 event register in transaction ${transaction.id}, output ${output.boxId}, field ${Array.isArray(fields) ? fields.length : 'unavailable'} (type: ${Utils.runtimeType(fields)})`,
           );
         }
+
+        const sourceTokenId = Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId);
+
+        const sourceChain = Utils.readTextField(fields[EventField.SourceChain], transaction.id, output.boxId, EventField.SourceChain);
+        const sourceChainType = getChainTypeForRosenChain(
+          sourceChain,
+        );
+
         const amountUSD = await firstValueFrom(this.priceService.convert(
-          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount),
-          Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId),
+          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount, sourceTokenId, sourceChain),
+          findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
           PriceService.USD
         ));
 
         const amountEUR = await firstValueFrom(this.priceService.convert(
-          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount),
-          Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId),
+          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount, sourceTokenId, sourceChain),
+          findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
           PriceService.EUR
         ));
 
-        const sourceChain = getChainTypeForRosenChain(
-          Utils.readTextField(fields[EventField.SourceChain], transaction.id, output.boxId, EventField.SourceChain),
-        );
+        
         const destinationChain = getChainTypeForRosenChain(
           Utils.readTextField(fields[EventField.DestinationChain], transaction.id, output.boxId, EventField.DestinationChain),
         );
         const event = new Event(
-          sourceChain,
+          sourceChainType,
           destinationChain,
           Utils.readTextField(fields[EventField.SourceAddress], transaction.id, output.boxId, EventField.SourceAddress),
           Utils.readTextField(fields[EventField.DestinationAddress], transaction.id, output.boxId, EventField.DestinationAddress),
-          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount),
-          Utils.readNumericField(fields[EventField.BridgeFee], transaction.id, output.boxId, EventField.BridgeFee),
+          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount, sourceTokenId, sourceChain),
+          Utils.readNumericField(fields[EventField.BridgeFee], transaction.id, output.boxId, EventField.BridgeFee, sourceTokenId, sourceChain),
           Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId),
           Utils.readTextField(fields[EventField.DestinationTokenId], transaction.id, output.boxId, EventField.DestinationTokenId),
-          Utils.readNumericField(fields[EventField.NetworkFee], transaction.id, output.boxId, EventField.NetworkFee),
+          Utils.readNumericField(fields[EventField.NetworkFee], transaction.id, output.boxId, EventField.NetworkFee, sourceTokenId, sourceChain),
           transaction.id,
           amountUSD,
           amountEUR,
