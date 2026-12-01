@@ -266,7 +266,7 @@ export class TransactionDownloadService<T> {
           `Found existing boxId in db for ${a.largeAddressForDisplay}, no need to download more.`,
         );
         await this.dataService.allDataAvailable(address);
-      } else if (itemsz >= this.downloadInitialSize) {
+      } else if (itemsz >= this.downloadInitialSize && this.dataService.shouldDownload(new Date(result.transactions[result.transactions.length - 1].timestamp))) {
         await this.downloadStatusServiceContract?.setDownloadStatus(address, 'false');
         
         console.log(`Downloading all tx's for : ${a.largeAddressForDisplay}`);

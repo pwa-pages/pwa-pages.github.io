@@ -1,8 +1,10 @@
-# Get Events
+# Get Bridge Transactions and Transfers
 
-Retrieve bridge events from transactions at all configured active permit bulk
-addresses. The tool requests an events refresh and waits for every download
-to finish.
+Use this tool for bridge events, transactions, transfers, txs, txns, cross-chain
+transfers, bridge transactions, bridge transfers, bridge activity, or related
+transaction/transfer history.
+It retrieves them from all configured active permit bulk addresses. The tool
+requests an events refresh and waits for every download to finish.
 
 ## Parameters
 

@@ -50,6 +50,10 @@ export class EventsDataService extends DataService<Event> {
     return 'event';
   }
 
+  override shouldDownload(date: Date): boolean {
+    return date.getTime() >= EVENT_DATA_START_DATE;
+  }
+
   override async addData(
     _address: string,
     transactions: TransactionItem[]
@@ -57,6 +61,7 @@ export class EventsDataService extends DataService<Event> {
     const events: Event[] = [];
 
     for (const transaction of transactions) {
+
       if (new Date(transaction.timestamp).setUTCHours(0, 0, 0, 0) < new Date(EVENT_DATA_START_DATE).setUTCHours(0, 0, 0, 0)) {
         continue;
       }
@@ -102,7 +107,7 @@ export class EventsDataService extends DataService<Event> {
           PriceService.EUR
         ));
 
-        
+
         const destinationChain = getChainTypeForRosenChain(
           Utils.readTextField(fields[EventField.DestinationChain], transaction.id, output.boxId, EventField.DestinationChain),
         );

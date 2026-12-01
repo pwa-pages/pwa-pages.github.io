@@ -5452,6 +5452,9 @@
         getMaxDownloadDateDifference() {
           return 315576e7;
         }
+        shouldDownload(_) {
+          return true;
+        }
       };
     }
   });
@@ -9281,6 +9284,9 @@
         getDataType() {
           return "event";
         }
+        shouldDownload(date) {
+          return date.getTime() >= EVENT_DATA_START_DATE;
+        }
         async addData(_address, transactions) {
           const events = [];
           for (const transaction of transactions) {
@@ -9690,7 +9696,7 @@
                 `Found existing boxId in db for ${a.largeAddressForDisplay}, no need to download more.`
               );
               await this.dataService.allDataAvailable(address);
-            } else if (itemsz >= this.downloadInitialSize) {
+            } else if (itemsz >= this.downloadInitialSize && this.dataService.shouldDownload(new Date(result.transactions[result.transactions.length - 1].timestamp))) {
               await this.downloadStatusServiceContract?.setDownloadStatus(address, "false");
               console.log(`Downloading all tx's for : ${a.largeAddressForDisplay}`);
               await this.downloadAllForAddress(

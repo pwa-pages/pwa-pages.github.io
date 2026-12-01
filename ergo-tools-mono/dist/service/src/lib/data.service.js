@@ -17,6 +17,9 @@ class DataService {
     getMaxDownloadDateDifference() {
         return 3155760000000;
     }
+    shouldDownload(_) {
+        return true;
+    }
 }
 exports.DataService = DataService;
 //# sourceMappingURL=data.service.js.map

@@ -32,6 +32,10 @@ export abstract class DataService<T> {
     return 3155760000000;
   }
 
+  shouldDownload(_: Date): boolean {
+    return true;
+  }
+
   abstract getExistingData(
     transaction: TransactionItem,
     address: string,
