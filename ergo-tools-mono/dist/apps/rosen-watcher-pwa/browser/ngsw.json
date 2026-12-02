@@ -1,8 +1,8 @@
 {
   "configVersion": 1,
-  "timestamp": 1796152454172,
+  "timestamp": 1796172239167,
   "appData": {
-    "version": "5.9.4"
+    "version": "5.9.5"
   },
   "index": "./index.html",
   "assetGroups": [
