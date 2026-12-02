@@ -24,6 +24,7 @@ test("extension registers Rosen tools and listens for Pi replies", () => {
   assert.deepEqual(tools.sort(), [
     "get_address_statistics",
     "get_chain_perf",
+    "get_events",
     "get_my_watcher_stats",
     "get_watcher_performance",
     "get_watchers_stats",

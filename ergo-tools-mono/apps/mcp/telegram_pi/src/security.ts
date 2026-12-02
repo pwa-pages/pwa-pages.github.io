@@ -2,6 +2,17 @@ import { Type } from "typebox";
 
 const address = Type.String({ minLength: 1, maxLength: 256 });
 const date = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+const eventSortBy = Type.Union([
+  Type.Literal("amount"),
+  Type.Literal("amountUSD"),
+  Type.Literal("amountEUR"),
+  Type.Literal("bridgeFee"),
+  Type.Literal("networkFee"),
+  Type.Literal("date"),
+]);
+const eventSortOrder = Type.Union([Type.Literal("asc"), Type.Literal("desc")]);
+const eventOffset = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+const eventLimit = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 
 export const approvedTools = [
   {
@@ -29,6 +40,16 @@ export const approvedTools = [
     description: "Retrieve monthly watcher report counts for a chain type.",
     parameters: Type.Object({ chainType: Type.String({ minLength: 1, maxLength: 64 }) }, { additionalProperties: false }),
   },
+  {
+    name: "get_events",
+    description: "Retrieve Rosen Bridge transaction and transfer events, optionally sorted and paginated.",
+    parameters: Type.Object({
+      sortBy: Type.Optional(eventSortBy),
+      sortOrder: Type.Optional(eventSortOrder),
+      offset: Type.Optional(eventOffset),
+      limit: Type.Optional(eventLimit),
+    }, { additionalProperties: false }),
+  },
 ];
 
 function validAddress(value: unknown): value is string {
@@ -50,6 +71,16 @@ export function validateToolCall(name: string, input: unknown): input is Record<
     case "get_watchers_stats":
     case "get_chain_perf":
       return keys.length === 0;
+    case "get_events":
+      return keys.every((key) => ["sortBy", "sortOrder", "offset", "limit"].includes(key))
+        && (args.sortBy === undefined || (typeof args.sortBy === "string"
+          && ["amount", "amountUSD", "amountEUR", "bridgeFee", "networkFee", "date"].includes(args.sortBy)))
+        && (args.sortOrder === undefined || args.sortOrder === "asc" || args.sortOrder === "desc")
+        && (args.sortOrder === undefined || args.sortBy !== undefined)
+        && (args.offset === undefined
+          || (typeof args.offset === "number" && Number.isSafeInteger(args.offset) && args.offset >= 0))
+        && (args.limit === undefined
+          || (typeof args.limit === "number" && Number.isSafeInteger(args.limit) && args.limit >= 1));
     case "get_my_watcher_stats":
       return keys.length === 1 && Array.isArray(args.addresses)
         && args.addresses.length >= 1 && args.addresses.length <= 10

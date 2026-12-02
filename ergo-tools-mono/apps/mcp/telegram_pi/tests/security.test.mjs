@@ -9,6 +9,7 @@ test("only Rosen statistics tools and bounded parameters are accepted", () => {
     "get_address_statistics",
     "get_my_watcher_stats",
     "get_watcher_performance",
+    "get_events",
   ]);
   for (const name of ["bash", "read", "write", "edit", "env", "unknown"]) {
     assert.equal(validateToolCall(name, { command: "printenv" }), false);
@@ -32,5 +33,24 @@ test("only Rosen statistics tools and bounded parameters are accepted", () => {
   assert.equal(validateToolCall("get_my_watcher_stats", { addresses: ["9abc"] }), true);
   assert.equal(validateToolCall("get_watcher_performance", { chainType: "Handshake" }), true);
   assert.equal(validateToolCall("get_watcher_performance", { ChainType: "Handshake" }), false);
+  assert.equal(validateToolCall("get_events", {}), true);
+  assert.equal(validateToolCall("get_events", {
+    sortBy: "amountUSD",
+    sortOrder: "desc",
+    offset: 10,
+    limit: 25,
+  }), true);
+  for (const args of [
+    { sortBy: "unknown" },
+    { sortOrder: "desc" },
+    { sortOrder: "up", sortBy: "date" },
+    { offset: -1 },
+    { offset: 0.5 },
+    { limit: 0 },
+    { limit: Number.MAX_SAFE_INTEGER + 1 },
+    { extra: true },
+  ]) {
+    assert.equal(validateToolCall("get_events", args), false);
+  }
   assert.equal(validateToolCall("get_my_watcher_stats", { addresses: Array(11).fill("9abc") }), false);
 });
