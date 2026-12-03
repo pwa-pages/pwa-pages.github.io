@@ -121,9 +121,17 @@ export class GetEventsTool {
       const page = paging
         ? selectedEvents.slice(start, limit === undefined ? undefined : start + limit)
         : selectedEvents;
+      const returnedEvents = page.map(({
+        id,
+        sourceAddress,
+        destinationAddress,
+        sourceTokenId,
+        destinationTokenId,
+        ...event
+      }) => event);
       const result = paging
         ? {
-          events: page,
+          events: returnedEvents,
           pagination: {
             total: events.length,
             offset: start,
@@ -131,7 +139,7 @@ export class GetEventsTool {
             hasMore: start + page.length < events.length,
           },
         }
-        : { events: page };
+        : { events: returnedEvents };
 
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(result) }],

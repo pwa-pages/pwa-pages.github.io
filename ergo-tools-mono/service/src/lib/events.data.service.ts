@@ -1,7 +1,7 @@
 import { IStorageService, rs_EventStoreName } from "./constants";
 import { hotWalletAddress, permitBulkAddresses } from "./chain.service";
 import { DataService } from "./data.service";
-import { Event, EventType, findNativeToken, getChainTypeForRosenChain, TransactionItem } from "./models";
+import { Event, EventType, findNativeToken, getChainTypeForRosenChain, getSignificantDecimals, TransactionItem } from "./models";
 import { EventSender } from "./process.event.service";
 import { PriceService } from "./price.service";
 import { firstValueFrom } from "rxjs";
@@ -95,28 +95,45 @@ export class EventsDataService extends DataService<Event> {
           sourceChain,
         );
 
-        const amountUSD = await firstValueFrom(this.priceService.convert(
-          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount, sourceTokenId, sourceChain),
+        const decimals = getSignificantDecimals(sourceChain, sourceTokenId);
+        const amount = Utils.readNumericField(
+          fields[EventField.Amount],
+          transaction.id,
+          output.boxId,
+          EventField.Amount,
+          sourceTokenId,
+          sourceChain,
+        );
+        const roundedAmount =
+          decimals === undefined ? amount : Number(amount.toFixed(decimals));
+
+        const amountUSD = Math.round((await firstValueFrom(this.priceService.convert(
+          roundedAmount,
           findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
           PriceService.USD
-        ));
+        )) + Number.EPSILON) * 100) / 100;
 
-        const amountEUR = await firstValueFrom(this.priceService.convert(
-          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount, sourceTokenId, sourceChain),
+        const amountEUR = Math.round((await firstValueFrom(this.priceService.convert(
+          roundedAmount,
           findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
           PriceService.EUR
-        ));
+        )) + Number.EPSILON) * 100) / 100;
 
 
         const destinationChain = getChainTypeForRosenChain(
           Utils.readTextField(fields[EventField.DestinationChain], transaction.id, output.boxId, EventField.DestinationChain),
         );
+
+
+        var tokenId = Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId);
+        const token = findNativeToken(sourceChain, tokenId);
+
         const event = new Event(
           sourceChainType,
           destinationChain,
           Utils.readTextField(fields[EventField.SourceAddress], transaction.id, output.boxId, EventField.SourceAddress),
           Utils.readTextField(fields[EventField.DestinationAddress], transaction.id, output.boxId, EventField.DestinationAddress),
-          Utils.readNumericField(fields[EventField.Amount], transaction.id, output.boxId, EventField.Amount, sourceTokenId, sourceChain),
+          roundedAmount,
           Utils.readNumericField(fields[EventField.BridgeFee], transaction.id, output.boxId, EventField.BridgeFee, sourceTokenId, sourceChain),
           Utils.readTextField(fields[EventField.SourceTokenId], transaction.id, output.boxId, EventField.SourceTokenId),
           Utils.readTextField(fields[EventField.DestinationTokenId], transaction.id, output.boxId, EventField.DestinationTokenId),
@@ -124,7 +141,8 @@ export class EventsDataService extends DataService<Event> {
           transaction.id,
           amountUSD,
           amountEUR,
-          eventDate
+          eventDate,
+          token?.name
         );
         events.push(event);
         break;

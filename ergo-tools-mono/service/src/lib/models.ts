@@ -205,7 +205,8 @@ export class Event {
         public id: string,
         public amountUSD: number,
         public amountEUR: number,
-        public date: Date
+        public date: Date,
+        public tokenName: string | undefined
           ) {}
 }
 

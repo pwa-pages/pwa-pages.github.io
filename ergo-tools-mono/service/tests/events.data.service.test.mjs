@@ -32,13 +32,32 @@ function transaction(data, boxId = 'box', timestamp) {
   return { id: 'transaction', timestamp, inputs: [input(data)], outputs: [output(hotWalletAddress, boxId)] };
 }
 
-function setup() {
+function setup(convert = () => of(1)) {
   const writes = [];
   const service = new EventsDataService({
     addData: async (store, data) => writes.push({ store, data }),
-  }, { convert: () => of(1) });
+  }, { convert });
   return { service, writes };
 }
+
+test('rounds converted USD and EUR amounts to two decimal places', async () => {
+  const { service, writes } = setup(() => of(1.239));
+  await service.addData('', [transaction(fields)]);
+
+  assert.equal(writes[0].data[0].amountUSD, 1.24);
+  assert.equal(writes[0].data[0].amountEUR, 1.24);
+});
+
+test('rounds the event amount to the token precision', async () => {
+  const data = [...fields];
+  data[1] = 'handshake';
+  data[5] = '000000000012d687';
+  data[8] = 'hns';
+  const { service, writes } = setup();
+  await service.addData('', [transaction(data)]);
+
+  assert.equal(writes[0].data[0].amount, 1.234567);
+});
 
 test('parses a complete event from a Fleet-serialized R5 register', async () => {
   const { service, writes } = setup();

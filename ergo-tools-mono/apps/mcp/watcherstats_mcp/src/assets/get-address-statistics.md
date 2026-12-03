@@ -18,6 +18,14 @@ asset's decimal precision; it must not be divided by the decimal factor again.
 Entries with an invalid date or amount cause an error rather than returning
 incomplete data.
 
+## Numeric display
+
+Preserve full token precision in calculations and storage. In the UI, display
+token amounts with up to 4 decimal places by default. For nonzero amounts with
+an absolute value below 0.01, display up to 4 significant digits, respecting
+the token's supported precision. Never display a nonzero token amount as zero,
+and remove unnecessary trailing zeros.
+
 ## Data limitations
 
 - The download is scheduled in the background; the response does not wait for

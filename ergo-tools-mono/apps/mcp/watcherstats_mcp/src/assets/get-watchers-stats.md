@@ -34,6 +34,15 @@ zero; otherwise the per-watcher reward cannot be calculated. This is an
 average estimate, not the actual reward received by a particular watcher:
 the count is a current snapshot and may have changed during the seven days.
 
+## Numeric display
+
+Preserve full token precision in calculations and storage. In the UI, display
+token amounts with up to 4 decimal places by default. For nonzero amounts with
+an absolute value below 0.01, display up to 4 significant digits, respecting
+the token's supported precision. Never display a nonzero token amount as zero,
+and remove unnecessary trailing zeros. Display fiat currency values with
+exactly 2 decimal places.
+
 ## Data limitations
 
 - Counts are counts, while collateral and value fields are token amounts or

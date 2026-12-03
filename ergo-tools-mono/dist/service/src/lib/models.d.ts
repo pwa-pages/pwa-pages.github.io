@@ -80,7 +80,8 @@ export declare class Event {
     amountUSD: number;
     amountEUR: number;
     date: Date;
-    constructor(sourceChain: ChainType, destinationChain: ChainType, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, networkFee: number, id: string, amountUSD: number, amountEUR: number, date: Date);
+    tokenName: string | undefined;
+    constructor(sourceChain: ChainType, destinationChain: ChainType, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, networkFee: number, id: string, amountUSD: number, amountEUR: number, date: Date, tokenName: string | undefined);
 }
 export declare class Input {
     outputAddress: string;

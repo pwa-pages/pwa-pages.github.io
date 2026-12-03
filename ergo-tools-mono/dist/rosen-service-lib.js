@@ -5294,7 +5294,7 @@
         }
       };
       Event = class {
-        constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date) {
+        constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date, tokenName) {
           this.sourceChain = sourceChain;
           this.destinationChain = destinationChain;
           this.sourceAddress = sourceAddress;
@@ -5308,6 +5308,7 @@
           this.amountUSD = amountUSD;
           this.amountEUR = amountEUR;
           this.date = date;
+          this.tokenName = tokenName;
         }
       };
       Input = class {
@@ -9315,25 +9316,37 @@
               const sourceChainType = getChainTypeForRosenChain(
                 sourceChain
               );
-              const amountUSD = await firstValueFrom(this.priceService.convert(
-                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */, sourceTokenId, sourceChain),
+              const decimals = getSignificantDecimals(sourceChain, sourceTokenId);
+              const amount = Utils.readNumericField(
+                fields[5 /* Amount */],
+                transaction.id,
+                output.boxId,
+                5 /* Amount */,
+                sourceTokenId,
+                sourceChain
+              );
+              const roundedAmount = decimals === void 0 ? amount : Number(amount.toFixed(decimals));
+              const amountUSD = Math.round((await firstValueFrom(this.priceService.convert(
+                roundedAmount,
                 findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
                 PriceService.USD
-              ));
-              const amountEUR = await firstValueFrom(this.priceService.convert(
-                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */, sourceTokenId, sourceChain),
+              )) + Number.EPSILON) * 100) / 100;
+              const amountEUR = Math.round((await firstValueFrom(this.priceService.convert(
+                roundedAmount,
                 findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
                 PriceService.EUR
-              ));
+              )) + Number.EPSILON) * 100) / 100;
               const destinationChain = getChainTypeForRosenChain(
                 Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */)
               );
+              var tokenId = Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */);
+              const token = findNativeToken(sourceChain, tokenId);
               const event = new Event(
                 sourceChainType,
                 destinationChain,
                 Utils.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
                 Utils.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
-                Utils.readNumericField(fields[5 /* Amount */], transaction.id, output.boxId, 5 /* Amount */, sourceTokenId, sourceChain),
+                roundedAmount,
                 Utils.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */, sourceTokenId, sourceChain),
                 Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
                 Utils.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
@@ -9341,7 +9354,8 @@
                 transaction.id,
                 amountUSD,
                 amountEUR,
-                eventDate
+                eventDate,
+                token?.name
               );
               events.push(event);
               break;

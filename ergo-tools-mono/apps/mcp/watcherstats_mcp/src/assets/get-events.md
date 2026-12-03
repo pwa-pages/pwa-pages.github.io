@@ -24,20 +24,27 @@ field cause an error rather than an unreliable ordering.
 
 ## Response structure
 
-The response contains an `events` array. Each event includes its source and
-destination chains and addresses, `sourceTokenId`, `destinationTokenId`,
-`amount`, `bridgeFee`, `networkFee`, `amountUSD`, `amountEUR`, transaction
-`id`, and `date`. The amount and fee fields are expressed in the source token's
-display units, normalized using the token's significant precision. The USD and
-EUR fields are fiat estimates for the amount. Unknown token mappings or
-unavailable market prices may result in unavailable values (shown as `null` in
-the text JSON).
+The response contains an `events` array. Each event includes `amount`,
+`bridgeFee`, `networkFee`, `amountUSD`, `amountEUR`, and `date` when available.
+The amount and fee fields are expressed in the source token's display units,
+normalized using the token's significant precision. The USD and EUR fields are
+fiat estimates for the amount. Unknown token mappings or unavailable market
+prices may result in unavailable values (shown as `null` in the text JSON).
 
 The structured response and text content contain the same JSON object.
 When `offset` or `limit` is supplied, the response also contains `pagination`:
 `total` is the number of events before paging, `offset` is the requested
 offset, `limit` is the requested limit (or `null` if omitted), and `hasMore`
 indicates whether more events follow the returned page.
+
+## Numeric display
+
+Preserve full token precision in calculations and storage. In the UI, display
+token amounts with up to 4 decimal places by default. For nonzero amounts with
+an absolute value below 0.01, display up to 4 significant digits, respecting
+the token's supported precision. Never display a nonzero token amount as zero,
+and remove unnecessary trailing zeros. Display fiat currency values with
+exactly 2 decimal places.
 
 ## Data limitations
 
