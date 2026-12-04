@@ -110,7 +110,14 @@ export enum UrlAction {
   PermitBulkTransactions = 'permitBulkTransactions',
 }
 
-export const urlConfig: Record<UrlAction, { isNode: boolean; url: string }[]> = {
+export interface UrlConfig {
+  isNode: boolean;
+  url: string;
+}
+
+export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
+
+export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.StatisticsTransactions]: [
     {
       isNode: false,
@@ -167,8 +174,7 @@ export const urlConfig: Record<UrlAction, { isNode: boolean; url: string }[]> = 
   ]
 };
 
-export const getUrlConfig = (key: UrlAction): { isNode: boolean; url: string } =>
-  urlConfig[key][0];
+
 
 export const rs_RSNTokenId =
   '8b08cdd5449a9592a9e79711d7d79249d7a03c535d17efaee83e216e80a44c4b';

@@ -1,5 +1,5 @@
 import { permitTriggerAddresses, hotWalletAddress, ChainType, permitAddresses, permitBulkAddresses } from "./chain.service";
-import { IStorageService, UrlAction } from "./constants";
+import { globalUrlConfigs, IStorageService, UrlAction, UrlConfigs } from "./constants";
 import { PermitInfo, EventType } from "./models";
 import { createServices, EventPayload, EventSender, Services } from "./service.factory";
 
@@ -27,7 +27,7 @@ export enum ServiceProfile {
 
 export class ProcessEventService {
   services: Services | null = null;
-  constructor(private eventSender: EventSender, private storageService: IStorageService, private serviceProfile: ServiceProfile) { }
+  constructor(private eventSender: EventSender, private storageService: IStorageService, private serviceProfile: ServiceProfile, private urlConfigs: UrlConfigs = globalUrlConfigs) { }
 
   public async processEvent(
     event: EventPayload<object>,
@@ -45,7 +45,7 @@ export class ProcessEventService {
       ) {
 
         if (!this.services) {
-          this.services = await createServices(this.eventSender, this.storageService, this.serviceProfile);
+          this.services = await createServices(this.eventSender, this.storageService, this.serviceProfile, this.urlConfigs);
         }
 
         switch (event.type) {
@@ -99,7 +99,7 @@ export class ProcessEventService {
     const results = await Promise.allSettled(
       addresses.map((address) => services.downloadEventsService.downloadForAddress(
         address,
-        UrlAction.PermitBulkTransactions,
+        services.downloadService.getUrlConfig(UrlAction.PermitBulkTransactions),
         sendEventsChanged,
         { throwOnError: true },
       )),
@@ -141,7 +141,7 @@ export class ProcessEventService {
 
           await services.downloadReportsService.downloadForAddress(
             address,
-            UrlAction.PermitTriggerTransactions,
+            services.downloadService.getUrlConfig(UrlAction.PermitTriggerTransactions),
           );
           performances = await services.reportsDataService.getWatcherPerformanceByChainType();
 
@@ -182,10 +182,10 @@ export class ProcessEventService {
     if (event.data && typeof event.data === 'string') {
       await services.downloadService.downloadForAddress(
         event.data as unknown as string,
-        UrlAction.StatisticsTransactions,
+        services.downloadService.getUrlConfig(UrlAction.StatisticsTransactions),
       );
     } else {
-      await services.downloadService.downloadForAddresses(UrlAction.StatisticsTransactions);
+      await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(UrlAction.StatisticsTransactions));
     }
   }
 
@@ -200,7 +200,7 @@ export class ProcessEventService {
       data: inputs,
     });
 
-    await services.downloadService.downloadForAddresses(UrlAction.StatisticsTransactions);
+    await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(UrlAction.StatisticsTransactions));
   }
 
   private async processChainPerformanceRequested(
@@ -216,7 +216,7 @@ export class ProcessEventService {
       data: perfTxs,
     });
 
-    await services.downloadPerfService.downloadForAddress(hotWalletAddress, UrlAction.StatisticsTransactions);
+    await services.downloadPerfService.downloadForAddress(hotWalletAddress, services.downloadService.getUrlConfig(UrlAction.StatisticsTransactions));
   }
 
   private async processMyWatcherStatsRequested(
@@ -347,7 +347,7 @@ export class ProcessEventService {
     address: string,
     services: Services,
   ): Promise<void> {
-    await services.downloadMyWatchersService.downloadForAddress(address, UrlAction.PermitTransactions);
+    await services.downloadMyWatchersService.downloadForAddress(address, services.downloadService.getUrlConfig(UrlAction.PermitTransactions));
 
     const permits = await services.myWatcherDataService.getAdressPermits(addresses);
 
@@ -411,7 +411,7 @@ export class ProcessEventService {
   ): Promise<void> {
     await services.downloadActivePermitsService.downloadForAddress(
       address,
-      UrlAction.PermitTriggerTransactions,
+      services.downloadService.getUrlConfig(UrlAction.PermitTriggerTransactions),
       () => this.sendPermitsChangedEventForAddresses(services, allAddresses),
     );
   }
@@ -432,8 +432,9 @@ export class ProcessEventService {
 export const CreateProcessEventService = (
   eventSender: EventSender,
   storageService: IStorageService,
-  serviceProfile: ServiceProfile
+  serviceProfile: ServiceProfile,
+  urlConfigs: UrlConfigs = globalUrlConfigs
 ): ProcessEventService => {
-  return new ProcessEventService(eventSender, storageService, serviceProfile);
+  return new ProcessEventService(eventSender, storageService, serviceProfile, urlConfigs);
 }
 export { EventSender };

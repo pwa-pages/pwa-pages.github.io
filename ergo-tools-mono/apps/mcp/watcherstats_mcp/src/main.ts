@@ -9,7 +9,9 @@ import {
   EventSender,
   EventService,
   EventType,
-  getActiveChainTypes
+  getActiveChainTypes,
+  UrlAction,
+  UrlConfig
 } from '@ergo-tools/service';
 
 import {
@@ -65,10 +67,29 @@ const eventService = new EventService();
 const storageService = new FileStorageService();
 process.once('exit', () => storageService.close());
 
+export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
+
+const nodeUrlConfigs: UrlConfig[] = [{
+  isNode: true,
+  url: 'http://192.168.178.227:9053'
+}];
+
+// The service expects a named config for each data source. All sources use
+// the same configured node endpoints in this deployment.
+const urlConfigs: UrlConfigs = {
+  [UrlAction.StatisticsTransactions]: nodeUrlConfigs,
+  [UrlAction.ChainPerformanceTransactions]: nodeUrlConfigs,
+  [UrlAction.WatchersBalance]: nodeUrlConfigs,
+  [UrlAction.PermitTransactions]: nodeUrlConfigs,
+  [UrlAction.PermitTriggerTransactions]: nodeUrlConfigs,
+  [UrlAction.PermitBulkTransactions]: nodeUrlConfigs
+};
+
 const processEventService = CreateProcessEventService(
   new DirectEventSender(eventService),
   storageService,
-  ServiceProfile.MCP
+  ServiceProfile.MCP,
+  urlConfigs
 );
 
 const getWatchersStatsTool =

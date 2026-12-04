@@ -1,6 +1,6 @@
 import { ChainPerformanceDataService } from "./chain.performance.data.service";
 import { ChartService } from "./chart.service";
-import { IStorageService } from "./constants";
+import { IStorageService, UrlConfigs } from "./constants";
 import { EventsDataService } from "./events.data.service";
 import { PermitTx, EventType, DbInput, PerfTx, Event } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
@@ -11,7 +11,6 @@ import { RewardDataService } from "./reward.data.service";
 import { TransactionDownloadService } from "./transaction.download.service";
 import { WatchersDataService } from "./watchers.data.service";
 export declare const GetPermitTriggerAddresses: () => Record<import("./chain.service").ChainType, string | null>;
-export declare const CreateWatcherDownloadService: () => TransactionDownloadService<PermitTx>;
 export interface EventPayload<T> {
     type: EventType;
     data?: T;
@@ -40,4 +39,4 @@ export declare enum StorageType {
     IndexedDB = 1,
     FileSystem = 2
 }
-export declare function createServices(eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile): Promise<Services>;
+export declare function createServices(eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile, urlConfigs?: UrlConfigs): Promise<Services>;

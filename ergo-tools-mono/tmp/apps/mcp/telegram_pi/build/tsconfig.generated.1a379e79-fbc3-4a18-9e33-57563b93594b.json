@@ -1,0 +1,6 @@
+{
+  "compilerOptions": {
+    "paths": {}
+  },
+  "extends": "../../../../../apps/mcp/telegram_pi/tsconfig.app.json"
+}

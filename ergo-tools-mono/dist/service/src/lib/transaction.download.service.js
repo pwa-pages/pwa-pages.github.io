@@ -6,13 +6,15 @@ const models_1 = require("./models");
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 class TransactionDownloadService {
     //private static addressDownloadDateMap = new Map<string, Date>();
-    constructor(downloadFullSize, downloadInitialSize, dataService, eventSender, downloadStatusServiceContract) {
+    constructor(downloadFullSize, downloadInitialSize, dataService, eventSender, downloadStatusServiceContract, urlConfigs) {
         this.dataService = dataService;
         this.eventSender = eventSender;
         this.downloadStatusServiceContract = downloadStatusServiceContract;
+        this.urlConfigs = urlConfigs;
         this.busyCounter = 0;
         this.downloadFullSize = constants_1.rs_FullDownloadsBatchSize;
         this.downloadInitialSize = constants_1.rs_InitialNDownloads;
+        this.getUrlConfig = (key) => this.urlConfigs[key][0];
         this.downloadFullSize = downloadFullSize;
         this.downloadInitialSize = downloadInitialSize;
     }
@@ -31,10 +33,10 @@ class TransactionDownloadService {
             throw error;
         }
     }
-    async downloadTransactions(address, offset = 0, limit = 500, urlAction) {
+    async downloadTransactions(address, offset = 0, limit = 500, urlConfig) {
         var a = new models_1.Address(address, null);
-        if ((0, constants_1.getUrlConfig)(urlAction).isNode) {
-            const url = `${(0, constants_1.getUrlConfig)(urlAction).url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
+        if (urlConfig.isNode) {
+            const url = `${urlConfig.url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await fetch(url, {
                 method: 'POST',
@@ -46,6 +48,7 @@ class TransactionDownloadService {
             if (!response.ok)
                 throw new Error(`Server returned code: ${response.status}`);
             const data = (await response.json());
+            (0, models_1.initializeTransactionRegisters)(data.items);
             const result = {
                 transactions: data.items,
                 total: data.total,
@@ -61,7 +64,7 @@ class TransactionDownloadService {
             return result;
         }
         else {
-            const url = `https://${(0, constants_1.getUrlConfig)(urlAction).url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
+            const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await this.fetchTransactions(url);
             (0, models_1.initializeTransactionRegisters)(response.items);
@@ -80,12 +83,12 @@ class TransactionDownloadService {
             return result;
         }
     }
-    async downloadForAddresses(urlAction) {
+    async downloadForAddresses(urlConfig) {
         console.log('Start downloading for all addresses');
         try {
             const addresses = await this.dataService.storageService.getData(constants_1.rs_AddressDataStoreName);
             const downloadPromises = addresses.map(async (addressObj) => {
-                await this.downloadForAddress(addressObj.address, urlAction);
+                await this.downloadForAddress(addressObj.address, urlConfig);
             });
             await Promise.all(downloadPromises);
         }
@@ -116,10 +119,10 @@ class TransactionDownloadService {
         }
     }
     // Download All for Address (recursive)
-    async downloadAllForAddress(address, offset, urlAction, callback) {
+    async downloadAllForAddress(address, offset, urlConfig, callback) {
         this.increaseBusyCounter(address);
         try {
-            const result = await this.downloadTransactions(address, offset, this.downloadFullSize + 10, urlAction);
+            const result = await this.downloadTransactions(address, offset, this.downloadFullSize + 10, urlConfig);
             if (!result.transactions ||
                 result.transactions.length === 0 ||
                 offset > 100000) {
@@ -141,7 +144,7 @@ class TransactionDownloadService {
             if (this.dataService.getMaxDownloadDateDifference() >
                 new Date().getTime() -
                     new Date(result.transactions[result.transactions.length - 1].timestamp).getTime()) {
-                await this.downloadAllForAddress(address, offset + this.downloadFullSize, urlAction, callback);
+                await this.downloadAllForAddress(address, offset + this.downloadFullSize, urlConfig, callback);
             }
             else {
                 await this.downloadStatusServiceContract?.setDownloadStatus(address, 'true');
@@ -154,10 +157,10 @@ class TransactionDownloadService {
             this.decreaseBusyCounter(address);
         }
     }
-    async downloadForAddress(address, urlAction, callback, options) {
+    async downloadForAddress(address, urlConfig, callback, options) {
         this.increaseBusyCounter(address);
         try {
-            const result = await this.downloadTransactions(address, 0, this.downloadInitialSize, urlAction);
+            const result = await this.downloadTransactions(address, 0, this.downloadInitialSize, urlConfig);
             const itemsz = result.transactions.length;
             let existingData = null;
             if (itemsz > this.downloadInitialSize / 4) {
@@ -182,7 +185,7 @@ class TransactionDownloadService {
             else if (itemsz >= this.downloadInitialSize && this.dataService.shouldDownload(new Date(result.transactions[result.transactions.length - 1].timestamp))) {
                 await this.downloadStatusServiceContract?.setDownloadStatus(address, 'false');
                 console.log(`Downloading all tx's for : ${a.largeAddressForDisplay}`);
-                await this.downloadAllForAddress(address, 0, urlAction, callback);
+                await this.downloadAllForAddress(address, 0, urlConfig, callback);
                 return this.dataService.getData();
             }
             else {

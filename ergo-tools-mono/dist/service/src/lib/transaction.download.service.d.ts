@@ -1,4 +1,4 @@
-import { UrlAction } from "./constants";
+import { UrlAction, UrlConfig, UrlConfigs } from "./constants";
 import { DataService } from "./data.service";
 import { DownloadStatusServiceContract } from "./download.status.service";
 import { FetchTransactionsResponse } from "./models";
@@ -7,18 +7,23 @@ export declare class TransactionDownloadService<T> {
     private dataService;
     private eventSender;
     private downloadStatusServiceContract;
+    private urlConfigs;
     private busyCounter;
     private downloadFullSize;
     private downloadInitialSize;
-    constructor(downloadFullSize: number, downloadInitialSize: number, dataService: DataService<T>, eventSender: EventSender, downloadStatusServiceContract: DownloadStatusServiceContract | null);
+    constructor(downloadFullSize: number, downloadInitialSize: number, dataService: DataService<T>, eventSender: EventSender, downloadStatusServiceContract: DownloadStatusServiceContract | null, urlConfigs: UrlConfigs);
+    getUrlConfig: (key: UrlAction) => {
+        isNode: boolean;
+        url: string;
+    };
     getDataService(): DataService<T>;
     fetchTransactions(url: string): Promise<FetchTransactionsResponse>;
-    downloadTransactions(address: string, offset: number | undefined, limit: number | undefined, urlAction: UrlAction): Promise<FetchTransactionsResponse>;
-    downloadForAddresses(urlAction: UrlAction): Promise<void>;
+    downloadTransactions(address: string, offset: number | undefined, limit: number | undefined, urlConfig: UrlConfig): Promise<FetchTransactionsResponse>;
+    downloadForAddresses(urlConfig: UrlConfig): Promise<void>;
     private increaseBusyCounter;
     private decreaseBusyCounter;
-    downloadAllForAddress(address: string, offset: number, urlAction: UrlAction, callback?: () => Promise<void>): Promise<void>;
-    downloadForAddress(address: string, urlAction: UrlAction, callback?: () => Promise<void>, options?: {
+    downloadAllForAddress(address: string, offset: number, urlConfig: UrlConfig, callback?: () => Promise<void>): Promise<void>;
+    downloadForAddress(address: string, urlConfig: UrlConfig, callback?: () => Promise<void>, options?: {
         throwOnError?: boolean;
     }): Promise<T[] | null>;
 }

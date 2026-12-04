@@ -141,147 +141,147 @@ export enum EventType {
 }
 
 export class Address {
-    address: string;
-    Address: string;
-    active = true;
-    chainType: string | null | undefined;
-    smallAddressForDisplay: string;
-    largeAddressForDisplay: string;
-    ownAddress?: boolean;
+  address: string;
+  Address: string;
+  active = true;
+  chainType: string | null | undefined;
+  smallAddressForDisplay: string;
+  largeAddressForDisplay: string;
+  ownAddress?: boolean;
 
-    constructor(
-        address: string,
-        chainType: string | null | undefined,
-        active = true,
-        ownAddress: boolean = false,
-    ) {
-        this.address = address;
-        this.Address = address;
-        this.smallAddressForDisplay = address.substring(0, 6) + '...';
-        this.largeAddressForDisplay =
-            address.substring(0, 6) +
-            '...' +
-            address.substring(address.length - 6, address.length);
+  constructor(
+    address: string,
+    chainType: string | null | undefined,
+    active = true,
+    ownAddress: boolean = false,
+  ) {
+    this.address = address;
+    this.Address = address;
+    this.smallAddressForDisplay = address.substring(0, 6) + '...';
+    this.largeAddressForDisplay =
+      address.substring(0, 6) +
+      '...' +
+      address.substring(address.length - 6, address.length);
 
-        this.chainType = chainType;
-        this.active = active;
-        this.ownAddress = ownAddress;
-    }
+    this.chainType = chainType;
+    this.active = active;
+    this.ownAddress = ownAddress;
+  }
 }
 
 export class Asset {
-    amount: number;
-    name: string;
-    decimals: number;
-    type: string;
-    tokenId: string | null;
+  amount: number;
+  name: string;
+  decimals: number;
+  type: string;
+  tokenId: string | null;
 
-    constructor(
-        amount: number,
-        name: string,
-        decimals: number,
-        type: string,
-        tokenId: string | null,
-    ) {
-        this.amount = amount;
-        this.name = name;
-        this.decimals = decimals;
-        this.type = type;
-        this.tokenId = tokenId
-    }
+  constructor(
+    amount: number,
+    name: string,
+    decimals: number,
+    type: string,
+    tokenId: string | null,
+  ) {
+    this.amount = amount;
+    this.name = name;
+    this.decimals = decimals;
+    this.type = type;
+    this.tokenId = tokenId
+  }
 }
 
 export class Event {
-    constructor(
-        public sourceChain: ChainType,
-        public destinationChain: ChainType,
-        public sourceAddress: string,
-        public destinationAddress: string,
-        public amount: number,
-        public bridgeFee: number,
-        public sourceTokenId: string,
-        public destinationTokenId: string,
-        public networkFee: number,
-        public id: string,
-        public amountUSD: number,
-        public amountEUR: number,
-        public date: Date,
-        public tokenName: string | undefined
-          ) {}
+  constructor(
+    public sourceChain: ChainType,
+    public destinationChain: ChainType,
+    public sourceAddress: string,
+    public destinationAddress: string,
+    public amount: number,
+    public bridgeFee: number,
+    public sourceTokenId: string,
+    public destinationTokenId: string,
+    public networkFee: number,
+    public id: string,
+    public amountUSD: number,
+    public amountEUR: number,
+    public date: Date,
+    public tokenName: string | undefined
+  ) { }
 }
 
 
 export class Input {
-    outputAddress: string;
-    inputDate: Date;
-    boxId: string;
-    assets: Asset[];
-    outputCreatedAt: number;
-    address: string;
-    accumulatedAmount?: number;
-    amount?: number;
-    chainType?: string | null;
-    additionalRegisters: AdditionalRegisters | null;
+  outputAddress: string;
+  inputDate: Date;
+  boxId: string;
+  assets: Asset[];
+  outputCreatedAt: number;
+  address: string;
+  accumulatedAmount?: number;
+  amount?: number;
+  chainType?: string | null;
+  additionalRegisters: AdditionalRegisters | null;
 
-    constructor(
-        inputDate: Date,
-        address: string,
-        outputCreatedAt: number,
-        assets: Asset[],
-        outputAddress: string,
-        boxId: string,
-        accumulatedAmount?: number,
-        amount?: number,
-        chainType?: string | null,
-    ) {
-        this.outputAddress = outputAddress;
-        this.inputDate = inputDate;
-        this.assets = assets;
-        this.boxId = boxId;
-        this.outputCreatedAt = outputCreatedAt;
-        this.address = address;
-        this.accumulatedAmount = accumulatedAmount;
-        this.amount = amount;
-        this.chainType = chainType; 
-        this.additionalRegisters = null;
-    }
+  constructor(
+    inputDate: Date,
+    address: string,
+    outputCreatedAt: number,
+    assets: Asset[],
+    outputAddress: string,
+    boxId: string,
+    accumulatedAmount?: number,
+    amount?: number,
+    chainType?: string | null,
+  ) {
+    this.outputAddress = outputAddress;
+    this.inputDate = inputDate;
+    this.assets = assets;
+    this.boxId = boxId;
+    this.outputCreatedAt = outputCreatedAt;
+    this.address = address;
+    this.accumulatedAmount = accumulatedAmount;
+    this.amount = amount;
+    this.chainType = chainType;
+    this.additionalRegisters = null;
+  }
 }
 
 export class Token {
-    constructor(
-        public tokenId: string,
-        public amount: number,
-        public decimals: number,
-        public name: string,
-        public tokenType: string,
-    ) { }
+  constructor(
+    public tokenId: string,
+    public amount: number,
+    public decimals: number,
+    public name: string,
+    public tokenType: string,
+  ) { }
 }
 
 
 
 export class WatcherInfo {
-    constructor(public tokens: Token[]) { }
+  constructor(public tokens: Token[]) { }
 }
 
 export class MyWatchersStats {
-    activePermitCount: number | undefined;
-    permitCount: number | undefined;
-    wid: string | undefined;
-    chainType: string | undefined;
-    address: Address | undefined;
+  activePermitCount: number | undefined;
+  permitCount: number | undefined;
+  wid: string | undefined;
+  chainType: string | undefined;
+  address: Address | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class WatcherPerformanceAddressStat {
-    address: Address | undefined;
-    reports: number | undefined;
+  address: Address | undefined;
+  reports: number | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class WatchersPerformanceStats {
-    watcherPerformances:
-        | Record<string, Record<string, WatcherPerformanceAddressStat[]>>
-        | undefined;
+  watcherPerformances:
+    | Record<string, Record<string, WatcherPerformanceAddressStat[]>>
+    | undefined;
 }
 
 export class ChartDataSet {
@@ -485,7 +485,9 @@ export function initializeTransactionRegisters(
         const id = key as keyof AdditionalRegisters;
         const register = registers[id];
 
-        if (register && !(register instanceof Register)) {
+        if (typeof register === 'string') {
+          registers[id] = new Register(register);
+        } else if (register && !(register instanceof Register)) {
           registers[id] = new Register(
             (register as Register).serializedValue
           );
@@ -504,7 +506,7 @@ export class Register {
 
   }
   serializedValue: string | null = null;
- 
+
   public get value(): SConstant | null {
     if (this.decodedValue === undefined) {
       this.decodedValue = this.deserialize();
@@ -562,7 +564,7 @@ export class WatchersStats {
   triggerPermitCount = createChainNumber();
   watcherCollateralERG = createChainNumberMap(rs_WatcherCollateralERG);
   watcherCollateralRSN = createChainNumberMap(rs_WatcherCollateralRSN);
-  
+
 
   watchersAmountsPerCurrency: Record<string, WatchersAmounts> =
     Object.fromEntries(

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.watcherStatsEventIdentifier = exports.Currency = exports.Period = exports.rs_RSNDecimals = exports.rs_TokenIdMap = exports.rs_eRSNTokenId = exports.rs_RSNTokenId = exports.getUrlConfig = exports.urlConfig = exports.UrlAction = exports.rs_ErgoNodeHost = exports.rs_ErgoExplorerHost = exports.rs_WatcherCollateralERG = exports.rs_WatcherCollateralRSN = exports.getPermitCost = exports.rs_Address_Key = exports.rs_Event_Key = exports.rs_PerfTx_Key = exports.rs_ActivePermit_Key = exports.rs_WatcherReports_Key = exports.rs_Permit_Key = exports.rs_Download_Key = exports.rs_Input_Key = exports.rs_StartFrom = exports.rs_PerfFullDownloadsBatchSize = exports.rs_PerfInitialNDownloads = exports.rs_FullDownloadsBatchSize = exports.rs_InitialNDownloads = exports.rs_AddressDataStoreName = exports.rs_OpenBoxesStoreName = exports.rs_DownloadStatusStoreName = exports.rs_WatcherReportsStoreName = exports.rs_ReportsStoreName = exports.rs_ActivePermitTxStoreName = exports.rs_PermitTxStoreName = exports.rs_EventStoreName = exports.rs_PerfTxStoreName = exports.rs_InputsStoreName = exports.rs_DownloadStoreName = exports.rs_DbVersion = exports.rs_DbName = void 0;
+exports.watcherStatsEventIdentifier = exports.Currency = exports.Period = exports.rs_RSNDecimals = exports.rs_TokenIdMap = exports.rs_eRSNTokenId = exports.rs_RSNTokenId = exports.globalUrlConfigs = exports.UrlAction = exports.rs_ErgoNodeHost = exports.rs_ErgoExplorerHost = exports.rs_WatcherCollateralERG = exports.rs_WatcherCollateralRSN = exports.getPermitCost = exports.rs_Address_Key = exports.rs_Event_Key = exports.rs_PerfTx_Key = exports.rs_ActivePermit_Key = exports.rs_WatcherReports_Key = exports.rs_Permit_Key = exports.rs_Download_Key = exports.rs_Input_Key = exports.rs_StartFrom = exports.rs_PerfFullDownloadsBatchSize = exports.rs_PerfInitialNDownloads = exports.rs_FullDownloadsBatchSize = exports.rs_InitialNDownloads = exports.rs_AddressDataStoreName = exports.rs_OpenBoxesStoreName = exports.rs_DownloadStatusStoreName = exports.rs_WatcherReportsStoreName = exports.rs_ReportsStoreName = exports.rs_ActivePermitTxStoreName = exports.rs_PermitTxStoreName = exports.rs_EventStoreName = exports.rs_PerfTxStoreName = exports.rs_InputsStoreName = exports.rs_DownloadStoreName = exports.rs_DbVersion = exports.rs_DbName = void 0;
 const chain_service_1 = require("./chain.service");
 /* eslint-disable @typescript-eslint/no-explicit-any */
 exports.rs_DbName = 'rosenDatabase_1.1.5';
@@ -99,7 +99,7 @@ var UrlAction;
     UrlAction["PermitTriggerTransactions"] = "permitTriggerTransactions";
     UrlAction["PermitBulkTransactions"] = "permitBulkTransactions";
 })(UrlAction || (exports.UrlAction = UrlAction = {}));
-exports.urlConfig = {
+exports.globalUrlConfigs = {
     [UrlAction.StatisticsTransactions]: [
         {
             isNode: false,
@@ -155,8 +155,6 @@ exports.urlConfig = {
         },
     ]
 };
-const getUrlConfig = (key) => exports.urlConfig[key][0];
-exports.getUrlConfig = getUrlConfig;
 exports.rs_RSNTokenId = '8b08cdd5449a9592a9e79711d7d79249d7a03c535d17efaee83e216e80a44c4b';
 exports.rs_eRSNTokenId = 'dede2cf5c1a2966453ffec198a9b97b53d281e548903a905519b3525d59cdc3c';
 exports.rs_TokenIdMap = {

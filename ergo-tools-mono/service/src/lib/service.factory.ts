@@ -1,12 +1,11 @@
 import { ChainPerformanceDataService } from "./chain.performance.data.service";
 import { permitTriggerAddresses } from "./chain.service";
 import { ChartService } from "./chart.service";
-import { IStorageService, rs_ActivePermitTxStoreName, rs_FullDownloadsBatchSize, rs_InitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_PerfInitialNDownloads } from "./constants";
+import { IStorageService, rs_FullDownloadsBatchSize, rs_InitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_PerfInitialNDownloads, globalUrlConfigs, UrlConfigs } from "./constants";
 import { DataService } from "./data.service";
 import { DownloadService } from "./download.service";
 import { DownloadStatusService, DownloadStatusServiceContract } from "./download.status.service";
 import { EventsDataService } from "./events.data.service";
-import { MemoryStorageService } from "./memory.storage.service";
 import { PermitTx, EventType, DbInput, PerfTx, Event } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
 import { PermitsDataService } from "./permits.data.service";
@@ -40,31 +39,6 @@ export function CreatePermitsDownloadService(
   );
 }
   */
-
-export const CreateWatcherDownloadService = (
-
-): TransactionDownloadService<PermitTx> => {
-
-
-  var storageService = new MemoryStorageService<PermitTx>();
-
-  const permitsDataService: PermitsDataService =
-    new PermitsDataService(storageService, rs_ActivePermitTxStoreName);
-
-  const watcherDataService: MyWatcherDataService =
-    new MyWatcherDataService(permitsDataService);
-
-  return new TransactionDownloadService<PermitTx>(
-    rs_FullDownloadsBatchSize,
-    rs_InitialNDownloads,
-    watcherDataService,
-    null as unknown as EventSender,
-    null,
-  );
-
-};
-
-
 
 export interface EventPayload<T> {
   type: EventType;
@@ -101,7 +75,8 @@ export enum StorageType {
 export async function createServices(
   eventSender: EventSender,
   storageService: IStorageService,
-  serviceProfile: ServiceProfile
+  serviceProfile: ServiceProfile,
+  urlConfigs: UrlConfigs = globalUrlConfigs
 ): Promise<Services> {
 
   const createDownloadStatusService = <T>(
@@ -169,6 +144,7 @@ export async function createServices(
       rewardDataService,
       eventSender,
       downloadStatusRewardDataService,
+      urlConfigs
     );
   const downloadMyWatchersService: TransactionDownloadService<PermitTx> =
     new TransactionDownloadService<PermitTx>(
@@ -177,6 +153,7 @@ export async function createServices(
       myWatcherDataService,
       eventSender,
       downloadStatusWatcherDataService,
+      urlConfigs
     );
   const downloadActivePermitsService: TransactionDownloadService<PermitTx> =
     new TransactionDownloadService<PermitTx>(
@@ -185,6 +162,7 @@ export async function createServices(
       permitsDataService,
       eventSender,
       downloadStatusPermitsDataService,
+      urlConfigs
     );
   const downloadReportsService: TransactionDownloadService<PermitTx> =
     new TransactionDownloadService<PermitTx>(
@@ -193,6 +171,7 @@ export async function createServices(
       reportsDataService,
       eventSender,
       downloadStatusReportsDataService,
+      urlConfigs
     );
   const downloadPerfService: TransactionDownloadService<PerfTx> =
     new TransactionDownloadService<PerfTx>(
@@ -201,6 +180,7 @@ export async function createServices(
       chainPerformanceDataService,
       eventSender,
       downloadStatusChainPerformanceDataService,
+      urlConfigs
     );
   const downloadEventsService: TransactionDownloadService<Event> =
     new TransactionDownloadService<Event>(
@@ -209,6 +189,7 @@ export async function createServices(
       eventsDataService,
       eventSender,
       downloadStatusEventsDataService,
+      urlConfigs
     );
 
   return {

@@ -1,4 +1,4 @@
-import { getUrlConfig, rs_AddressDataStoreName, rs_FullDownloadsBatchSize, rs_InitialNDownloads, rs_StartFrom, UrlAction } from "./constants";
+import { rs_AddressDataStoreName, rs_FullDownloadsBatchSize, rs_InitialNDownloads, rs_StartFrom,  UrlAction,  UrlConfig, UrlConfigs } from "./constants";
 import { DataService } from "./data.service";
 import { DownloadStatusServiceContract } from "./download.status.service";
 import { FetchTransactionsResponse, Address, TransactionItem, EventType, initializeTransactionRegisters } from "./models";
@@ -18,10 +18,14 @@ export class TransactionDownloadService<T> {
     private dataService: DataService<T>,
     private eventSender: EventSender,
     private downloadStatusServiceContract: DownloadStatusServiceContract | null,
+    private urlConfigs: UrlConfigs
   ) {
     this.downloadFullSize = downloadFullSize;
     this.downloadInitialSize = downloadInitialSize;
   }
+
+  public getUrlConfig = (key: UrlAction): { isNode: boolean; url: string } =>
+    this.urlConfigs[key][0];
 
   public getDataService(): DataService<T> {
     return this.dataService;
@@ -43,13 +47,13 @@ export class TransactionDownloadService<T> {
     address: string,
     offset = 0,
     limit = 500,
-    urlAction: UrlAction
+    urlConfig: UrlConfig
   ): Promise<FetchTransactionsResponse> {
     
     var a = new Address(address, null);
 
-    if (getUrlConfig(urlAction).isNode) {
-      const url = `${getUrlConfig(urlAction).url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
+    if (urlConfig.isNode) {
+      const url = `${urlConfig.url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
       console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
 
       const response: Response = await fetch(url, {
@@ -59,9 +63,13 @@ export class TransactionDownloadService<T> {
         },
         body: address,
       });
+      
       if (!response.ok)
         throw new Error(`Server returned code: ${response.status}`);
       const data = (await response.json()) as FetchTransactionsResponse;
+      
+      initializeTransactionRegisters(data.items);
+
 
       const result: FetchTransactionsResponse = {
         transactions: data.items,
@@ -79,7 +87,7 @@ export class TransactionDownloadService<T> {
       console.log('done');
       return result;
     } else {
-      const url = `https://${getUrlConfig(urlAction).url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
+      const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
       console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
 
       const response: FetchTransactionsResponse =
@@ -105,7 +113,7 @@ export class TransactionDownloadService<T> {
     }
   }
 
-  async downloadForAddresses(urlAction: UrlAction): Promise<void> {
+  async downloadForAddresses(urlConfig: UrlConfig): Promise<void> {
     console.log('Start downloading for all addresses');
 
     try {
@@ -114,7 +122,7 @@ export class TransactionDownloadService<T> {
 
       const downloadPromises: Promise<void>[] = addresses.map(
         async (addressObj: Address) => {
-          await this.downloadForAddress(addressObj.address, urlAction);
+          await this.downloadForAddress(addressObj.address, urlConfig);
         },
       );
 
@@ -153,7 +161,7 @@ export class TransactionDownloadService<T> {
   async downloadAllForAddress(
     address: string,
     offset: number,
-    urlAction: UrlAction,
+    urlConfig: UrlConfig,
     callback?: () => Promise<void>,
   ): Promise<void> {
     this.increaseBusyCounter(address);
@@ -163,7 +171,7 @@ export class TransactionDownloadService<T> {
         address,
         offset,
         this.downloadFullSize + 10,
-        urlAction,
+        urlConfig,
       );
 
 
@@ -202,7 +210,7 @@ export class TransactionDownloadService<T> {
         await this.downloadAllForAddress(
           address,
           offset + this.downloadFullSize,
-          urlAction,
+          urlConfig,
           callback,
         );
       } else {
@@ -218,7 +226,7 @@ export class TransactionDownloadService<T> {
 
   async downloadForAddress(
     address: string,
-    urlAction: UrlAction,
+    urlConfig: UrlConfig,
     callback?: () => Promise<void>,
     options?: { throwOnError?: boolean },
   ): Promise<T[] | null> {
@@ -229,7 +237,7 @@ export class TransactionDownloadService<T> {
         address,
         0,
         this.downloadInitialSize,
-        urlAction,
+        urlConfig
       );
       
       const itemsz: number = result.transactions.length;
@@ -273,7 +281,7 @@ export class TransactionDownloadService<T> {
         await this.downloadAllForAddress(
           address,
           0,
-          urlAction,
+          urlConfig,
           callback,
         );
         return this.dataService.getData();

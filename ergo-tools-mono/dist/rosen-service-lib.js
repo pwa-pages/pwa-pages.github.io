@@ -232,7 +232,7 @@
   });
 
   // service/src/lib/constants.ts
-  var rs_DbName, rs_DbVersion, rs_DownloadStoreName, rs_InputsStoreName, rs_PerfTxStoreName, rs_EventStoreName, rs_PermitTxStoreName, rs_ActivePermitTxStoreName, rs_ReportsStoreName, rs_WatcherReportsStoreName, rs_DownloadStatusStoreName, rs_OpenBoxesStoreName, rs_AddressDataStoreName, rs_InitialNDownloads, rs_FullDownloadsBatchSize, rs_PerfInitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_StartFrom, rs_Input_Key, rs_Download_Key, rs_Permit_Key, rs_WatcherReports_Key, rs_ActivePermit_Key, rs_PerfTx_Key, rs_Event_Key, rs_Address_Key, getPermitCost, rs_WatcherCollateralRSN, rs_WatcherCollateralERG, rs_ErgoExplorerHost, rs_ErgoNodeHost, UrlAction, urlConfig, getUrlConfig, rs_RSNTokenId, rs_eRSNTokenId, rs_TokenIdMap, rs_RSNDecimals, Period, Currency, watcherStatsEventIdentifier;
+  var rs_DbName, rs_DbVersion, rs_DownloadStoreName, rs_InputsStoreName, rs_PerfTxStoreName, rs_EventStoreName, rs_PermitTxStoreName, rs_ActivePermitTxStoreName, rs_ReportsStoreName, rs_WatcherReportsStoreName, rs_DownloadStatusStoreName, rs_OpenBoxesStoreName, rs_AddressDataStoreName, rs_InitialNDownloads, rs_FullDownloadsBatchSize, rs_PerfInitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_StartFrom, rs_Input_Key, rs_Download_Key, rs_Permit_Key, rs_WatcherReports_Key, rs_ActivePermit_Key, rs_PerfTx_Key, rs_Event_Key, rs_Address_Key, getPermitCost, rs_WatcherCollateralRSN, rs_WatcherCollateralERG, rs_ErgoExplorerHost, rs_ErgoNodeHost, UrlAction, globalUrlConfigs, rs_RSNTokenId, rs_eRSNTokenId, rs_TokenIdMap, rs_RSNDecimals, Period, Currency, watcherStatsEventIdentifier;
   var init_constants = __esm({
     "service/src/lib/constants.ts"() {
       "use strict";
@@ -298,7 +298,7 @@
         UrlAction3["PermitBulkTransactions"] = "permitBulkTransactions";
         return UrlAction3;
       })(UrlAction || {});
-      urlConfig = {
+      globalUrlConfigs = {
         ["statisticsTransactions" /* StatisticsTransactions */]: [
           {
             isNode: false,
@@ -360,7 +360,6 @@
           }
         ]
       };
-      getUrlConfig = (key) => urlConfig[key][0];
       rs_RSNTokenId = "8b08cdd5449a9592a9e79711d7d79249d7a03c535d17efaee83e216e80a44c4b";
       rs_eRSNTokenId = "dede2cf5c1a2966453ffec198a9b97b53d281e548903a905519b3525d59cdc3c";
       rs_TokenIdMap = {
@@ -5195,7 +5194,9 @@
         for (const key of Object.keys(registers)) {
           const id = key;
           const register = registers[id];
-          if (register && !(register instanceof Register)) {
+          if (typeof register === "string") {
+            registers[id] = new Register(register);
+          } else if (register && !(register instanceof Register)) {
             registers[id] = new Register(
               register.serializedValue
             );
@@ -9529,13 +9530,15 @@
       init_models();
       TransactionDownloadService = class {
         //private static addressDownloadDateMap = new Map<string, Date>();
-        constructor(downloadFullSize, downloadInitialSize, dataService, eventSender, downloadStatusServiceContract) {
+        constructor(downloadFullSize, downloadInitialSize, dataService, eventSender, downloadStatusServiceContract, urlConfigs) {
           this.dataService = dataService;
           this.eventSender = eventSender;
           this.downloadStatusServiceContract = downloadStatusServiceContract;
+          this.urlConfigs = urlConfigs;
           this.busyCounter = 0;
           this.downloadFullSize = rs_FullDownloadsBatchSize;
           this.downloadInitialSize = rs_InitialNDownloads;
+          this.getUrlConfig = (key) => this.urlConfigs[key][0];
           this.downloadFullSize = downloadFullSize;
           this.downloadInitialSize = downloadInitialSize;
         }
@@ -9553,10 +9556,10 @@
             throw error;
           }
         }
-        async downloadTransactions(address, offset = 0, limit = 500, urlAction) {
+        async downloadTransactions(address, offset = 0, limit = 500, urlConfig) {
           var a = new Address(address, null);
-          if (getUrlConfig(urlAction).isNode) {
-            const url = `${getUrlConfig(urlAction).url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
+          if (urlConfig.isNode) {
+            const url = `${urlConfig.url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await fetch(url, {
               method: "POST",
@@ -9568,6 +9571,7 @@
             if (!response.ok)
               throw new Error(`Server returned code: ${response.status}`);
             const data = await response.json();
+            initializeTransactionRegisters(data.items);
             const result = {
               transactions: data.items,
               total: data.total,
@@ -9582,7 +9586,7 @@
             console.log("done");
             return result;
           } else {
-            const url = `https://${getUrlConfig(urlAction).url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
+            const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await this.fetchTransactions(url);
             initializeTransactionRegisters(response.items);
@@ -9601,13 +9605,13 @@
             return result;
           }
         }
-        async downloadForAddresses(urlAction) {
+        async downloadForAddresses(urlConfig) {
           console.log("Start downloading for all addresses");
           try {
             const addresses = await this.dataService.storageService.getData(rs_AddressDataStoreName);
             const downloadPromises = addresses.map(
               async (addressObj) => {
-                await this.downloadForAddress(addressObj.address, urlAction);
+                await this.downloadForAddress(addressObj.address, urlConfig);
               }
             );
             await Promise.all(downloadPromises);
@@ -9637,14 +9641,14 @@
           }
         }
         // Download All for Address (recursive)
-        async downloadAllForAddress(address, offset, urlAction, callback) {
+        async downloadAllForAddress(address, offset, urlConfig, callback) {
           this.increaseBusyCounter(address);
           try {
             const result = await this.downloadTransactions(
               address,
               offset,
               this.downloadFullSize + 10,
-              urlAction
+              urlConfig
             );
             if (!result.transactions || result.transactions.length === 0 || offset > 1e5) {
               await this.downloadStatusServiceContract?.setDownloadStatus(address, "true");
@@ -9667,7 +9671,7 @@
               await this.downloadAllForAddress(
                 address,
                 offset + this.downloadFullSize,
-                urlAction,
+                urlConfig,
                 callback
               );
             } else {
@@ -9679,14 +9683,14 @@
             this.decreaseBusyCounter(address);
           }
         }
-        async downloadForAddress(address, urlAction, callback, options) {
+        async downloadForAddress(address, urlConfig, callback, options) {
           this.increaseBusyCounter(address);
           try {
             const result = await this.downloadTransactions(
               address,
               0,
               this.downloadInitialSize,
-              urlAction
+              urlConfig
             );
             const itemsz = result.transactions.length;
             let existingData = null;
@@ -9716,7 +9720,7 @@
               await this.downloadAllForAddress(
                 address,
                 0,
-                urlAction,
+                urlConfig,
                 callback
               );
               return this.dataService.getData();
@@ -32857,7 +32861,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
   });
 
   // service/src/lib/service.factory.ts
-  async function createServices(eventSender, storageService, serviceProfile) {
+  async function createServices(eventSender, storageService, serviceProfile, urlConfigs = globalUrlConfigs) {
     const createDownloadStatusService = (dataService) => {
       return new DownloadStatusService(dataService, storageService);
     };
@@ -32899,42 +32903,48 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       rs_InitialNDownloads,
       rewardDataService,
       eventSender,
-      downloadStatusRewardDataService
+      downloadStatusRewardDataService,
+      urlConfigs
     );
     const downloadMyWatchersService = new TransactionDownloadService(
       rs_FullDownloadsBatchSize,
       rs_InitialNDownloads,
       myWatcherDataService,
       eventSender,
-      downloadStatusWatcherDataService
+      downloadStatusWatcherDataService,
+      urlConfigs
     );
     const downloadActivePermitsService = new TransactionDownloadService(
       rs_FullDownloadsBatchSize,
       rs_InitialNDownloads,
       permitsDataService,
       eventSender,
-      downloadStatusPermitsDataService
+      downloadStatusPermitsDataService,
+      urlConfigs
     );
     const downloadReportsService = new TransactionDownloadService(
       rs_FullDownloadsBatchSize,
       rs_InitialNDownloads,
       reportsDataService,
       eventSender,
-      downloadStatusReportsDataService
+      downloadStatusReportsDataService,
+      urlConfigs
     );
     const downloadPerfService = new TransactionDownloadService(
       rs_PerfFullDownloadsBatchSize,
       rs_PerfInitialNDownloads,
       chainPerformanceDataService,
       eventSender,
-      downloadStatusChainPerformanceDataService
+      downloadStatusChainPerformanceDataService,
+      urlConfigs
     );
     const downloadEventsService = new TransactionDownloadService(
       rs_FullDownloadsBatchSize,
       rs_InitialNDownloads,
       eventsDataService,
       eventSender,
-      downloadStatusEventsDataService
+      downloadStatusEventsDataService,
+      urlConfigs
     );
     return {
       dataService: rewardDataService,
@@ -32953,7 +32963,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       downloadEventsService
     };
   }
-  var GetPermitTriggerAddresses, CreateWatcherDownloadService, StorageType;
+  var GetPermitTriggerAddresses, StorageType;
   var init_service_factory = __esm({
     "service/src/lib/service.factory.ts"() {
       "use strict";
@@ -32964,7 +32974,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       init_download_service();
       init_download_status_service();
       init_events_data_service();
-      init_memory_storage_service();
       init_mywatcher_data_service();
       init_permits_data_service();
       init_price_service();
@@ -32975,18 +32984,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       init_watchers_data_service();
       GetPermitTriggerAddresses = () => {
         return permitTriggerAddresses;
-      };
-      CreateWatcherDownloadService = () => {
-        var storageService = new MemoryStorageService();
-        const permitsDataService = new PermitsDataService(storageService, rs_ActivePermitTxStoreName);
-        const watcherDataService = new MyWatcherDataService(permitsDataService);
-        return new TransactionDownloadService(
-          rs_FullDownloadsBatchSize,
-          rs_InitialNDownloads,
-          watcherDataService,
-          null,
-          null
-        );
       };
       StorageType = /* @__PURE__ */ ((StorageType2) => {
         StorageType2[StorageType2["Memory"] = 0] = "Memory";
@@ -33025,17 +33022,18 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
         return ServiceProfile2;
       })(ServiceProfile || {});
       ProcessEventService = class {
-        constructor(eventSender, storageService, serviceProfile) {
+        constructor(eventSender, storageService, serviceProfile, urlConfigs = globalUrlConfigs) {
           this.eventSender = eventSender;
           this.storageService = storageService;
           this.serviceProfile = serviceProfile;
+          this.urlConfigs = urlConfigs;
           this.services = null;
         }
         async processEvent(event, options) {
           try {
             if (event.type === "StatisticsRequested" /* StatisticsRequested */ || event.type === "ChainPerformanceRequested" /* ChainPerformanceRequested */ || event.type === "MyWatcherStatsRequested" /* MyWatcherStatsRequested */ || event.type === "RequestInputsDownload" /* RequestInputsDownload */ || event.type === "ReportsRequested" /* ReportsRequested */ || event.type === "WatcherStatsRequested" /* WatcherStatsRequested */ || event.type === "EventsRequested" /* EventsRequested */) {
               if (!this.services) {
-                this.services = await createServices(this.eventSender, this.storageService, this.serviceProfile);
+                this.services = await createServices(this.eventSender, this.storageService, this.serviceProfile, this.urlConfigs);
               }
               switch (event.type) {
                 case "RequestInputsDownload" /* RequestInputsDownload */:
@@ -33086,7 +33084,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           const results = await Promise.allSettled(
             addresses.map((address) => services.downloadEventsService.downloadForAddress(
               address,
-              "permitBulkTransactions" /* PermitBulkTransactions */,
+              services.downloadService.getUrlConfig("permitBulkTransactions" /* PermitBulkTransactions */),
               sendEventsChanged,
               { throwOnError: true }
             ))
@@ -33117,7 +33115,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 });
                 await services.downloadReportsService.downloadForAddress(
                   address,
-                  "permitTriggerTransactions" /* PermitTriggerTransactions */
+                  services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */)
                 );
                 performances = await services.reportsDataService.getWatcherPerformanceByChainType();
                 await this.eventSender?.sendEvent({
@@ -33147,10 +33145,10 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           if (event.data && typeof event.data === "string") {
             await services.downloadService.downloadForAddress(
               event.data,
-              "statisticsTransactions" /* StatisticsTransactions */
+              services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */)
             );
           } else {
-            await services.downloadService.downloadForAddresses("statisticsTransactions" /* StatisticsTransactions */);
+            await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
           }
         }
         async processStatisticsRequested(services) {
@@ -33162,7 +33160,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             type: "InputsChanged" /* InputsChanged */,
             data: inputs
           });
-          await services.downloadService.downloadForAddresses("statisticsTransactions" /* StatisticsTransactions */);
+          await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
         }
         async processChainPerformanceRequested(services) {
           console.log("Rosen service worker received PerformanceScreenLoaded");
@@ -33172,7 +33170,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             type: "PerfChartChanged" /* ChainPerfChartChanged */,
             data: perfTxs
           });
-          await services.downloadPerfService.downloadForAddress(hotWalletAddress, "statisticsTransactions" /* StatisticsTransactions */);
+          await services.downloadPerfService.downloadForAddress(hotWalletAddress, services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
         }
         async processMyWatcherStatsRequested(event, services) {
           const { addresses } = event.data;
@@ -33267,7 +33265,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           );
         }
         async downloadForChainPermitAddress(addresses, chainType, address, services) {
-          await services.downloadMyWatchersService.downloadForAddress(address, "permitTransactions" /* PermitTransactions */);
+          await services.downloadMyWatchersService.downloadForAddress(address, services.downloadService.getUrlConfig("permitTransactions" /* PermitTransactions */));
           const permits = await services.myWatcherDataService.getAdressPermits(addresses);
           await this.eventSender?.sendEvent({
             type: "PermitsChanged" /* PermitsChanged */,
@@ -33310,7 +33308,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
         async downloadForActivePermitAddress(allAddresses, address, services) {
           await services.downloadActivePermitsService.downloadForAddress(
             address,
-            "permitTriggerTransactions" /* PermitTriggerTransactions */,
+            services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */),
             () => this.sendPermitsChangedEventForAddresses(services, allAddresses)
           );
         }
@@ -33322,8 +33320,8 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           });
         }
       };
-      CreateProcessEventService = (eventSender, storageService, serviceProfile) => {
-        return new ProcessEventService(eventSender, storageService, serviceProfile);
+      CreateProcessEventService = (eventSender, storageService, serviceProfile, urlConfigs = globalUrlConfigs) => {
+        return new ProcessEventService(eventSender, storageService, serviceProfile, urlConfigs);
       };
     }
   });
@@ -33517,7 +33515,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     ChartPerformance: () => ChartPerformance,
     ChartPoint: () => ChartPoint,
     CreateProcessEventService: () => CreateProcessEventService,
-    CreateWatcherDownloadService: () => CreateWatcherDownloadService,
     Currency: () => Currency,
     DataService: () => DataService,
     DownloadService: () => DownloadService,
@@ -33564,7 +33561,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     getChainTypes: () => getChainTypes,
     getPermitCost: () => getPermitCost,
     getSignificantDecimals: () => getSignificantDecimals,
-    getUrlConfig: () => getUrlConfig,
+    globalUrlConfigs: () => globalUrlConfigs,
     hotWalletAddress: () => hotWalletAddress,
     initializeTransactionRegisters: () => initializeTransactionRegisters,
     normalizeRosenAmount: () => normalizeRosenAmount,
@@ -33608,7 +33605,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     rs_WatcherReports_Key: () => rs_WatcherReports_Key,
     rs_eRSNTokenId: () => rs_eRSNTokenId,
     rwtTokenIds: () => rwtTokenIds,
-    urlConfig: () => urlConfig,
     watcherStatsEventIdentifier: () => watcherStatsEventIdentifier
   });
   var init_index = __esm({

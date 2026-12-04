@@ -244,7 +244,10 @@ function initializeTransactionRegisters(transactions) {
             for (const key of Object.keys(registers)) {
                 const id = key;
                 const register = registers[id];
-                if (register && !(register instanceof Register)) {
+                if (typeof register === 'string') {
+                    registers[id] = new Register(register);
+                }
+                else if (register && !(register instanceof Register)) {
                     registers[id] = new Register(register.serializedValue);
                 }
             }

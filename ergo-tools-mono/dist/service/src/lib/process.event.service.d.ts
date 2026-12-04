@@ -1,4 +1,4 @@
-import { IStorageService } from "./constants";
+import { IStorageService, UrlConfigs } from "./constants";
 import { EventPayload, EventSender, Services } from "./service.factory";
 export declare class ServiceWorkerEventSender implements EventSender {
     sendEvent<T>(event: EventPayload<T>): Promise<void>;
@@ -13,8 +13,9 @@ export declare class ProcessEventService {
     private eventSender;
     private storageService;
     private serviceProfile;
+    private urlConfigs;
     services: Services | null;
-    constructor(eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile);
+    constructor(eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile, urlConfigs?: UrlConfigs);
     processEvent(event: EventPayload<object>, options?: {
         throwOnError?: boolean;
     }): Promise<void>;
@@ -35,5 +36,5 @@ export declare class ProcessEventService {
     private downloadForActivePermitAddress;
     private sendPermitsChangedEventForAddresses;
 }
-export declare const CreateProcessEventService: (eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile) => ProcessEventService;
+export declare const CreateProcessEventService: (eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile, urlConfigs?: UrlConfigs) => ProcessEventService;
 export { EventSender };
