@@ -8,7 +8,7 @@ export declare class TransactionDownloadService<T> {
     private eventSender;
     private downloadStatusServiceContract;
     private urlConfigs;
-    private busyCounter;
+    private static busyCounter;
     private downloadFullSize;
     private downloadInitialSize;
     constructor(downloadFullSize: number, downloadInitialSize: number, dataService: DataService<T>, eventSender: EventSender, downloadStatusServiceContract: DownloadStatusServiceContract | null, urlConfigs: UrlConfigs);

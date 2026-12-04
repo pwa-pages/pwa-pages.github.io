@@ -41,6 +41,6 @@ and remove unnecessary trailing zeros.
 - No input parameters are required.
 - The server returns the latest available performance snapshot as structured
   JSON and serialized JSON text. The snapshot is updated as performance
-  transaction data is processed.
+  transaction data is processed; the tool does not request a refresh.
 - If no snapshot has been received yet, the tool returns an error indicating
   that chain performance statistics are unavailable.

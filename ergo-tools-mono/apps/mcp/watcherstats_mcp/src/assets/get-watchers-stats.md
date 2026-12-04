@@ -50,6 +50,7 @@ exactly 2 decimal places.
 - Currency-converted values depend on available price data.
 - Chain fields are populated as chain statistics are downloaded and processed,
   so values may be incomplete while an update is in progress.
+- The tool does not request a refresh.
 - The snapshot contains no update timestamp.
 - The MCP response includes the snapshot as both structured JSON and serialized
   JSON text.

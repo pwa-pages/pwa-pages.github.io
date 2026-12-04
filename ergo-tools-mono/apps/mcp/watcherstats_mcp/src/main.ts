@@ -93,22 +93,22 @@ const processEventService = CreateProcessEventService(
 );
 
 const getWatchersStatsTool =
-  new GetWatchersStatsTool(eventService, processEventService);
+  new GetWatchersStatsTool(eventService);
 
 const getChainPerfTool =
-  new ChainPerfStatsTool(eventService, processEventService);
+  new ChainPerfStatsTool(eventService);
 
   const getAddressPerformanceTool =
-    new GetAddressStatisticsTool(eventService, processEventService);
+    new GetAddressStatisticsTool(eventService);
 
 const getMyWatcherStatsTool =
-  new GetMyWatcherStatsTool(eventService, processEventService);
+  new GetMyWatcherStatsTool(eventService);
 
 const getWatcherPerformanceTool =
-  new GetWatcherPerformanceTool(eventService, processEventService);
+  new GetWatcherPerformanceTool(eventService);
 
 const getEventsTool =
-  new GetEventsTool(eventService, processEventService);
+  new GetEventsTool(eventService);
 
 function createRosenMcpServer(): McpServer {
   const server = new McpServer({
@@ -131,8 +131,6 @@ function createRosenMcpServer(): McpServer {
 async function initializeServices(): Promise<void> {
 
 
-
-
   for (const c of getActiveChainTypes()) {
     processEventService.processEvent({
       data: c as unknown as object,
@@ -140,15 +138,24 @@ async function initializeServices(): Promise<void> {
     });
   }
 
+
   processEventService.processEvent({
     data: null,
     type: EventType.ChainPerformanceRequested
   });
 
+  
   processEventService.processEvent({
     data: null,
     type: EventType.WatcherStatsRequested
   });
+
+  processEventService.processEvent({
+    data: null,
+    type: EventType.EventsRequested
+  });
+  
+
 
 
 }

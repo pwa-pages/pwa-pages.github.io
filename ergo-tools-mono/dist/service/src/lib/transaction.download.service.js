@@ -5,13 +5,13 @@ const constants_1 = require("./constants");
 const models_1 = require("./models");
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 class TransactionDownloadService {
+    static { this.busyCounter = 0; }
     //private static addressDownloadDateMap = new Map<string, Date>();
     constructor(downloadFullSize, downloadInitialSize, dataService, eventSender, downloadStatusServiceContract, urlConfigs) {
         this.dataService = dataService;
         this.eventSender = eventSender;
         this.downloadStatusServiceContract = downloadStatusServiceContract;
         this.urlConfigs = urlConfigs;
-        this.busyCounter = 0;
         this.downloadFullSize = constants_1.rs_FullDownloadsBatchSize;
         this.downloadInitialSize = constants_1.rs_InitialNDownloads;
         this.getUrlConfig = (key) => this.urlConfigs[key][0];
@@ -60,7 +60,6 @@ class TransactionDownloadService {
                     return result;
                 }
             }
-            console.log('done');
             return result;
         }
         else {
@@ -79,7 +78,6 @@ class TransactionDownloadService {
                     return result;
                 }
             }
-            console.log('done');
             return result;
         }
     }
@@ -101,17 +99,19 @@ class TransactionDownloadService {
     }
     // Busy Counter
     increaseBusyCounter(address) {
-        if (this.busyCounter === 0) {
+        if (TransactionDownloadService.busyCounter === 0) {
             this.eventSender?.sendEvent({
                 type: models_1.EventType.StartFullDownload,
                 data: address,
             });
         }
-        this.busyCounter++;
+        TransactionDownloadService.busyCounter++;
     }
     decreaseBusyCounter(address) {
-        this.busyCounter--;
-        if (this.busyCounter === 0) {
+        TransactionDownloadService.busyCounter--;
+        var a = new models_1.Address(address, null);
+        console.log('done for address: ', a.largeAddressForDisplay, ', active downloads left: ', TransactionDownloadService.busyCounter);
+        if (TransactionDownloadService.busyCounter === 0) {
             this.eventSender?.sendEvent({
                 type: models_1.EventType.EndFullDownload,
                 data: address,

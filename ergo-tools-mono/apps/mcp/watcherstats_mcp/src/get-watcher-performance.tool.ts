@@ -2,19 +2,12 @@ import {
   EventService,
   EventType,
   permitTriggerAddresses,
-  ProcessEventService,
   WatchersPerformanceStats,
 } from '@ergo-tools/service';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
 import { handleToolError, toolError } from './tool-error.js';
-
-type ActiveRequest = {
-  address: string;
-  latestStats: WatchersPerformanceStats | null;
-  resolve: (stats: WatchersPerformanceStats) => void;
-};
 
 function isPerformanceStats(data: unknown): data is WatchersPerformanceStats {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
@@ -28,35 +21,14 @@ function isPerformanceStats(data: unknown): data is WatchersPerformanceStats {
 }
 
 export class GetWatcherPerformanceTool {
-  private readonly activeRequests = new Set<ActiveRequest>();
+  private watcherPerformances: WatchersPerformanceStats | null = null;
 
-  constructor(
-    private eventService: EventService,
-    private processEventService: ProcessEventService,
-    private readonly timeoutMs = 60_000,
-  ) {
-    this.eventService.subscribeToEvent<WatchersPerformanceStats>(
+  constructor(eventService: EventService) {
+    eventService.subscribeToEvent<WatchersPerformanceStats>(
       EventType.ReportsChanged,
       (data) => {
         if (!isPerformanceStats(data)) return;
-
-        for (const request of this.activeRequests) {
-          request.latestStats = data;
-        }
-      },
-    );
-
-    this.eventService.subscribeToEvent<string>(
-      EventType.ALLReportsDataAvailable,
-      (address) => {
-        for (const request of this.activeRequests) {
-          if (request.address !== address || request.latestStats === null) {
-            continue;
-          }
-
-          this.activeRequests.delete(request);
-          request.resolve(request.latestStats);
-        }
+        this.watcherPerformances = data;
       },
     );
   }
@@ -83,35 +55,12 @@ export class GetWatcherPerformanceTool {
       return toolError(`Reports are not available for chain type "${chainType}".`);
     }
 
-    let request: ActiveRequest | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stats = this.watcherPerformances;
+    if (stats === null) {
+      return toolError('Watcher report statistics are not available yet.');
+    }
 
     try {
-      const stats = await Promise.race([
-        new Promise<WatchersPerformanceStats>((resolve, reject) => {
-          request = {
-            address,
-            latestStats: null,
-            resolve,
-          };
-          this.activeRequests.add(request);
-
-          setImmediate(() => {
-            void this.processEventService.processEvent({
-              type: EventType.ReportsRequested,
-              data: chainType as unknown as object,
-            }, { throwOnError: true }).catch(reject);
-          });
-        }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(
-              'Watcher report statistics were not available before the request timed out.',
-            ));
-          }, this.timeoutMs);
-        }),
-      ]);
-
       const watcherPerformances =
         stats.watcherPerformances?.[chainType] ?? {};
 
@@ -128,14 +77,6 @@ export class GetWatcherPerformanceTool {
       };
     } catch (error) {
       return this.handleError(error);
-    } finally {
-      if (request) {
-        this.activeRequests.delete(request);
-      }
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
-
     }
   }
 

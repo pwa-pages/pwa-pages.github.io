@@ -2,41 +2,20 @@ import {
   EventService,
   EventType,
   PermitInfo,
-  ProcessEventService,
 } from '@ergo-tools/service';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
-import { handleToolError } from './tool-error.js';
-
-type ActiveRequest = {
-  requestedSet: Set<string>;
-  resolve: (permits: PermitInfo[]) => void;
-};
+import { handleToolError, toolError } from './tool-error.js';
 
 export class GetMyWatcherStatsTool {
-  private readonly activeRequests = new Set<ActiveRequest>();
+  private permits: PermitInfo[] | null = null;
 
-  constructor(
-    private eventService: EventService,
-    private processEventService: ProcessEventService,
-    private readonly timeoutMs = 60_000,
-  ) {
-    this.eventService.subscribeToEvent<PermitInfo[]>(
+  constructor(eventService: EventService) {
+    eventService.subscribeToEvent<PermitInfo[]>(
       EventType.PermitsChanged,
       (data) => {
-        if (!Array.isArray(data)) return;
-
-        for (const request of this.activeRequests) {
-          const permits = data.filter((permit) =>
-            request.requestedSet.has(permit.address),
-          );
-
-          if (permits.length > 0) {
-            this.activeRequests.delete(request);
-            request.resolve(permits);
-          }
-        }
+        if (Array.isArray(data)) this.permits = data;
       },
     );
   }
@@ -56,42 +35,14 @@ export class GetMyWatcherStatsTool {
   }
 
   private async handle({ addresses }: { addresses: string[] }) {
-    const requestedAddresses = addresses;
-
-    let request: ActiveRequest | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const permits = this.permits;
+    if (permits === null) {
+      return toolError('Watcher permits are not available yet.');
+    }
 
     try {
-      const operation = new Promise<PermitInfo[]>(
-        (resolve, reject) => {
-          request = {
-            requestedSet: new Set(requestedAddresses),
-            resolve,
-          };
-
-          this.activeRequests.add(request);
-
-          setImmediate(() => {
-            void this.processEventService.processEvent({
-              type: EventType.MyWatcherStatsRequested,
-              data: { addresses: requestedAddresses },
-            }, { throwOnError: true }).catch(reject);
-          });
-        },
-      );
-
-      const permits = await Promise.race([
-        operation,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(
-              'Watcher permits were not available before the request timed out.',
-            ));
-          }, this.timeoutMs);
-        }),
-      ]);
-
-      const selected = permits.map(
+      const requestedSet = new Set(addresses);
+      const selected = permits.filter((permit) => requestedSet.has(permit.address)).map(
         ({ address, chainType, permitCount, activePermitCount }) => ({
           address,
           chainType,
@@ -109,15 +60,6 @@ export class GetMyWatcherStatsTool {
       };
     } catch (error) {
       return this.handleError(error);
-    } finally {
-      if (request) {
-        this.activeRequests.delete(request);
-      }
-
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
-
     }
   }
 

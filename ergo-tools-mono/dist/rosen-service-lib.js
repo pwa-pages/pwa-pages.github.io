@@ -5770,14 +5770,10 @@
             permits.forEach((permit) => {
               permit.assets = permit.assets.filter(
                 (asset) => asset.tokenId != null && asset.tokenId in rwtTokenIds
-              ).map((asset_1) => {
-                return asset_1;
-              });
+              );
             });
             permits.sort((a, b) => b.date.getTime() - a.date.getTime());
-            return await new Promise((resolve) => {
-              resolve(permits);
-            });
+            return permits;
           } catch (error) {
             console.error(error);
             return [];
@@ -5808,16 +5804,20 @@
         }
         async getOpenBoxesMap() {
           const openBoxesMap = {};
-          const boxes = this.storageService.getData(rs_OpenBoxesStoreName);
+          const boxes = await this.storageService.getData(rs_OpenBoxesStoreName);
+          const boxesByAddress = /* @__PURE__ */ new Map();
+          for (const box of boxes) {
+            const matchingBoxes = boxesByAddress.get(box.address);
+            if (matchingBoxes) {
+              matchingBoxes.push(box);
+            } else {
+              boxesByAddress.set(box.address, [box]);
+            }
+          }
           for (const [chainType, address] of Object.entries(permitBulkAddresses)) {
             if (address) {
-              var json = (await boxes).filter((ob) => ob.address === address);
-              var key = "bulk_address_" + chainType;
-              if (json.length != 0) {
-                openBoxesMap[key] = JSON.stringify(json);
-              } else {
-                openBoxesMap[key] = null;
-              }
+              const matchingBoxes = boxesByAddress.get(address);
+              openBoxesMap["bulk_address_" + chainType] = matchingBoxes ? JSON.stringify(matchingBoxes) : null;
             }
           }
           return openBoxesMap;
@@ -5839,91 +5839,82 @@
         }
         async getAdressPermits(activeOnly, frommonth, fromyear, tomonth, toyear, addresses = null) {
           const permits = await this.getWatcherPermits();
-          const openBoxesMap = await this.getOpenBoxesMap();
-          let addressPermits = new Array();
-          if (addresses != null && addresses.length > 0) {
-            addressPermits = permits.filter(
-              (info) => addresses.some((addr) => addr === info.address)
-            );
-          }
-          if (activeOnly === false) {
-            addressPermits = permits;
-          }
-          let result = new Array();
-          const permitsByTxId = {};
+          const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
+          const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;
+          const triggerAddresses = new Set(Object.values(permitTriggerAddresses));
+          const bulkAddresses = new Set(Object.values(permitBulkAddresses));
+          const triggerOutputsByTxId = /* @__PURE__ */ new Map();
+          const bulkByTxId = /* @__PURE__ */ new Map();
+          const boxIdMap = /* @__PURE__ */ new Map();
           for (const permit of permits) {
-            if (!permitsByTxId[permit.transactionId]) {
-              permitsByTxId[permit.transactionId] = [];
+            const boxPermits = boxIdMap.get(permit.boxId);
+            if (boxPermits) boxPermits.push(permit);
+            else boxIdMap.set(permit.boxId, [permit]);
+            if (triggerAddresses.has(permit.address) || permit.address.startsWith("trigger_address")) {
+              const outputs = triggerOutputsByTxId.get(permit.transactionId);
+              if (outputs) outputs.push(permit);
+              else triggerOutputsByTxId.set(permit.transactionId, [permit]);
             }
-            permitsByTxId[permit.transactionId].push(permit);
+            if (bulkAddresses.has(permit.address) || permit.address.startsWith("bulk_address_")) {
+              const bulk = bulkByTxId.get(permit.transactionId);
+              if (bulk) bulk.push(permit);
+              else bulkByTxId.set(permit.transactionId, [permit]);
+            }
           }
-          const boxIdMap = {};
+          const filterDates = frommonth != null && fromyear != null && tomonth != null && toyear != null;
+          const bulkMatchesDate = (bulk) => {
+            if (!filterDates) return true;
+            const date = new Date(bulk.date);
+            const year = date.getFullYear();
+            const month = date.getMonth() + 1;
+            return (year > fromyear || year === fromyear && month >= frommonth) && (year < toyear || year === toyear && month <= tomonth);
+          };
+          const result = [];
+          const seen = /* @__PURE__ */ new Set();
+          const addedBoxIds = /* @__PURE__ */ new Set();
+          const addPermit = (permit) => {
+            if (activeOnly) addedBoxIds.add(permit.boxId);
+            const key = `${permit.transactionId}:${permit.address}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              result.push(permit);
+            }
+          };
+          const resolutionByTxId = /* @__PURE__ */ new Map();
           for (const permit of permits) {
-            if (!boxIdMap[permit.boxId]) {
-              boxIdMap[permit.boxId] = [];
-            }
-            boxIdMap[permit.boxId].push(permit);
-          }
-          var permitBulkAddressSet = new Set(Object.values(permitBulkAddresses));
-          for (const permit of addressPermits) {
-            if (permit.address.startsWith("trigger_address")) {
-              continue;
-            }
-            let outputs = (permitsByTxId[permit.transactionId] ?? []).filter(
-              (o) => Object.values(permitTriggerAddresses).some(
-                (address) => address === o.address || o.address.startsWith("trigger_address")
-              )
-            );
-            let foundResolved = false;
-            for (const output of outputs) {
-              let cnt = boxIdMap[output.boxId] ?? [];
-              if (cnt.length >= 2) {
-                foundResolved = true;
-                if (activeOnly) {
-                  for (const p of cnt) {
-                    let txs = permitsByTxId[p.transactionId]?.filter(
-                      (t) => permitBulkAddressSet.has(t.address) || t.address.startsWith("bulk_address_")
-                    ) ?? [];
-                    txs.map(async (t) => {
-                      let openBoxes = openBoxesMap[t.address];
-                      if (openBoxes && openBoxes.indexOf(t.boxId) !== -1) {
-                        if (!result.some((r) => r.boxId === t.boxId)) {
-                          result.push(permit);
-                        }
+            if (activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
+            if (permit.address.startsWith("trigger_address")) continue;
+            let resolution = activeOnly ? void 0 : resolutionByTxId.get(permit.transactionId);
+            if (!resolution) {
+              let resolved = false;
+              let matches = false;
+              const outputs = triggerOutputsByTxId.get(permit.transactionId) ?? [];
+              search: for (const output of outputs) {
+                const boxPermits = boxIdMap.get(output.boxId);
+                if (!boxPermits || boxPermits.length < 2) continue;
+                resolved = true;
+                for (const linkedPermit of boxPermits) {
+                  const bulkPermits = bulkByTxId.get(linkedPermit.transactionId) ?? [];
+                  for (const bulk of bulkPermits) {
+                    if (activeOnly) {
+                      const openBoxes = openBoxesMap?.[bulk.address];
+                      if (openBoxes && openBoxes.indexOf(bulk.boxId) !== -1 && !addedBoxIds.has(bulk.boxId)) {
+                        matches = true;
+                        break search;
                       }
-                    });
-                  }
-                } else {
-                  for (const p of cnt) {
-                    let txs = permitsByTxId[p.transactionId]?.filter(
-                      (t) => permitBulkAddressSet.has(t.address) || t.address.startsWith("bulk_address_")
-                    ) ?? [];
-                    txs.map((t) => {
-                      const d0 = new Date(t.date);
-                      if (frommonth != null && fromyear != null && tomonth != null && toyear != null) {
-                        if ((d0.getFullYear() > fromyear || d0.getMonth() + 1 >= frommonth && d0.getFullYear() == fromyear) && (d0.getFullYear() < toyear || d0.getMonth() + 1 <= tomonth && d0.getFullYear() == toyear)) {
-                          result.push(permit);
-                        }
-                      } else {
-                        result.push(permit);
-                      }
-                    });
+                    } else if (bulkMatchesDate(bulk)) {
+                      matches = true;
+                      break search;
+                    }
                   }
                 }
               }
+              resolution = { resolved, matches };
+              if (!activeOnly) resolutionByTxId.set(permit.transactionId, resolution);
             }
-            if (foundResolved === false) {
-              result.push(permit);
-            }
+            if (!resolution.resolved || resolution.matches) addPermit(permit);
           }
-          const seen = /* @__PURE__ */ new Set();
-          const filteredResult = result.filter((r) => {
-            const key = `${r.transactionId}:${r.address}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-          return filteredResult;
+          return result;
         }
         async addData(address, transactions) {
           const tempData = [];
@@ -6067,11 +6058,12 @@
         async getWatcherPerformanceByChainTypeFromReports() {
           const permits = await super.getAdressPermits(false, null, null, null, null);
           const reportCountsByChainTypeAndMonth = {};
+          const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "long" });
           permits.forEach((permit) => {
             if (!permit.chainType || !permit.address || Number.isNaN(permit.date.getTime())) {
               return;
             }
-            const month = new Intl.DateTimeFormat("en-US", { month: "long" }).format(permit.date);
+            const month = monthFormatter.format(permit.date);
             const monthCounts = reportCountsByChainTypeAndMonth[permit.chainType] ?? (reportCountsByChainTypeAndMonth[permit.chainType] = {});
             const addressCounts = monthCounts[month] ?? (monthCounts[month] = {});
             addressCounts[permit.address] = (addressCounts[permit.address] ?? 0) + 1;
@@ -9528,19 +9520,21 @@
       "use strict";
       init_constants();
       init_models();
-      TransactionDownloadService = class {
+      TransactionDownloadService = class _TransactionDownloadService {
         //private static addressDownloadDateMap = new Map<string, Date>();
         constructor(downloadFullSize, downloadInitialSize, dataService, eventSender, downloadStatusServiceContract, urlConfigs) {
           this.dataService = dataService;
           this.eventSender = eventSender;
           this.downloadStatusServiceContract = downloadStatusServiceContract;
           this.urlConfigs = urlConfigs;
-          this.busyCounter = 0;
           this.downloadFullSize = rs_FullDownloadsBatchSize;
           this.downloadInitialSize = rs_InitialNDownloads;
           this.getUrlConfig = (key) => this.urlConfigs[key][0];
           this.downloadFullSize = downloadFullSize;
           this.downloadInitialSize = downloadInitialSize;
+        }
+        static {
+          this.busyCounter = 0;
         }
         getDataService() {
           return this.dataService;
@@ -9583,7 +9577,6 @@
                 return result;
               }
             }
-            console.log("done");
             return result;
           } else {
             const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
@@ -9601,7 +9594,6 @@
                 return result;
               }
             }
-            console.log("done");
             return result;
           }
         }
@@ -9623,17 +9615,19 @@
         }
         // Busy Counter
         increaseBusyCounter(address) {
-          if (this.busyCounter === 0) {
+          if (_TransactionDownloadService.busyCounter === 0) {
             this.eventSender?.sendEvent({
               type: "StartFullDownload" /* StartFullDownload */,
               data: address
             });
           }
-          this.busyCounter++;
+          _TransactionDownloadService.busyCounter++;
         }
         decreaseBusyCounter(address) {
-          this.busyCounter--;
-          if (this.busyCounter === 0) {
+          _TransactionDownloadService.busyCounter--;
+          var a = new Address(address, null);
+          console.log("done for address: ", a.largeAddressForDisplay, ", active downloads left: ", _TransactionDownloadService.busyCounter);
+          if (_TransactionDownloadService.busyCounter === 0) {
             this.eventSender?.sendEvent({
               type: "EndFullDownload" /* EndFullDownload */,
               data: address

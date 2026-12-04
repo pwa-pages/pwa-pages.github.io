@@ -1,36 +1,19 @@
 import { strict as assert } from 'node:assert';
-import { setImmediate as nextImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import {
   EventService,
   EventType,
   Input,
-  MemoryStorageService,
-  ProcessEventService,
-  type EventPayload,
 } from '@ergo-tools/service';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/server';
-import { GetAddressStatisticsTool } from '../src/get-address-performance.tool.js';
-
-class TestProcessEventService extends ProcessEventService {
-  events: EventPayload<object>[] = [];
-
-  constructor() {
-    super({ sendEvent: async () => {} }, new MemoryStorageService());
-  }
-
-  override async processEvent(event: EventPayload<object>): Promise<void> {
-    this.events.push(event);
-  }
-}
+import { GetAddressStatisticsTool } from '../src/get-address-statistics.tool.js';
 
 test('address statistics returns normalized amounts and dates as text and structured content', async (t) => {
   const events = new EventService();
-  const processor = new TestProcessEventService();
   const server = new McpServer({ name: 'test', version: '1.0.0' });
-  const tool = new GetAddressStatisticsTool(events, processor);
+  const tool = new GetAddressStatisticsTool(events);
   tool.register(server);
   const client = new Client({ name: 'test', version: '1.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -66,12 +49,6 @@ test('address statistics returns normalized amounts and dates as text and struct
     0.000001,
   );
   await events.sendEventWithData(EventType.InputsChanged, [input, secondInput]);
-  assert.equal(tool.isReady('watcher'), false);
-  await events.sendEventWithData(EventType.EndFullDownload, 'another-watcher');
-  assert.equal(tool.isReady('another-watcher'), true);
-  assert.equal(tool.isReady('watcher'), false);
-  await events.sendEventWithData(EventType.EndFullDownload, 'watcher');
-  assert.equal(tool.isReady('watcher'), true);
 
   const result = await client.callTool(request);
   const expected = [
@@ -131,10 +108,4 @@ test('address statistics returns normalized amounts and dates as text and struct
   assert.deepEqual(empty.structuredContent, { rewards: [] });
   assert.deepEqual(empty.content, [{ type: 'text', text: '[]' }]);
 
-  await nextImmediate();
-  assert.equal(processor.events.length, 9);
-  for (const event of processor.events) {
-    assert.equal(event.type, EventType.RequestInputsDownload);
-    assert.equal(event.data, 'watcher');
-  }
 });

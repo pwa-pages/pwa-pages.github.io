@@ -7,6 +7,7 @@ import { EventSender } from "./process.event.service";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class ReportsDataService extends PermitsDataService {
   override async allDataAvailable(address: string): Promise<void> {
+    
     await this.eventSender?.sendEvent({
       type: EventType.ALLReportsDataAvailable,
       data: address,
@@ -33,12 +34,13 @@ export class ReportsDataService extends PermitsDataService {
   ): Promise<WatchersPerformanceStats> {
     const permits = await super.getAdressPermits(false, null, null, null, null);
     const reportCountsByChainTypeAndMonth: Record<string, Record<string, Record<string, number>>> = {};
+    const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long' });
 
     permits.forEach((permit: PermitTx) => {
       if (!permit.chainType || !permit.address || Number.isNaN(permit.date.getTime())) {
         return;
       }
-      const month = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(permit.date);
+      const month = monthFormatter.format(permit.date);
 
       const monthCounts =
         reportCountsByChainTypeAndMonth[permit.chainType] ??
@@ -115,6 +117,7 @@ export class ReportsDataService extends PermitsDataService {
 
 
 
+
   override async addData(
     address: string,
     transactions: TransactionItem[]
@@ -149,4 +152,3 @@ export class ReportsDataService extends PermitsDataService {
   }
 
 }
-

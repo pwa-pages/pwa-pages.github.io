@@ -2,38 +2,23 @@
 import {
   EventService,
   EventType,
-  ProcessEventService,
-  WatchersStats,
-  watcherStatsEventIdentifier
+  WatchersStats
 } from '@ergo-tools/service';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
-import { handleBackgroundToolError, handleToolError, toolError } from './tool-error.js';
+import { handleToolError, toolError } from './tool-error.js';
 
 export class GetWatchersStatsTool {
   private watchersStats: WatchersStats | null = null;
-  private ready = false;
-
-  constructor(
-    private eventService: EventService,
-    private processEventService: ProcessEventService
-  ) {
-    this.eventService.subscribeToEvent(
+  constructor(eventService: EventService) {
+    eventService.subscribeToEvent(
       EventType.WatchersStatsChanged,
       (data: WatchersStats) => {
         this.watchersStats = data;
       }
     );
 
-    this.eventService.subscribeToEvent(
-      EventType.EndFullDownload,
-      async (data: string) => {
-        if (data === watcherStatsEventIdentifier) {
-          this.ready = true;
-        }
-      }
-    );
   }
 
   register(server: McpServer): void {
@@ -51,27 +36,6 @@ export class GetWatchersStatsTool {
   }
 
   private async handle() {
-
-    this.ready = false;
-
-    setImmediate(() => {
-      void this.processEventService
-        .processEvent({
-          data: null,
-          type: EventType.WatcherStatsRequested
-        })
-        .catch((error) => handleBackgroundToolError('GetWatchersStatsTool', error));
-    });
-
-    const deadline = Date.now() + 10_000;
-    while (!this.ready && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    if (!this.ready) {
-      return toolError('Watcher stats were not available after 10 seconds.');
-    }
-
 
     const watchersStats = this.watchersStats;
 

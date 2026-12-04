@@ -6,7 +6,7 @@ import { EventSender } from "./process.event.service";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class TransactionDownloadService<T> {
-  private busyCounter = 0;
+  private static busyCounter = 0;
   private downloadFullSize = rs_FullDownloadsBatchSize;
   private downloadInitialSize = rs_InitialNDownloads;
 
@@ -84,7 +84,7 @@ export class TransactionDownloadService<T> {
         }
       }
 
-      console.log('done');
+      
       return result;
     } else {
       const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
@@ -108,7 +108,7 @@ export class TransactionDownloadService<T> {
         }
       }
 
-      console.log('done');
+      
       return result;
     }
   }
@@ -138,18 +138,20 @@ export class TransactionDownloadService<T> {
 
   // Busy Counter
   private increaseBusyCounter(address: string): void {
-    if (this.busyCounter === 0) {
+    if (TransactionDownloadService.busyCounter === 0) {
       this.eventSender?.sendEvent({
         type: EventType.StartFullDownload,
         data: address,
       });
     }
-    this.busyCounter++;
+    TransactionDownloadService.busyCounter++;
   }
 
   private decreaseBusyCounter(address: string): void {
-    this.busyCounter--;
-    if (this.busyCounter === 0) {
+    TransactionDownloadService.busyCounter--;
+    var a = new Address(address, null);
+    console.log('done for address: ', a.largeAddressForDisplay, ', active downloads left: ', TransactionDownloadService.busyCounter);
+    if (TransactionDownloadService.busyCounter === 0) {
       this.eventSender?.sendEvent({
         type: EventType.EndFullDownload,
         data: address,

@@ -1,7 +1,7 @@
 # Get Address Statistics
 
-Request a transaction-data download for a watcher address and retrieve the
-currently cached rewards whose output address matches that address.
+Retrieve the currently cached rewards whose output address matches a watcher
+address.
 Optionally provide `startDate` and `endDate` in `YYYY-MM-DD` format to filter
 those rewards by their UTC calendar date. Both date boundaries are inclusive;
 either boundary can be omitted. Without date filters, all cached rewards for the
@@ -28,8 +28,7 @@ and remove unnecessary trailing zeros.
 
 ## Data limitations
 
-- The download is scheduled in the background; the response does not wait for
-  it and may contain older cached data.
+- The tool does not request a download; cached data may be incomplete or old.
 - The cache can contain rewards for multiple addresses, but only rewards
   matching the requested address are returned. The address is omitted from
   each response entry.

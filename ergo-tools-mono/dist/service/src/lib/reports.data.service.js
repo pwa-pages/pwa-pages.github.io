@@ -26,11 +26,12 @@ class ReportsDataService extends permits_data_service_1.PermitsDataService {
     async getWatcherPerformanceByChainTypeFromReports() {
         const permits = await super.getAdressPermits(false, null, null, null, null);
         const reportCountsByChainTypeAndMonth = {};
+        const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long' });
         permits.forEach((permit) => {
             if (!permit.chainType || !permit.address || Number.isNaN(permit.date.getTime())) {
                 return;
             }
-            const month = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(permit.date);
+            const month = monthFormatter.format(permit.date);
             const monthCounts = reportCountsByChainTypeAndMonth[permit.chainType] ??
                 (reportCountsByChainTypeAndMonth[permit.chainType] = {});
             const addressCounts = monthCounts[month] ?? (monthCounts[month] = {});

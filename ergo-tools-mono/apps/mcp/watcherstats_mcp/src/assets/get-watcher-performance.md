@@ -1,8 +1,8 @@
 # Get Watcher Performance
 
 Retrieve monthly report counts for watchers on a supported chain. Supply the
-chain type (for example, `Ergo` or `Cardano`). The tool requests a report refresh
-and waits for the corresponding report-trigger address to finish downloading.
+chain type (for example, `Ergo` or `Cardano`). The tool returns the latest
+cached report snapshot without requesting a refresh.
 
 ## Response structure
 
@@ -16,5 +16,4 @@ If the chain has no cached reports, its value is an empty object.
 - Only chain types with a configured report-trigger address are supported.
 - Report counts are based on cached report transactions and may be incomplete
   when the underlying download fails.
-- The tool returns an error if no matching completion event or report snapshot
-  is received within 60 seconds.
+- The tool returns an error if no report snapshot has been received.

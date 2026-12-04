@@ -3,39 +3,23 @@ import {
   EventService,
   EventType,
   Input,
-  ProcessEventService,
 } from '@ergo-tools/service';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { loadToolDescription } from './tool-description.js';
-import { handleBackgroundToolError, handleToolError, toolError } from './tool-error.js';
+import { handleToolError, toolError } from './tool-error.js';
 
 export class GetAddressStatisticsTool {
   inputs: Input[] | undefined;
-  private readonly readyAddresses = new Set<string>();
+  constructor(eventService: EventService) {
 
-  constructor(
-    private eventService: EventService,
-    private processEventService: ProcessEventService
-  ) {
-
-    this.eventService.subscribeToEvent(
+    eventService.subscribeToEvent(
       EventType.InputsChanged,
       async (data: Input[]) => {
         this.inputs = data;
       }
     );
 
-    this.eventService.subscribeToEvent(
-      EventType.EndFullDownload,
-      async (data: string) => {
-        this.readyAddresses.add(data);
-      }
-    );
-  }
-
-  isReady(address: string): boolean {
-    return this.inputs !== undefined && this.readyAddresses.has(address);
   }
 
   register(server: McpServer): void {
@@ -68,24 +52,9 @@ export class GetAddressStatisticsTool {
       return toolError('Start date must be on or before end date.');
     }
 
-    // Schedule event processing without waiting for it.
-    setImmediate(() => {
-      this.readyAddresses.delete(address);
-      void this.processEventService
-        .processEvent({
-          data: address as unknown as object,
-          type: EventType.RequestInputsDownload
-        })
-        .catch((error) => handleBackgroundToolError('GetAddressStatisticsTool', error));
-    });
-
-    const deadline = Date.now() + 10_000;
-    while (!this.isReady(address) && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    if (!this.isReady(address)) {
-      return toolError('Address statistics were not available after 10 seconds.');
+    const inputs = this.inputs;
+    if (inputs === undefined) {
+      return toolError('Address statistics are not available yet.');
     }
 
     try {
@@ -95,7 +64,7 @@ export class GetAddressStatisticsTool {
       const endTimestampExclusive = endDate
         ? Date.parse(`${endDate}T00:00:00.000Z`) + 24 * 60 * 60 * 1000
         : Number.POSITIVE_INFINITY;
-      const rewards = this.inputs
+      const rewards = inputs
         .filter((input) => input.outputAddress === address)
         .map((input, index) => {
           if (typeof input.amount !== 'number' || !Number.isFinite(input.amount)) {

@@ -3,8 +3,7 @@
 Use this tool for bridge events, transactions, transfers, txs, txns, cross-chain
 transfers, bridge transactions, bridge transfers, bridge activity, or related
 transaction/transfer history.
-It retrieves them from all configured active permit bulk addresses. The tool
-requests an events refresh and waits for every download to finish.
+It returns the latest cached events snapshot without requesting a refresh.
 
 ## Parameters
 
@@ -50,7 +49,6 @@ exactly 2 decimal places.
 
 - Transactions with timestamps earlier than November 26, 2026 00:00 UTC
    are not shown.
-- Events are extracted from hot wallet outputs. The refresh normally scans
+- Events are extracted from hot wallet outputs. A refresh normally scans
   30 days of transaction history; cached events may be older.
-- The tool returns an error if a download fails or the refresh takes more than
-  60 seconds.
+- The tool returns an error if no events snapshot has been received.
