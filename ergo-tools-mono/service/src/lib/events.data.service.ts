@@ -22,7 +22,7 @@ enum EventField {
   SourceChainHeight = 11,
 }
 
-const EVENT_DATA_START_DATE = Date.UTC(2026, 10, 26);
+const EVENT_DATA_START_DATE = Date.UTC(2026, 6, 1);
 
 export class EventsDataService extends DataService<Event> {
   override async getExistingData(transaction: TransactionItem): Promise<Event | null> {
@@ -104,6 +104,12 @@ export class EventsDataService extends DataService<Event> {
           sourceTokenId,
           sourceChain,
         );
+        if (!Number.isFinite(amount)) {
+          console.error(
+            `Invalid amount (${amount}) for transaction ${transaction.id}, output ${output.boxId}`
+          );
+        }
+
         const roundedAmount =
           decimals === undefined ? amount : Number(amount.toFixed(decimals));
 

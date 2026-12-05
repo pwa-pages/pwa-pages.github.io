@@ -9256,7 +9256,7 @@
       init_price_service();
       init_esm5();
       init_utils2();
-      EVENT_DATA_START_DATE = Date.UTC(2026, 10, 26);
+      EVENT_DATA_START_DATE = Date.UTC(2026, 6, 1);
       EventsDataService = class extends DataService {
         constructor(db, priceService, eventSender) {
           super(db);
@@ -9318,6 +9318,11 @@
                 sourceTokenId,
                 sourceChain
               );
+              if (!Number.isFinite(amount)) {
+                console.error(
+                  `Invalid amount (${amount}) for transaction ${transaction.id}, output ${output.boxId}`
+                );
+              }
               const roundedAmount = decimals === void 0 ? amount : Number(amount.toFixed(decimals));
               const amountUSD = Math.round((await firstValueFrom(this.priceService.convert(
                 roundedAmount,

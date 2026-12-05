@@ -21,8 +21,9 @@ const eventsInputSchema = z.object({
 
 type EventsInput = z.infer<typeof eventsInputSchema>;
 
-function sortValue(event: Event, field: NonNullable<EventsInput['sortBy']>): number {
+function sortValue(event: Event, field: NonNullable<EventsInput['sortBy']>): number | null {
   const value = event[field];
+  if (value === null && field !== 'date') return null;
   if (field === 'date') {
     const timestamp = value instanceof Date
       ? value.getTime()
@@ -73,7 +74,11 @@ export class GetEventsTool {
         const direction = sortOrder === 'desc' ? -1 : 1;
         selectedEvents = events
           .map((event) => ({ event, value: sortValue(event, sortBy) }))
-          .sort((a, b) => direction * (a.value < b.value ? -1 : a.value > b.value ? 1 : 0))
+          .sort((a, b) => {
+            if (a.value === null) return b.value === null ? 0 : 1;
+            if (b.value === null) return -1;
+            return direction * (a.value < b.value ? -1 : a.value > b.value ? 1 : 0);
+          })
           .map(({ event }) => event);
       }
 

@@ -65,6 +65,27 @@ test('sorts each amount, fee, and date field in either direction without mutatin
   assert.deepEqual(snapshot.map((event) => event.id), ['a', 'b', 'c']);
 });
 
+test('sorts null amount and fee fields last in either direction', async (t) => {
+  const { events, client } = await setup(t);
+  const snapshot = [
+    { id: 'null', marker: 'null', amount: null, amountUSD: null, amountEUR: null, bridgeFee: null, networkFee: null },
+    { id: 'low', marker: 'low', amount: 1, amountUSD: 1, amountEUR: 1, bridgeFee: 1, networkFee: 1 },
+    { id: 'high', marker: 'high', amount: 2, amountUSD: 2, amountEUR: 2, bridgeFee: 2, networkFee: 2 },
+  ];
+  await events.sendEventWithData(EventType.EventsChanged, snapshot);
+
+  for (const sortBy of ['amount', 'amountUSD', 'amountEUR', 'bridgeFee', 'networkFee']) {
+    for (const sortOrder of ['asc', 'desc']) {
+      const result = await client.callTool({ name: 'get_events', arguments: { sortBy, sortOrder } });
+      assert.equal(result.isError, undefined);
+      const content = result.structuredContent;
+      assert.ok(content && typeof content === 'object' && 'events' in content && Array.isArray(content.events));
+      const expected = sortOrder === 'asc' ? ['low', 'high', 'null'] : ['high', 'low', 'null'];
+      assert.deepEqual(content.events.map((event) => event.marker), expected);
+    }
+  }
+});
+
 test('paginates after sorting and reports page boundaries', async (t) => {
   const { events, client } = await setup(t);
   await events.sendEventWithData(EventType.EventsChanged, [
