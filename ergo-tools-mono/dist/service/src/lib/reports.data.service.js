@@ -9,7 +9,7 @@ const permits_data_service_1 = require("./permits.data.service");
 class ReportsDataService extends permits_data_service_1.PermitsDataService {
     async allDataAvailable(address) {
         await this.eventSender?.sendEvent({
-            type: models_1.EventType.ALLReportsDataAvailable,
+            type: models_1.EventType.AllReportsDataAvailable,
             data: address,
         });
     }

@@ -9,7 +9,7 @@ export class ReportsDataService extends PermitsDataService {
   override async allDataAvailable(address: string): Promise<void> {
     
     await this.eventSender?.sendEvent({
-      type: EventType.ALLReportsDataAvailable,
+      type: EventType.AllReportsDataAvailable,
       data: address,
     });
   }

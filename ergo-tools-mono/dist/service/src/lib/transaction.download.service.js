@@ -18,6 +18,9 @@ class TransactionDownloadService {
         this.downloadFullSize = downloadFullSize;
         this.downloadInitialSize = downloadInitialSize;
     }
+    isBusy() {
+        return TransactionDownloadService.busyCounter > 0;
+    }
     getDataService() {
         return this.dataService;
     }
@@ -81,12 +84,14 @@ class TransactionDownloadService {
             return result;
         }
     }
-    async downloadForAddresses(urlConfig) {
+    async downloadForAddresses(urlConfig, addresses) {
         console.log('Start downloading for all addresses');
         try {
-            const addresses = await this.dataService.storageService.getData(constants_1.rs_AddressDataStoreName);
-            const downloadPromises = addresses.map(async (addressObj) => {
-                await this.downloadForAddress(addressObj.address, urlConfig);
+            if (!addresses) {
+                addresses = (await this.dataService.storageService.getData(constants_1.rs_AddressDataStoreName)).map(a => a.address);
+            }
+            const downloadPromises = addresses.map(async (address) => {
+                await this.downloadForAddress(address, urlConfig);
             });
             await Promise.all(downloadPromises);
         }

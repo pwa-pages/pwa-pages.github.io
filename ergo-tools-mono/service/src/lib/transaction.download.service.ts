@@ -24,6 +24,10 @@ export class TransactionDownloadService<T> {
     this.downloadInitialSize = downloadInitialSize;
   }
 
+  public isBusy(): boolean {
+    return TransactionDownloadService.busyCounter > 0;
+  }
+
   public getUrlConfig = (key: UrlAction): { isNode: boolean; url: string } =>
     this.urlConfigs[key][0];
 
@@ -113,16 +117,17 @@ export class TransactionDownloadService<T> {
     }
   }
 
-  async downloadForAddresses(urlConfig: UrlConfig): Promise<void> {
+  async downloadForAddresses(urlConfig: UrlConfig, addresses?: string[]): Promise<void> {
     console.log('Start downloading for all addresses');
 
     try {
-      const addresses: Address[] =
-        await this.dataService.storageService.getData<Address>(rs_AddressDataStoreName) as Address[];
+      if (!addresses) {
+        addresses = (await this.dataService.storageService.getData<Address>(rs_AddressDataStoreName) as Address[]).map(a => a.address);
+      }
 
       const downloadPromises: Promise<void>[] = addresses.map(
-        async (addressObj: Address) => {
-          await this.downloadForAddress(addressObj.address, urlConfig);
+        async (address: string) => {
+          await this.downloadForAddress(address, urlConfig);
         },
       );
 

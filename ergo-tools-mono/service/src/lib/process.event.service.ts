@@ -29,6 +29,11 @@ export class ProcessEventService {
   services: Services | null = null;
   constructor(private eventSender: EventSender, private storageService: IStorageService, private serviceProfile: ServiceProfile, private urlConfigs: UrlConfigs = globalUrlConfigs) { }
 
+
+  public isBusy(): boolean {
+    return this.services?.downloadService.isBusy() ?? false;
+  }
+
   public async processEvent(
     event: EventPayload<object>,
     options?: { throwOnError?: boolean },
@@ -41,7 +46,8 @@ export class ProcessEventService {
         event.type === EventType.RequestInputsDownload ||
         event.type === EventType.ReportsRequested ||
         event.type === EventType.WatcherStatsRequested ||
-        event.type === EventType.EventsRequested
+        event.type === EventType.EventsRequested ||
+        event.type === EventType.AllWatchersDataRequested
       ) {
 
         if (!this.services) {
@@ -69,6 +75,9 @@ export class ProcessEventService {
             break;
           case EventType.EventsRequested:
             await this.processEventsRequested(this.services);
+            break;
+          case EventType.AllWatchersDataRequested:
+            await this.processAllWatchersDataRequested(this.services);
             break;
         }
       }
@@ -152,10 +161,13 @@ export class ProcessEventService {
         }
       }
     }
-    else {
+  }
 
-      var chainType = event.data as unknown as string;
-      await Promise.all(
+  private async processAllWatchersDataRequested(
+    services: Services,
+  ) {
+
+      const performancesByAddress = await Promise.all(
         Object.entries(permitTriggerAddresses).map(async ([_, address]) => {
           if (address != null) {
             let performances = await services.reportsDataService.getWatcherPerformanceByChainType();
@@ -175,11 +187,33 @@ export class ProcessEventService {
               type: EventType.ReportsChanged,
               data: performances,
             });
+
+            return performances;
           }
+          return undefined;
         }),
       );
-    }
+      const watcherAddresses = [
+        ...new Set(
+          performancesByAddress
+            .flatMap((performances) =>
+              Object.values(performances?.watcherPerformances ?? {}),
+            )
+            .flatMap((performanceByMonth) => Object.values(performanceByMonth))
+            .flatMap((addressStats) =>
+              addressStats.map((stat) => stat.address?.address),
+            )
+            .filter(
+              (address): address is string =>
+                address !== undefined && address !== '',
+            ),
+        ),
+      ];
+
+      await this.processStatisticsForAddresses(services, watcherAddresses);
+      await this.processMyWatcherStatsRequestedForAddresses(watcherAddresses, services);
   }
+
 
   private async processRequestInputsDownload(
     event: EventPayload<object>,
@@ -190,7 +224,7 @@ export class ProcessEventService {
       event.data,
     );
 
-    var inputs = await services.dataService.getSortedInputs();
+    var inputs = await services.rewardDataService.getSortedInputs();
     const addressCharts = await services.chartService.getAddressCharts(
       inputs
     );
@@ -221,13 +255,28 @@ export class ProcessEventService {
       'Rosen service worker received StatisticsScreenLoaded initiating syncing of data by downloading from blockchain',
     );
 
-    const inputs = await services.dataService.getSortedInputs();
+    const inputs = await services.rewardDataService.getSortedInputs();
     await this.eventSender?.sendEvent({
       type: EventType.InputsChanged,
       data: inputs,
     });
 
     await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(UrlAction.StatisticsTransactions));
+    await services.rewardDataService.sendUpdateEvents();
+  }
+
+  private async processStatisticsForAddresses(services: Services, addresses: string[]) {
+    console.log(
+      'Rosen service worker received StatisticsScreenLoaded initiating syncing of data by downloading from blockchain',
+    );
+
+    const inputs = await services.rewardDataService.getSortedInputs();
+    await this.eventSender?.sendEvent({
+      type: EventType.InputsChanged,
+      data: inputs,
+    });
+
+    await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(UrlAction.StatisticsTransactions), addresses);
   }
 
   private async processChainPerformanceRequested(
@@ -251,6 +300,13 @@ export class ProcessEventService {
     services: Services,
   ) {
     const { addresses } = event.data as { addresses: string[] };
+    await this.processMyWatcherStatsRequestedForAddresses(addresses, services);
+  }
+
+  private async processMyWatcherStatsRequestedForAddresses(
+    addresses: string[],
+    services: Services,
+  ) {
     console.log(
       'Rosen service worker received MyWatcherStatsRequested initiating syncing of data by downloading from blockchain',
     );

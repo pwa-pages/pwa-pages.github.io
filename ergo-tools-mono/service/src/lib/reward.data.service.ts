@@ -30,6 +30,7 @@ export class RewardDataService extends DataService<DbInput> {
     db: IStorageService,
     private chartService: ChartService,
     private eventSender: EventSender,
+    private sendIntermediateUpdateEvents: boolean
   ) {
     super(db);
   }
@@ -116,6 +117,12 @@ export class RewardDataService extends DataService<DbInput> {
       tempData
     );
 
+    if (this.sendIntermediateUpdateEvents) {
+      await this.sendUpdateEvents();
+    }
+  }
+
+  public async sendUpdateEvents(): Promise<void> {
     const inputs = await this.getSortedInputs();
 
     this.eventSender?.sendEvent({
@@ -127,7 +134,6 @@ export class RewardDataService extends DataService<DbInput> {
       type: EventType.AddressChartChanged,
       data: await this.chartService.getAddressCharts(inputs),
     });
-
   }
 
   // Get Data by BoxId from IndexedDB

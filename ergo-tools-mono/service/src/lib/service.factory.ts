@@ -50,7 +50,7 @@ export interface EventSender {
 }
 
 export interface Services {
-  dataService: RewardDataService;
+  rewardDataService: RewardDataService;
   chainPerformanceDataService: ChainPerformanceDataService;
   myWatcherDataService: MyWatcherDataService;
   watchersDataService: WatchersDataService;
@@ -90,6 +90,7 @@ export async function createServices(
     storageService,
     chartService,
     eventSender,
+    serviceProfile != ServiceProfile.MCP
   );
 
   const downloadServciceCurrencyRates = new DownloadService(storageService);
@@ -193,7 +194,7 @@ export async function createServices(
     );
 
   return {
-    dataService: rewardDataService,
+    rewardDataService: rewardDataService,
     chainPerformanceDataService,
     myWatcherDataService: myWatcherDataService,
     watchersDataService: watchersDataService,

@@ -5250,6 +5250,7 @@
         EventType2["StatisticsRequested"] = "StatisticsRequested";
         EventType2["MyWatcherStatsRequested"] = "MyWatcherStatsRequested";
         EventType2["ReportsRequested"] = "ReportsRequested";
+        EventType2["AllWatchersDataRequested"] = "AllWatchersDataRequested";
         EventType2["RequestInputsDownload"] = "RequestInputsDownload";
         EventType2["WatcherStatsRequested"] = "WatcherStatsRequested";
         EventType2["SettingsScreenLoaded"] = "SettingsScreenLoaded";
@@ -5266,7 +5267,7 @@
         EventType2["RefreshPermits"] = "RefreshPermits";
         EventType2["AddressPermitsDownloaded"] = "AddressPermitsDownloaded";
         EventType2["ReportsChanged"] = "ReportsChanged";
-        EventType2["ALLReportsDataAvailable"] = "ALLReportsDataAvailable";
+        EventType2["AllReportsDataAvailable"] = "ALLReportsDataAvailable";
         EventType2["AllEventsAvailable"] = "AllEventsAvaialble";
         EventType2["MyWatcherStatsRequestFinished"] = "MyWatcherStatsRequestFinished";
         EventType2["EventsRequested"] = "EventsRequested";
@@ -6046,7 +6047,7 @@
         }
         async allDataAvailable(address) {
           await this.eventSender?.sendEvent({
-            type: "ALLReportsDataAvailable" /* ALLReportsDataAvailable */,
+            type: "ALLReportsDataAvailable" /* AllReportsDataAvailable */,
             data: address
           });
         }
@@ -9380,10 +9381,11 @@
       init_data_service();
       init_models();
       RewardDataService = class extends DataService {
-        constructor(db, chartService, eventSender) {
+        constructor(db, chartService, eventSender, sendIntermediateUpdateEvents) {
           super(db);
           this.chartService = chartService;
           this.eventSender = eventSender;
+          this.sendIntermediateUpdateEvents = sendIntermediateUpdateEvents;
         }
         getData() {
           return this.storageService.getData(rs_InputsStoreName);
@@ -9459,6 +9461,11 @@
             rs_InputsStoreName,
             tempData
           );
+          if (this.sendIntermediateUpdateEvents) {
+            await this.sendUpdateEvents();
+          }
+        }
+        async sendUpdateEvents() {
           const inputs = await this.getSortedInputs();
           this.eventSender?.sendEvent({
             type: "InputsChanged" /* InputsChanged */,
@@ -9541,6 +9548,9 @@
         static {
           this.busyCounter = 0;
         }
+        isBusy() {
+          return _TransactionDownloadService.busyCounter > 0;
+        }
         getDataService() {
           return this.dataService;
         }
@@ -9602,13 +9612,15 @@
             return result;
           }
         }
-        async downloadForAddresses(urlConfig) {
+        async downloadForAddresses(urlConfig, addresses) {
           console.log("Start downloading for all addresses");
           try {
-            const addresses = await this.dataService.storageService.getData(rs_AddressDataStoreName);
+            if (!addresses) {
+              addresses = (await this.dataService.storageService.getData(rs_AddressDataStoreName)).map((a) => a.address);
+            }
             const downloadPromises = addresses.map(
-              async (addressObj) => {
-                await this.downloadForAddress(addressObj.address, urlConfig);
+              async (address) => {
+                await this.downloadForAddress(address, urlConfig);
               }
             );
             await Promise.all(downloadPromises);
@@ -32868,7 +32880,8 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     const rewardDataService = new RewardDataService(
       storageService,
       chartService,
-      eventSender
+      eventSender,
+      serviceProfile != 0 /* MCP */
     );
     const downloadServciceCurrencyRates = new DownloadService(storageService);
     const priceService = new PriceService(
@@ -32946,7 +32959,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       urlConfigs
     );
     return {
-      dataService: rewardDataService,
+      rewardDataService,
       chainPerformanceDataService,
       myWatcherDataService,
       watchersDataService,
@@ -33028,9 +33041,12 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           this.urlConfigs = urlConfigs;
           this.services = null;
         }
+        isBusy() {
+          return this.services?.downloadService.isBusy() ?? false;
+        }
         async processEvent(event, options) {
           try {
-            if (event.type === "StatisticsRequested" /* StatisticsRequested */ || event.type === "ChainPerformanceRequested" /* ChainPerformanceRequested */ || event.type === "MyWatcherStatsRequested" /* MyWatcherStatsRequested */ || event.type === "RequestInputsDownload" /* RequestInputsDownload */ || event.type === "ReportsRequested" /* ReportsRequested */ || event.type === "WatcherStatsRequested" /* WatcherStatsRequested */ || event.type === "EventsRequested" /* EventsRequested */) {
+            if (event.type === "StatisticsRequested" /* StatisticsRequested */ || event.type === "ChainPerformanceRequested" /* ChainPerformanceRequested */ || event.type === "MyWatcherStatsRequested" /* MyWatcherStatsRequested */ || event.type === "RequestInputsDownload" /* RequestInputsDownload */ || event.type === "ReportsRequested" /* ReportsRequested */ || event.type === "WatcherStatsRequested" /* WatcherStatsRequested */ || event.type === "EventsRequested" /* EventsRequested */ || event.type === "AllWatchersDataRequested" /* AllWatchersDataRequested */) {
               if (!this.services) {
                 this.services = await createServices(this.eventSender, this.storageService, this.serviceProfile, this.urlConfigs);
               }
@@ -33055,6 +33071,9 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                   break;
                 case "EventsRequested" /* EventsRequested */:
                   await this.processEventsRequested(this.services);
+                  break;
+                case "AllWatchersDataRequested" /* AllWatchersDataRequested */:
+                  await this.processAllWatchersDataRequested(this.services);
                   break;
               }
             }
@@ -33123,35 +33142,50 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 });
               }
             }
-          } else {
-            var chainType = event.data;
-            await Promise.all(
-              Object.entries(permitTriggerAddresses).map(async ([_, address]) => {
-                if (address != null) {
-                  let performances2 = await services.reportsDataService.getWatcherPerformanceByChainType();
-                  await this.eventSender?.sendEvent({
-                    type: "ReportsChanged" /* ReportsChanged */,
-                    data: performances2
-                  });
-                  await services.downloadReportsService.downloadForAddress(
-                    address,
-                    services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */)
-                  );
-                  performances2 = await services.reportsDataService.getWatcherPerformanceByChainType();
-                  await this.eventSender?.sendEvent({
-                    type: "ReportsChanged" /* ReportsChanged */,
-                    data: performances2
-                  });
-                }
-              })
-            );
           }
+        }
+        async processAllWatchersDataRequested(services) {
+          const performancesByAddress = await Promise.all(
+            Object.entries(permitTriggerAddresses).map(async ([_, address]) => {
+              if (address != null) {
+                let performances = await services.reportsDataService.getWatcherPerformanceByChainType();
+                await this.eventSender?.sendEvent({
+                  type: "ReportsChanged" /* ReportsChanged */,
+                  data: performances
+                });
+                await services.downloadReportsService.downloadForAddress(
+                  address,
+                  services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */)
+                );
+                performances = await services.reportsDataService.getWatcherPerformanceByChainType();
+                await this.eventSender?.sendEvent({
+                  type: "ReportsChanged" /* ReportsChanged */,
+                  data: performances
+                });
+                return performances;
+              }
+              return void 0;
+            })
+          );
+          const watcherAddresses = [
+            ...new Set(
+              performancesByAddress.flatMap(
+                (performances) => Object.values(performances?.watcherPerformances ?? {})
+              ).flatMap((performanceByMonth) => Object.values(performanceByMonth)).flatMap(
+                (addressStats) => addressStats.map((stat) => stat.address?.address)
+              ).filter(
+                (address) => address !== void 0 && address !== ""
+              )
+            )
+          ];
+          await this.processStatisticsForAddresses(services, watcherAddresses);
+          await this.processMyWatcherStatsRequestedForAddresses(watcherAddresses, services);
         }
         async processRequestInputsDownload(event, services) {
           console.log(
             "Rosen service worker received RequestInputsDownload initiating syncing of data by downloading from blockchain, event.data: " + event.data
           );
-          var inputs = await services.dataService.getSortedInputs();
+          var inputs = await services.rewardDataService.getSortedInputs();
           const addressCharts = await services.chartService.getAddressCharts(
             inputs
           );
@@ -33176,12 +33210,24 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           console.log(
             "Rosen service worker received StatisticsScreenLoaded initiating syncing of data by downloading from blockchain"
           );
-          const inputs = await services.dataService.getSortedInputs();
+          const inputs = await services.rewardDataService.getSortedInputs();
           await this.eventSender?.sendEvent({
             type: "InputsChanged" /* InputsChanged */,
             data: inputs
           });
           await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
+          await services.rewardDataService.sendUpdateEvents();
+        }
+        async processStatisticsForAddresses(services, addresses) {
+          console.log(
+            "Rosen service worker received StatisticsScreenLoaded initiating syncing of data by downloading from blockchain"
+          );
+          const inputs = await services.rewardDataService.getSortedInputs();
+          await this.eventSender?.sendEvent({
+            type: "InputsChanged" /* InputsChanged */,
+            data: inputs
+          });
+          await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */), addresses);
         }
         async processChainPerformanceRequested(services) {
           console.log("Rosen service worker received PerformanceScreenLoaded");
@@ -33195,6 +33241,9 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
         }
         async processMyWatcherStatsRequested(event, services) {
           const { addresses } = event.data;
+          await this.processMyWatcherStatsRequestedForAddresses(addresses, services);
+        }
+        async processMyWatcherStatsRequestedForAddresses(addresses, services) {
           console.log(
             "Rosen service worker received MyWatcherStatsRequested initiating syncing of data by downloading from blockchain"
           );
@@ -33376,6 +33425,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             ["StatisticsRequested" /* StatisticsRequested */]: new Subject(),
             ["MyWatcherStatsRequested" /* MyWatcherStatsRequested */]: new Subject(),
             ["PermitsChanged" /* PermitsChanged */]: new Subject(),
+            ["AllWatchersDataRequested" /* AllWatchersDataRequested */]: new Subject(),
             ["ChainPerformanceRequested" /* ChainPerformanceRequested */]: new Subject(),
             ["RequestInputsDownload" /* RequestInputsDownload */]: new Subject(),
             ["AddressChartChanged" /* AddressChartChanged */]: new Subject(),
@@ -33392,7 +33442,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             ["RefreshPermits" /* RefreshPermits */]: new Subject(),
             ["AddressPermitsDownloaded" /* AddressPermitsDownloaded */]: new Subject(),
             ["MyWatcherStatsRequestFinished" /* MyWatcherStatsRequestFinished */]: new Subject(),
-            ["ALLReportsDataAvailable" /* ALLReportsDataAvailable */]: new Subject(),
+            ["ALLReportsDataAvailable" /* AllReportsDataAvailable */]: new Subject(),
             ["AllEventsAvaialble" /* AllEventsAvailable */]: new Subject(),
             ["EventsRequested" /* EventsRequested */]: new Subject(),
             ["EventsChanged" /* EventsChanged */]: new Subject()

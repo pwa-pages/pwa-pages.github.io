@@ -98,8 +98,8 @@ const getWatchersStatsTool =
 const getChainPerfTool =
   new ChainPerfStatsTool(eventService);
 
-  const getAddressPerformanceTool =
-    new GetAddressStatisticsTool(eventService);
+const getAddressPerformanceTool =
+  new GetAddressStatisticsTool(eventService);
 
 const getMyWatcherStatsTool =
   new GetMyWatcherStatsTool(eventService);
@@ -128,32 +128,37 @@ function createRosenMcpServer(): McpServer {
 }
 
 
-async function initializeServices(): Promise<void> {
-
-
-  processEventService.processEvent({
-      type: EventType.ReportsRequested
-    });
-
-  processEventService.processEvent({
+async function sendRequestEvents(): Promise<void> {
+  await processEventService.processEvent({
+    type: EventType.AllWatchersDataRequested
+  });
+  await processEventService.processEvent({
     data: null,
     type: EventType.ChainPerformanceRequested
   });
-
-  
-  processEventService.processEvent({
+  await processEventService.processEvent({
     data: null,
     type: EventType.WatcherStatsRequested
   });
-
-  processEventService.processEvent({
+  await processEventService.processEvent({
     data: null,
     type: EventType.EventsRequested
   });
-  
+}
 
+let sendingRequestEvents = false;
 
+async function refreshRequestEvents(): Promise<void> {
+  if (sendingRequestEvents) {
+    return;
+  }
 
+  sendingRequestEvents = true;
+  try {
+    await sendRequestEvents();
+  } finally {
+    sendingRequestEvents = false;
+  }
 }
 
 // STDIO
@@ -240,7 +245,16 @@ async function main(): Promise<void> {
     startHttp();
   }
 
-  await initializeServices();
+  await refreshRequestEvents();
+  setInterval(() => {
+
+    if (!processEventService.isBusy()) {
+      void refreshRequestEvents().catch((error) => {
+        console.error('Failed to refresh Rosen MCP data:', error);
+      });
+    }
+
+  }, 60_000);
 }
 
 main().catch((error) => {

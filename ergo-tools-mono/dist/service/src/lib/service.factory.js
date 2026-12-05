@@ -32,7 +32,7 @@ async function createServices(eventSender, storageService, serviceProfile, urlCo
         return new download_status_service_1.DownloadStatusService(dataService, storageService);
     };
     const chartService = new chart_service_1.ChartService();
-    const rewardDataService = new reward_data_service_1.RewardDataService(storageService, chartService, eventSender);
+    const rewardDataService = new reward_data_service_1.RewardDataService(storageService, chartService, eventSender, serviceProfile != process_event_service_1.ServiceProfile.MCP);
     const downloadServciceCurrencyRates = new download_service_1.DownloadService(storageService);
     const priceService = new price_service_1.PriceService(downloadServciceCurrencyRates);
     const permitsDataService = new permits_data_service_1.PermitsDataService(storageService);
@@ -59,7 +59,7 @@ async function createServices(eventSender, storageService, serviceProfile, urlCo
     const downloadPerfService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_PerfFullDownloadsBatchSize, constants_1.rs_PerfInitialNDownloads, chainPerformanceDataService, eventSender, downloadStatusChainPerformanceDataService, urlConfigs);
     const downloadEventsService = new transaction_download_service_1.TransactionDownloadService(constants_1.rs_FullDownloadsBatchSize, constants_1.rs_InitialNDownloads, eventsDataService, eventSender, downloadStatusEventsDataService, urlConfigs);
     return {
-        dataService: rewardDataService,
+        rewardDataService: rewardDataService,
         chainPerformanceDataService,
         myWatcherDataService: myWatcherDataService,
         watchersDataService: watchersDataService,

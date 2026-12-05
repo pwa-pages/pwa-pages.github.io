@@ -12,6 +12,7 @@ export declare class TransactionDownloadService<T> {
     private downloadFullSize;
     private downloadInitialSize;
     constructor(downloadFullSize: number, downloadInitialSize: number, dataService: DataService<T>, eventSender: EventSender, downloadStatusServiceContract: DownloadStatusServiceContract | null, urlConfigs: UrlConfigs);
+    isBusy(): boolean;
     getUrlConfig: (key: UrlAction) => {
         isNode: boolean;
         url: string;
@@ -19,7 +20,7 @@ export declare class TransactionDownloadService<T> {
     getDataService(): DataService<T>;
     fetchTransactions(url: string): Promise<FetchTransactionsResponse>;
     downloadTransactions(address: string, offset: number | undefined, limit: number | undefined, urlConfig: UrlConfig): Promise<FetchTransactionsResponse>;
-    downloadForAddresses(urlConfig: UrlConfig): Promise<void>;
+    downloadForAddresses(urlConfig: UrlConfig, addresses?: string[]): Promise<void>;
     private increaseBusyCounter;
     private decreaseBusyCounter;
     downloadAllForAddress(address: string, offset: number, urlConfig: UrlConfig, callback?: () => Promise<void>): Promise<void>;

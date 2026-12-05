@@ -55,7 +55,8 @@ export class ServiceWorkerService {
         eventType == EventType.StatisticsRequested ||
         eventType == EventType.RequestInputsDownload ||
         eventType == EventType.ReportsRequested ||
-        eventType == EventType.EventsRequested
+        eventType == EventType.EventsRequested ||
+        eventType == EventType.AllWatchersDataRequested
       ) {
         console.log(eventData);
 

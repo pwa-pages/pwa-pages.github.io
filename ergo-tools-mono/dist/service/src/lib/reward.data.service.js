@@ -21,10 +21,11 @@ class RewardDataService extends data_service_1.DataService {
         }
         return null;
     }
-    constructor(db, chartService, eventSender) {
+    constructor(db, chartService, eventSender, sendIntermediateUpdateEvents) {
         super(db);
         this.chartService = chartService;
         this.eventSender = eventSender;
+        this.sendIntermediateUpdateEvents = sendIntermediateUpdateEvents;
     }
     getDataType() {
         return 'reward';
@@ -79,6 +80,11 @@ class RewardDataService extends data_service_1.DataService {
             });
         });
         await this.storageService.addData(constants_1.rs_InputsStoreName, tempData);
+        if (this.sendIntermediateUpdateEvents) {
+            await this.sendUpdateEvents();
+        }
+    }
+    async sendUpdateEvents() {
         const inputs = await this.getSortedInputs();
         this.eventSender?.sendEvent({
             type: models_1.EventType.InputsChanged,

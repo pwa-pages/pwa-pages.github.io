@@ -19,7 +19,7 @@ export interface EventSender {
     sendEvent<T>(event: EventPayload<T>): Promise<void>;
 }
 export interface Services {
-    dataService: RewardDataService;
+    rewardDataService: RewardDataService;
     chainPerformanceDataService: ChainPerformanceDataService;
     myWatcherDataService: MyWatcherDataService;
     watchersDataService: WatchersDataService;

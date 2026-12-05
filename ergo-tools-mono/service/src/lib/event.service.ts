@@ -38,6 +38,7 @@ export class EventService {
       [EventType.StatisticsRequested]: new Subject<EventData>(),
       [EventType.MyWatcherStatsRequested]: new Subject<EventData>(),
       [EventType.PermitsChanged]: new Subject<EventData>(),
+      [EventType.AllWatchersDataRequested]: new Subject<EventData>(),
       [EventType.ChainPerformanceRequested]: new Subject<EventData>(),
       [EventType.RequestInputsDownload]: new Subject<EventData>(),
       [EventType.AddressChartChanged]: new Subject<EventData>(),
@@ -58,7 +59,7 @@ export class EventService {
       [EventType.AddressPermitsDownloaded]:
         new Subject<EventData>(),
       [EventType.MyWatcherStatsRequestFinished]: new Subject<EventData>(),
-      [EventType.ALLReportsDataAvailable]: new Subject<EventData>(),
+      [EventType.AllReportsDataAvailable]: new Subject<EventData>(),
       [EventType.AllEventsAvailable]: new Subject<EventData>(),
       [EventType.EventsRequested]: new Subject<EventData>(),
       [EventType.EventsChanged]: new Subject<EventData>()

@@ -16,16 +16,20 @@ export declare class ProcessEventService {
     private urlConfigs;
     services: Services | null;
     constructor(eventSender: EventSender, storageService: IStorageService, serviceProfile: ServiceProfile, urlConfigs?: UrlConfigs);
+    isBusy(): boolean;
     processEvent(event: EventPayload<object>, options?: {
         throwOnError?: boolean;
     }): Promise<void>;
     private processEventsRequested;
     private processWatcherStatsRequested;
     private processReportsRequested;
+    private processAllWatchersDataRequested;
     private processRequestInputsDownload;
     private processStatisticsRequested;
+    private processStatisticsForAddresses;
     private processChainPerformanceRequested;
     private processMyWatcherStatsRequested;
+    private processMyWatcherStatsRequestedForAddresses;
     private extractChainTypes;
     private processActivePermits;
     downloadForChainPermitAddresses(addresses: string[], services: Services): Promise<void>;
