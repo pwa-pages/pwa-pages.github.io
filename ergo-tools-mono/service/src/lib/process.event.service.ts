@@ -152,6 +152,33 @@ export class ProcessEventService {
         }
       }
     }
+    else {
+
+      var chainType = event.data as unknown as string;
+      await Promise.all(
+        Object.entries(permitTriggerAddresses).map(async ([_, address]) => {
+          if (address != null) {
+            let performances = await services.reportsDataService.getWatcherPerformanceByChainType();
+
+            await this.eventSender?.sendEvent({
+              type: EventType.ReportsChanged,
+              data: performances,
+            });
+
+            await services.downloadReportsService.downloadForAddress(
+              address,
+              services.downloadService.getUrlConfig(UrlAction.PermitTriggerTransactions),
+            );
+            performances = await services.reportsDataService.getWatcherPerformanceByChainType();
+
+            await this.eventSender?.sendEvent({
+              type: EventType.ReportsChanged,
+              data: performances,
+            });
+          }
+        }),
+      );
+    }
   }
 
   private async processRequestInputsDownload(

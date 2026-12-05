@@ -117,6 +117,24 @@ class ProcessEventService {
                 }
             }
         }
+        else {
+            var chainType = event.data;
+            await Promise.all(Object.entries(chain_service_1.permitTriggerAddresses).map(async ([_, address]) => {
+                if (address != null) {
+                    let performances = await services.reportsDataService.getWatcherPerformanceByChainType();
+                    await this.eventSender?.sendEvent({
+                        type: models_1.EventType.ReportsChanged,
+                        data: performances,
+                    });
+                    await services.downloadReportsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitTriggerTransactions));
+                    performances = await services.reportsDataService.getWatcherPerformanceByChainType();
+                    await this.eventSender?.sendEvent({
+                        type: models_1.EventType.ReportsChanged,
+                        data: performances,
+                    });
+                }
+            }));
+        }
     }
     async processRequestInputsDownload(event, services) {
         console.log('Rosen service worker received RequestInputsDownload initiating syncing of data by downloading from blockchain, event.data: ' +

@@ -33118,6 +33118,28 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 });
               }
             }
+          } else {
+            var chainType = event.data;
+            await Promise.all(
+              Object.entries(permitTriggerAddresses).map(async ([_, address]) => {
+                if (address != null) {
+                  let performances2 = await services.reportsDataService.getWatcherPerformanceByChainType();
+                  await this.eventSender?.sendEvent({
+                    type: "ReportsChanged" /* ReportsChanged */,
+                    data: performances2
+                  });
+                  await services.downloadReportsService.downloadForAddress(
+                    address,
+                    services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */)
+                  );
+                  performances2 = await services.reportsDataService.getWatcherPerformanceByChainType();
+                  await this.eventSender?.sendEvent({
+                    type: "ReportsChanged" /* ReportsChanged */,
+                    data: performances2
+                  });
+                }
+              })
+            );
           }
         }
         async processRequestInputsDownload(event, services) {

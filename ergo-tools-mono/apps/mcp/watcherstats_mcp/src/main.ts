@@ -131,13 +131,9 @@ function createRosenMcpServer(): McpServer {
 async function initializeServices(): Promise<void> {
 
 
-  for (const c of getActiveChainTypes()) {
-    processEventService.processEvent({
-      data: c as unknown as object,
+  processEventService.processEvent({
       type: EventType.ReportsRequested
     });
-  }
-
 
   processEventService.processEvent({
     data: null,
