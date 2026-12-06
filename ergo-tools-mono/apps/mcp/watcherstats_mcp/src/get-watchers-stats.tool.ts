@@ -2,6 +2,7 @@
 import {
   EventService,
   EventType,
+  ProcessEventService,
   WatchersStats
 } from '@ergo-tools/service';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -11,7 +12,7 @@ import { handleToolError, toolError } from './tool-error.js';
 
 export class GetWatchersStatsTool {
   private watchersStats: WatchersStats | null = null;
-  constructor(eventService: EventService) {
+  constructor(private eventService: EventService) {
     eventService.subscribeToEvent(
       EventType.WatchersStatsChanged,
       (data: WatchersStats) => {

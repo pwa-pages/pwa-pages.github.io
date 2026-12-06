@@ -137,6 +137,7 @@ function createRosenMcpServer(): McpServer {
 
 
 async function sendRequestEvents(): Promise<void> {
+  
   await processEventService.processEvent({
     type: EventType.AllWatchersDataRequested
   });
@@ -152,6 +153,7 @@ async function sendRequestEvents(): Promise<void> {
     data: null,
     type: EventType.EventsRequested
   });
+  
 }
 
 let sendingRequestEvents = false;

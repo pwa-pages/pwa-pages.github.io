@@ -5557,13 +5557,14 @@
           }
           for (const permit of permits) {
             if (!permitInfo.some((p) => p.address == permit.address)) {
+              var permitCount = Math.floor((widSums[permit.wid] - rs_WatcherCollateralRSN(permit.chainType)) / getPermitCost(permit.chainType)) || 0;
               permitInfo.push({
                 address: permit.address,
                 wid: permit.wid,
                 lockedRSN: widSums[permit.wid],
                 activeLockedRSN: 0,
                 chainType: permit.chainType,
-                permitCount: Math.floor((widSums[permit.wid] - rs_WatcherCollateralRSN(permit.chainType)) / getPermitCost(permit.chainType)) || 0,
+                permitCount: permitCount < 0 ? 0 : permitCount,
                 activePermitCount: 0
               });
             }
