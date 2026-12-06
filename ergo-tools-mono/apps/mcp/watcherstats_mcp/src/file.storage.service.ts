@@ -268,15 +268,15 @@ export class FileStorageService implements IStorageService {
       const rows =
         wanted === undefined
           ? database
-              .prepare(
-                'SELECT key, value FROM storage_entries WHERE store_name = ? ORDER BY position',
-              )
-              .all(storeName)
+            .prepare(
+              'SELECT key, value FROM storage_entries WHERE store_name = ? ORDER BY position',
+            )
+            .all(storeName)
           : database
-              .prepare(
-                'SELECT key, value FROM storage_entries WHERE store_name = ? AND key = ? ORDER BY position',
-              )
-              .all(storeName, wanted);
+            .prepare(
+              'SELECT key, value FROM storage_entries WHERE store_name = ? AND key = ? ORDER BY position',
+            )
+            .all(storeName, wanted);
       return rows.map((row) => this.decodeRow(row, storeName) as S);
     });
   }

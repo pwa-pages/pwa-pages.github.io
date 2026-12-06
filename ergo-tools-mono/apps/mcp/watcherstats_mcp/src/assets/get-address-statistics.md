@@ -1,7 +1,9 @@
 # Get Address Statistics
 
-Retrieve the currently cached rewards whose output address matches a watcher
-address.
+Retrieve rewards a watcher earned for providing reports. The tool returns the
+currently cached rewards whose output address matches the watcher's address;
+each amount is a report reward earned by that watcher, not an unspecified
+account balance.
 Optionally provide `startDate` and `endDate` in `YYYY-MM-DD` format to filter
 those rewards by their UTC calendar date. Both date boundaries are inclusive;
 either boundary can be omitted. Without date filters, all cached rewards for the
@@ -12,9 +14,10 @@ requested address are returned.
 The text content is a JSON array of cached rewards. The structured content is
 an object containing the same array in its `rewards` property, as required by
 MCP structured output. An empty array means no rewards are currently cached.
-Each entry contains `inputDate` as an ISO 8601 UTC string and `amount` as a
-number in whole token units. The amount is already normalized using the
-asset's decimal precision; it must not be divided by the decimal factor again.
+Each entry represents a reward earned for providing reports and contains
+`inputDate` as an ISO 8601 UTC string and `amount` as the reward amount in whole
+token units. The amount is already normalized using the asset's decimal
+precision; it must not be divided by the decimal factor again.
 Entries with an invalid date or amount cause an error rather than returning
 incomplete data.
 

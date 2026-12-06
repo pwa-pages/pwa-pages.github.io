@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { ServiceProfile } from '@ergo-tools/service';
+import pino from 'pino';
 
 import {
   CreateProcessEventService,
@@ -31,18 +32,25 @@ import { GetMyWatcherStatsTool } from './get-my-watcher-stats.tool.js';
 import { GetWatcherPerformanceTool } from './get-watcher-performance.tool.js';
 import { GetEventsTool } from './get-events.tool.js';
 
-// Redirect console logs to stderr in stdio mode
-function redirectLogsToStderr(): void {
+const logger = pino(
+  { level: 'debug', name: 'rosen-mcp' },
+  pino.destination({
+    dest: process.env.MCP_TRANSPORT === 'stdio' ? '/tmp/rosen-mcp.log' : 1,
+    sync: true
+  })
+);
+
+function redirectLogsToPino(): void {
   console.log = (...args: unknown[]) => {
-    console.error(...args);
+    logger.info({ args }, 'console.log');
   };
 
   console.info = (...args: unknown[]) => {
-    console.error(...args);
+    logger.info({ args }, 'console.info');
   };
 
   console.debug = (...args: unknown[]) => {
-    console.error(...args);
+    logger.debug({ args }, 'console.debug');
   };
 }
 
@@ -59,7 +67,7 @@ class DirectEventSender implements EventSender {
 
 // Redirect logs before initializing shared services
 if (process.env.MCP_TRANSPORT === 'stdio') {
-  redirectLogsToStderr();
+  redirectLogsToPino();
 }
 
 // Shared services
@@ -232,11 +240,6 @@ async function main(): Promise<void> {
   const mode = process.env.MCP_TRANSPORT === 'stdio'
     ? 'stdio'
     : 'http';
-
-  // Redirect logs in stdio mode
-  if (mode === 'stdio') {
-    redirectLogsToStderr();
-  }
 
   // Start the transport before requesting data.
   if (mode === 'stdio') {
