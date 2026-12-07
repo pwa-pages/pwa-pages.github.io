@@ -3,6 +3,7 @@
   "version": "0.0.2",
   "description": "Watcher Statistics MCP Server",
   "license": "MIT",
+  "type": "module",
   "main": "./main.js",
   "bin": {
     "watcherstats_mcp": "./main.js"
