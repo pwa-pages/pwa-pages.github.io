@@ -1,6 +1,15 @@
 {
-  "name": "watcherstats_mcp",
-  "version": "0.0.1",
+  "name": "@pebblerye/watcherstats_mcp",
+  "version": "0.0.1-beta.0",
+  "description": "Watcher Statistics MCP Server",
+  "license": "MIT",
+  "main": "./main.js",
+  "bin": {
+    "watcherstats_mcp": "./main.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "@angular/compiler": "22.1.6",
     "@angular/core": "22.1.6",
@@ -16,6 +25,5 @@
     "zone.js": "0.16.3"
   },
   "module": "./main.js",
-  "type": "module",
-  "main": "./main.js"
+  "type": "module"
 }

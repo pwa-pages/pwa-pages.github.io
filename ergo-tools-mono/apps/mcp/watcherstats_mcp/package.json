@@ -1,0 +1,13 @@
+{
+  "name": "@pebblerye/watcherstats_mcp",
+  "version": "0.0.1-beta.0",
+  "description": "Watcher Statistics MCP Server",
+  "license": "MIT",
+  "main": "./main.js",
+  "bin": {
+    "watcherstats_mcp": "./main.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
