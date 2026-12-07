@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 export function loadToolDescription(fileName: string): string {
   try {
     return readFileSync(
-      join(__dirname, 'assets', fileName),
+      new URL(`./assets/${fileName}`, import.meta.url),
       'utf8',
     ).trim();
   } catch (error) {
