@@ -32,6 +32,11 @@
             "input": "apps/mcp/telegram_pi/src/assets",
             "glob": "**/*",
             "output": "assets"
+          },
+          {
+            "input": "apps/mcp/telegram_pi/src",
+            "glob": "telegram.md",
+            "output": "."
           }
         ],
         "generatePackageJson": true,
