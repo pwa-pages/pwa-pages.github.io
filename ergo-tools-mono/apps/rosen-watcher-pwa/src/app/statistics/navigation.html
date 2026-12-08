@@ -34,5 +34,13 @@
       </div>
     </a>
   </div>
+  <div [ngClass]="{ 'navbuttons': true, 'active': isEventsActive() }">
+    <a tabindex="0" (click)="navEvents()" (keypress)="navEvents()">
+      <div class="nav-icon">
+        <div class="fas fa-exchange-alt"></div>
+        <div>Events</div>
+      </div>
+    </a>
+  </div>
 </div>
 }

@@ -54,6 +54,12 @@ export class NavigationComponent implements OnInit {
       },
     );
     await this.eventService.subscribeToEvent(
+      EventType.EventsRequested,
+      () => {
+        this.visible = true;
+      },
+    );
+    await this.eventService.subscribeToEvent(
       EventType.SettingsScreenLoaded,
       () => {
         this.visible = false;
@@ -149,6 +155,10 @@ export class NavigationComponent implements OnInit {
     return this.navigationService.currentNavigationIndex == 2;
   }
 
+  isEventsActive(): boolean {
+    return this.navigationService.currentNavigationIndex == 3;
+  }
+
   navRewards(): void {
     this.navigate(0);
   }
@@ -159,6 +169,10 @@ export class NavigationComponent implements OnInit {
 
   navPerformance(): void {
     this.navigate(1);
+  }
+
+  navEvents(): void {
+    this.navigate(3);
   }
 
   public getNavigationItems(): NavigationItem[] {

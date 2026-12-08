@@ -7,6 +7,7 @@ const routes: Routes = [
   { path: 'watchers', component: WatchersComponent },
   { path: 'mywatchers', component: MyWatchersComponent },
   { path: 'watchersperformance', component: WatchersPerformanceComponent },
+  { path: 'events', component: EventsComponent },
   { path: '**', component: StatisticsComponent },
 ];
 
@@ -44,6 +45,7 @@ import {
 import { ChainPerformanceComponent } from './app/statistics/chain.performance.component';
 import { MyWatchersComponent } from './app/statistics/mywatchers.component';
 import { WatchersPerformanceComponent } from './app/statistics/watchers.performance.component';
+import { EventsComponent } from './app/statistics/events.component';
 
 function getScriptFileName(): string {
   const scripts = Array.from(document.querySelectorAll('script')); // Convert NodeList to an array

@@ -4,6 +4,8 @@ import { EventService, EventType } from '@ergo-tools/service';
 
 import { filter } from 'rxjs/operators';
 
+const NAVIGATION_SCREEN_COUNT = 4;
+
 @Injectable({
   providedIn: 'root',
 })
@@ -20,6 +22,7 @@ export class NavigationService {
     this.navigationItems.push({ route: '/statistics' });
     this.navigationItems.push({ route: '/performance' });
     this.navigationItems.push({ route: '/watchers' });
+    this.navigationItems.push({ route: '/events' });
     this.navigationItems.push({ route: '/chainperformance' });
 
     this.router.events
@@ -64,12 +67,12 @@ export class NavigationService {
   }*/
 
   private updateCurrentNavigationIndex(url: string): void {
-    if (url.startsWith('/chainperformance')) {
+    if (url.startsWith('/chainperformance') || url.startsWith('/performance')) {
       this.currentNavigationIndex = 1;
       return;
     }
 
-    if (url.startsWith('/mywatchers')) {
+    if (url.startsWith('/mywatchers') || url.startsWith('/watchersperformance')) {
       this.currentNavigationIndex = 2;
       return;
     }
@@ -101,12 +104,12 @@ export class NavigationService {
 
   public getLeftItem(): NavigationItem {
     return this.navigationItems[
-      (this.currentNavigationIndex - 1 + this.navigationItems.length) % 3
+      (this.currentNavigationIndex - 1 + NAVIGATION_SCREEN_COUNT) % NAVIGATION_SCREEN_COUNT
     ];
   }
 
   public getRightItem(): NavigationItem {
-    return this.navigationItems[(this.currentNavigationIndex + 1) % 3];
+    return this.navigationItems[(this.currentNavigationIndex + 1) % NAVIGATION_SCREEN_COUNT];
   }
 
   public navigate(to: string): void {
@@ -135,8 +138,8 @@ export class NavigationService {
 
   private swapPerformanceItems() {
     const t = this.navigationItems[1];
-    this.navigationItems[1] = this.navigationItems[3];
-    this.navigationItems[3] = t;
+    this.navigationItems[1] = this.navigationItems[4];
+    this.navigationItems[4] = t;
   }
 
   public navigateTo(to: number): NavigationItem {
@@ -145,13 +148,13 @@ export class NavigationService {
   }
 
   public navigateRight(): NavigationItem {
-    const l = 3;
+    const l = NAVIGATION_SCREEN_COUNT;
     this.currentNavigationIndex = (this.currentNavigationIndex + 1) % l;
     return this.getCurrentNavigationItem();
   }
 
   public navigateLeft(): NavigationItem {
-    const l = 3;
+    const l = NAVIGATION_SCREEN_COUNT;
     this.currentNavigationIndex = (this.currentNavigationIndex - 1 + l) % l;
     return this.getCurrentNavigationItem();
   }

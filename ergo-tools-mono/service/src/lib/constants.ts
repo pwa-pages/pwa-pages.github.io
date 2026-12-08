@@ -2,7 +2,7 @@ import { ChainType } from "./chain.service";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const rs_DbName = 'rosenDatabase_1.1.5';
-export const rs_DbVersion = 54;
+export const rs_DbVersion = 55;
 export const rs_DownloadStoreName = 'downloads';
 export const rs_InputsStoreName = 'inputBoxes';
 export const rs_PerfTxStoreName = 'perfTxs';

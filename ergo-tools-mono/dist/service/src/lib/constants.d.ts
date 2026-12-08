@@ -1,6 +1,6 @@
 import { ChainType } from "./chain.service";
 export declare const rs_DbName = "rosenDatabase_1.1.5";
-export declare const rs_DbVersion = 54;
+export declare const rs_DbVersion = 55;
 export declare const rs_DownloadStoreName = "downloads";
 export declare const rs_InputsStoreName = "inputBoxes";
 export declare const rs_PerfTxStoreName = "perfTxs";

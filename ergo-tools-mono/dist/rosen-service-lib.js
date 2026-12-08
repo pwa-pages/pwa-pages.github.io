@@ -238,7 +238,7 @@
       "use strict";
       init_chain_service();
       rs_DbName = "rosenDatabase_1.1.5";
-      rs_DbVersion = 54;
+      rs_DbVersion = 55;
       rs_DownloadStoreName = "downloads";
       rs_InputsStoreName = "inputBoxes";
       rs_PerfTxStoreName = "perfTxs";

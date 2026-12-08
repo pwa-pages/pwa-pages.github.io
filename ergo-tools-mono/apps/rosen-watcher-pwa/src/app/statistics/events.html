@@ -1,0 +1,37 @@
+<div class="headercontainer">
+  <div class="headerblock">
+    Events
+    <div class="header">Bridged</div>
+  </div>
+</div>
+
+<div
+  infiniteScroll
+  [scrollWindow]="false"
+  [infiniteScrollDistance]="2"
+  [infiniteScrollThrottle]="150"
+  (scrolled)="loadMoreEvents()"
+  class="events-container verticalscrollablecontainer"
+>
+  @if (events !== null) {
+    @if (events.length === 0) {
+      <p>No events found.</p>
+    } @else {
+      @for (event of visibleEvents; track event.id) {
+        <article class="event-card">
+          <div class="event-heading">
+            <strong class="event-chains">
+              <span class="chainType event-chain-icon" [ngClass]="event.sourceChain" aria-hidden="true"></span>
+              {{ event.sourceChain }} &rarr;
+              <span class="chainType event-chain-icon" [ngClass]="event.destinationChain" aria-hidden="true"></span>
+              {{ event.destinationChain }}
+            </strong>
+            <time>{{ event.date | date: 'medium' }}</time>
+          </div>
+          <div>Amount: {{ event.amount | number: '1.0-20' }} {{ event.tokenName || event.sourceTokenId }}</div>
+          <div>Value: {{ event.amountUSD | number: '1.2-2' }} USD / {{ event.amountEUR | number: '1.2-2' }} EUR</div>
+        </article>
+      }
+    }
+  }
+</div>
