@@ -17,4 +17,4 @@ export npm_config_prefer_online=true
 : "${TELEGRAM_ALLOWED_CHAT_IDS:?Missing Telegram chat IDs}"
 
 pi --no-builtin-tools \
-  -e npm:@pebblerye/telegram_pi@0.0.1-beta.3
+  -e npm:@pebblerye/telegram_pi@beta
