@@ -49,3 +49,5 @@ exactly 2 decimal places.
 ## Data limitations
 
 - The tool returns an error if no event data has been received.
+- A failed initial refresh with no cached events is reported as unavailable;
+  existing snapshots remain available if a later refresh fails.

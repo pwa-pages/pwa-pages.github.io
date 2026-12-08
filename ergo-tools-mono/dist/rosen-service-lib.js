@@ -9697,6 +9697,7 @@
         }
         async downloadForAddress(address, urlConfig, callback, options) {
           this.increaseBusyCounter(address);
+          let failed = false;
           try {
             const result = await this.downloadTransactions(
               address,
@@ -9735,18 +9736,19 @@
                 urlConfig,
                 callback
               );
-              return this.dataService.getData();
+              return await this.dataService.getData();
             } else {
               await this.dataService.allDataAvailable(address);
             }
           } catch (e) {
+            failed = true;
             console.error(e);
             if (options?.throwOnError) {
               throw e;
             }
           } finally {
             this.decreaseBusyCounter(address);
-            this.dataService.purgeData();
+            if (!failed) await this.dataService.purgeData();
           }
           return null;
         }
@@ -32723,7 +32725,10 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             ];
             conversions.forEach(({ amount, from: from2, callback }) => {
               const conversion = this.priceService.convert(amount, from2, currency ?? "");
-              (completions ? this.trackCompletion(conversion, completions) : conversion).subscribe(callback);
+              (completions ? this.trackCompletion(conversion, completions) : conversion).subscribe({
+                next: callback,
+                error: (error) => console.error("Failed to convert watcher currency:", error)
+              });
             });
           });
         }
@@ -32771,10 +32776,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           await this.currencyUpdate(chainType, completions);
         }
         async currencyUpdate(chainType, completions) {
-          Object.values(Currency).forEach((currency) => {
-            this.watchersStats.watchersAmountsPerCurrency[currency].watcherValue = 0;
-            this.watchersStats.watchersAmountsPerCurrency[currency].permitValue = 0;
-          });
           this.convertCurrencies(chainType, completions);
           this.updateTotalLocked();
           Object.values(Currency).forEach((currency) => {
@@ -32793,23 +32794,14 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           var a = new Address(address, null);
           console.log(`Downloading balance for address: ${a.largeAddressForDisplay}`);
           return this.downloadService.downloadBalance(address).pipe(
-            map((data) => {
-              if (data.tokens) {
-                const tokenData = data.tokens.find(
-                  (token) => tokenId && token.tokenId === tokenId || tokenName && token.name === tokenName
-                );
-                if (tokenData) {
-                  tokenData.amount /= getPermitCost(chainType) * Math.pow(10, tokenData.decimals);
-                  tokenData.amount = Math.floor(tokenData.amount);
-                }
-              }
-              return data;
-            })
-          ).pipe(
             map((result) => {
-              return result.tokens.find(
-                (token) => tokenId && token.tokenId === tokenId || tokenName && token.name === tokenName
+              const token = result.tokens.find(
+                (token2) => tokenId && token2.tokenId === tokenId || tokenName && token2.name === tokenName
               );
+              return token && {
+                ...token,
+                amount: Math.floor(token.amount / (getPermitCost(chainType) * Math.pow(10, token.decimals)))
+              };
             })
           );
         }
@@ -32834,38 +32826,63 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           return this.downloadPermitInfo(address, null, chainTypeTokens[chainType], chainType);
         }
         async download() {
-          this.eventSender.sendEvent({ type: "StartFullDownload" /* StartFullDownload */, data: watcherStatsEventIdentifier });
+          await this.eventSender.sendEvent({ type: "StartFullDownload" /* StartFullDownload */, data: watcherStatsEventIdentifier });
           const balanceCompletions = [];
           const conversionCompletions = [];
           getChainTypes().forEach((c) => {
-            this.trackCompletion(this.getTriggerPermitsInfo(c), balanceCompletions).pipe(map((permitsInfo) => permitsInfo?.amount)).subscribe(async (amount) => {
-              this.watchersStats.triggerPermitCount[c] = amount;
-              await this.setLockedAmounts(c, conversionCompletions);
-            });
-            this.trackCompletion(this.getBulkPermitsInfo(c), balanceCompletions).pipe(map((permitsInfo) => permitsInfo?.amount)).subscribe(async (amount) => {
-              this.watchersStats.bulkPermitCount[c] = amount;
-              await this.setLockedAmounts(c, conversionCompletions);
-            });
-          });
-          const watcherInfo$ = this.trackCompletion(this.getWatchersInfo(), balanceCompletions);
-          watcherInfo$.pipe(
-            map((watcherInfo) => {
-              getChainTypes().forEach(async (c) => {
-                const amount = watcherInfo.tokens.find(
-                  (token) => token.name === chainTypeWatcherIdentifier[c]
-                )?.amount ?? 0;
-                this.watchersStats.chainWatcherCount[c] = amount;
-                await this.setLockedAmounts(c, conversionCompletions);
+            if (permitTriggerAddresses[c]) {
+              this.trackCompletion(this.getTriggerPermitsInfo(c).pipe(
+                concatMap(async (permitsInfo) => {
+                  this.watchersStats.triggerPermitCount[c] = permitsInfo?.amount;
+                  await this.setLockedAmounts(c, conversionCompletions);
+                })
+              ), balanceCompletions).subscribe({
+                error: (error) => console.error(`Failed to download trigger permits for ${c}:`, error)
               });
-            })
-          ).subscribe();
+            }
+            if (permitBulkAddresses[c]) {
+              this.trackCompletion(this.getBulkPermitsInfo(c).pipe(
+                concatMap(async (permitsInfo) => {
+                  this.watchersStats.bulkPermitCount[c] = permitsInfo?.amount;
+                  await this.setLockedAmounts(c, conversionCompletions);
+                })
+              ), balanceCompletions).subscribe({
+                error: (error) => console.error(`Failed to download bulk permits for ${c}:`, error)
+              });
+            }
+          });
+          this.trackCompletion(
+            this.getWatchersInfo().pipe(
+              concatMap(async (watcherInfo) => {
+                const results = await Promise.allSettled(getChainTypes().map(async (c) => {
+                  const amount = watcherInfo.tokens.find(
+                    (token) => token.name === chainTypeWatcherIdentifier[c]
+                  )?.amount ?? 0;
+                  this.watchersStats.chainWatcherCount[c] = amount;
+                  await this.setLockedAmounts(c, conversionCompletions);
+                }));
+                const failures = results.filter((result) => result.status === "rejected");
+                if (failures.length > 0) {
+                  throw new AggregateError(failures.map((failure) => failure.reason), "Failed to update watcher balances");
+                }
+              })
+            ),
+            balanceCompletions
+          ).subscribe({
+            error: (error) => console.error("Failed to download watcher balances:", error)
+          });
           getChainTypes().forEach((c) => {
-            this.trackCompletion(this.getPermitsInfo(c), balanceCompletions).pipe(map((permitsInfo) => permitsInfo?.amount)).subscribe(async (amount) => {
-              this.watchersStats.chainPermitCount[c] = amount;
-              await this.setLockedAmounts(c, conversionCompletions);
+            if (!permitAddresses[c]) return;
+            this.trackCompletion(this.getPermitsInfo(c).pipe(
+              concatMap(async (permitsInfo) => {
+                this.watchersStats.chainPermitCount[c] = permitsInfo?.amount;
+                await this.setLockedAmounts(c, conversionCompletions);
+              })
+            ), balanceCompletions).subscribe({
+              error: (error) => console.error(`Failed to download permits for ${c}:`, error)
             });
           });
-          void Promise.all(balanceCompletions).then(() => Promise.all(conversionCompletions)).then(() => this.eventSender.sendEvent({ type: "EndFullDownload" /* EndFullDownload */, data: watcherStatsEventIdentifier }));
+          void Promise.all(balanceCompletions).then(() => Promise.all(conversionCompletions)).then(() => this.eventSender.sendEvent({ type: "EndFullDownload" /* EndFullDownload */, data: watcherStatsEventIdentifier })).catch((error) => console.error("Failed to finish watcher statistics download:", error));
           return this.watchersStatsSignal;
         }
       };
@@ -33089,8 +33106,9 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           }
         }
         async processEventsRequested(services) {
-          const sendEventsChanged = async () => {
+          const sendEventsChanged = async (includeEmpty = false) => {
             const events = await services.eventsDataService.getData();
+            if (!includeEmpty && (!events || events.length === 0)) return;
             await this.eventSender.sendEvent({
               type: "EventsChanged" /* EventsChanged */,
               data: events
@@ -33104,7 +33122,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             addresses.map((address) => services.downloadEventsService.downloadForAddress(
               address,
               services.downloadService.getUrlConfig("permitBulkTransactions" /* PermitBulkTransactions */),
-              sendEventsChanged,
+              () => sendEventsChanged(),
               { throwOnError: true }
             ))
           );
@@ -33112,7 +33130,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           if (failures.length > 0) {
             throw new AggregateError(failures.map((failure) => failure.reason), "Failed to download events for one or more bulk addresses");
           }
-          await sendEventsChanged();
+          await sendEventsChanged(true);
         }
         async processWatcherStatsRequested(services) {
           console.log(
@@ -33476,14 +33494,20 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           console.log(
             `Subscribing to event: ${eventType} with id: ${id}`
           );
-          const subscription = this.eventSubscriptions[eventType].asObservable().subscribe(async (...eventData) => {
-            if (this.ngZone) {
-              await this.ngZone.run(
-                () => callback(...eventData)
+          const subscription = this.eventSubscriptions[eventType].asObservable().subscribe({
+            next: (...eventData) => {
+              const invoke = async () => {
+                if (this.ngZone) {
+                  await this.ngZone.run(() => callback(...eventData));
+                } else {
+                  await callback(...eventData);
+                }
+              };
+              void invoke().catch(
+                (error) => console.error(`Error handling event ${eventType}:`, error)
               );
-            } else {
-              await callback(...eventData);
-            }
+            },
+            error: (error) => console.error(`Error observing event ${eventType}:`, error)
           });
           if (!this.eventSubscriptionsById[id]) {
             this.eventSubscriptionsById[id] = [];

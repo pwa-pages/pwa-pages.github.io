@@ -85,8 +85,10 @@ class ProcessEventService {
         }
     }
     async processEventsRequested(services) {
-        const sendEventsChanged = async () => {
+        const sendEventsChanged = async (includeEmpty = false) => {
             const events = await services.eventsDataService.getData();
+            if (!includeEmpty && (!events || events.length === 0))
+                return;
             await this.eventSender.sendEvent({
                 type: models_1.EventType.EventsChanged,
                 data: events,
@@ -94,12 +96,12 @@ class ProcessEventService {
         };
         await sendEventsChanged();
         const addresses = [...new Set(Object.values(chain_service_1.permitBulkAddresses).filter((address) => !!address))];
-        const results = await Promise.allSettled(addresses.map((address) => services.downloadEventsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitBulkTransactions), sendEventsChanged, { throwOnError: true })));
+        const results = await Promise.allSettled(addresses.map((address) => services.downloadEventsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitBulkTransactions), () => sendEventsChanged(), { throwOnError: true })));
         const failures = results.filter((result) => result.status === 'rejected');
         if (failures.length > 0) {
             throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
         }
-        await sendEventsChanged();
+        await sendEventsChanged(true);
     }
     async processWatcherStatsRequested(services) {
         console.log('Rosen service worker received WatcherStatsRequested initiating syncing of data by downloading from blockchain');

@@ -386,6 +386,9 @@ if report downloads fail. The tool does not request a refresh.
 Returns cached bridge event/transaction data. It removes the event `id`,
 source and destination addresses, and source and destination token IDs from
 each returned event.
+If the initial refresh fails and there are no cached events, the tool reports
+that events are unavailable rather than returning an empty result. Existing
+snapshots remain available during later refresh failures.
 
 | Parameter | Type and validation | Required |
 |---|---|---|

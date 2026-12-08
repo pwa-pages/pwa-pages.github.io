@@ -238,6 +238,7 @@ export class TransactionDownloadService<T> {
     options?: { throwOnError?: boolean },
   ): Promise<T[] | null> {
     this.increaseBusyCounter(address);
+    let failed = false;
 
     try {
       const result: FetchTransactionsResponse = await this.downloadTransactions(
@@ -291,19 +292,20 @@ export class TransactionDownloadService<T> {
           urlConfig,
           callback,
         );
-        return this.dataService.getData();
+        return await this.dataService.getData();
       }
       else{
         await this.dataService.allDataAvailable(address);
       }
     } catch (e) {
+      failed = true;
       console.error(e);
       if (options?.throwOnError) {
         throw e;
       }
     } finally {
       this.decreaseBusyCounter(address);
-      this.dataService.purgeData();
+      if (!failed) await this.dataService.purgeData();
     }
     return null;
   }

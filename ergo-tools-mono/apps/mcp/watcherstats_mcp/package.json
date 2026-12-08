@@ -1,6 +1,6 @@
 {
   "name": "@pebblerye/watcherstats_mcp",
-  "version": "0.0.3",
+  "version": "0.0.5",
   "description": "Watcher Statistics MCP Server",
   "license": "MIT",
   "type": "module",

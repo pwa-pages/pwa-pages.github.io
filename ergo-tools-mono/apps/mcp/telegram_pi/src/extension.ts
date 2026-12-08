@@ -230,6 +230,8 @@ export default function telegramExtension(pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async () => {
+    // Block new requests immediately, before any await.
+    connected = false;
     context = undefined;
 
     const fail = failRequest;
@@ -239,14 +241,26 @@ export default function telegramExtension(pi: ExtensionAPI) {
 
     fail?.(new Error("Pi session shut down"));
 
-    if (connected) {
+    logError("Shutdown started", undefined);
+
+    // Closing is safe on a partially initialized client and is idempotent;
+    // it also reaps a transport whose connect() is still pending.
+    try {
       await client.close();
+      logError("MCP client closed", undefined);
+    } catch (error) {
+      logError("MCP client close failed", error);
     }
 
-    connected = false;
-
-    if (bot.isRunning()) {
-      await bot.stop();
+    try {
+      if (bot.isRunning()) {
+        await bot.stop();
+      }
+      logError("Telegram bot stopped", undefined);
+    } catch (error) {
+      logError("Telegram bot stop failed", error);
     }
+
+    logError("Shutdown complete", undefined);
   });
 }

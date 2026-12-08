@@ -1,5 +1,5 @@
 import { Signal, signal } from '@angular/core';
-import { finalize, map } from 'rxjs/operators';
+import { concatMap, finalize, map } from 'rxjs/operators';
 import { Observable } from 'rxjs';
 import { PriceService } from './price.service';
 import { DownloadService, EventSender } from '.';
@@ -118,7 +118,10 @@ export class WatchersDataService {
       conversions.forEach(({ amount, from, callback }) => {
         const conversion = this.priceService.convert(amount, from, currency ?? '');
         (completions ? this.trackCompletion(conversion, completions) : conversion)
-          .subscribe(callback);
+          .subscribe({
+            next: callback,
+            error: (error) => console.error('Failed to convert watcher currency:', error),
+          });
       });
     });
   }
@@ -185,11 +188,6 @@ export class WatchersDataService {
   }
 
   async currencyUpdate(chainType: ChainType, completions?: Promise<void>[]): Promise<void> {
-    Object.values(Currency).forEach((currency) => {
-      this.watchersStats.watchersAmountsPerCurrency[currency].watcherValue = 0;
-      this.watchersStats.watchersAmountsPerCurrency[currency].permitValue = 0;
-    });
-
     this.convertCurrencies(chainType, completions);
     this.updateTotalLocked();
 
@@ -222,35 +220,19 @@ export class WatchersDataService {
 
     console.log(`Downloading balance for address: ${a.largeAddressForDisplay}`);
 
-    return this.downloadService
-      .downloadBalance(address)
-      .pipe(
-        map((data: { tokens: Token[] }) => {
-          if (data.tokens) {
-            const tokenData = data.tokens.find(
-              (token: Token) =>
-                (tokenId && token.tokenId === tokenId) ||
-                (tokenName && token.name === tokenName),
-            );
-
-            if (tokenData) {
-              tokenData.amount /=
-                getPermitCost(chainType) * Math.pow(10, tokenData.decimals);
-              tokenData.amount = Math.floor(tokenData.amount);
-            }
-          }
-          return data;
-        }),
-      )
-      .pipe(
-        map((result) => {
-          return result.tokens.find(
-            (token: Token) =>
-              (tokenId && token.tokenId === tokenId) ||
-              (tokenName && token.name === tokenName),
-          );
-        }),
-      );
+    return this.downloadService.downloadBalance(address).pipe(
+      map((result) => {
+        const token = result.tokens.find(
+          (token: Token) =>
+            (tokenId && token.tokenId === tokenId) ||
+            (tokenName && token.name === tokenName),
+        );
+        return token && {
+          ...token,
+          amount: Math.floor(token.amount / (getPermitCost(chainType) * Math.pow(10, token.decimals))),
+        };
+      }),
+    );
   }
 
   getTriggerPermitsInfo(chainType: string): Observable<Token | undefined> {
@@ -280,59 +262,73 @@ export class WatchersDataService {
 
   async download(): Promise<Signal<WatchersStats>> {
 
-    this.eventSender.sendEvent({ type: EventType.StartFullDownload, data: watcherStatsEventIdentifier });
+    await this.eventSender.sendEvent({ type: EventType.StartFullDownload, data: watcherStatsEventIdentifier });
 
     const balanceCompletions: Promise<void>[] = [];
     const conversionCompletions: Promise<void>[] = [];
 
     getChainTypes().forEach((c) => {
-      this.trackCompletion(this.getTriggerPermitsInfo(c), balanceCompletions)
-        .pipe(map((permitsInfo) => permitsInfo?.amount))
-        .subscribe(async (amount) => {
-          this.watchersStats.triggerPermitCount[c] = amount;
-          await this.setLockedAmounts(c as ChainType, conversionCompletions);
+      if (permitTriggerAddresses[c as ChainType]) {
+        this.trackCompletion(this.getTriggerPermitsInfo(c).pipe(
+          concatMap(async (permitsInfo) => {
+            this.watchersStats.triggerPermitCount[c] = permitsInfo?.amount;
+            await this.setLockedAmounts(c as ChainType, conversionCompletions);
+          }),
+        ), balanceCompletions).subscribe({
+          error: (error) => console.error(`Failed to download trigger permits for ${c}:`, error),
         });
+      }
 
-      this.trackCompletion(this.getBulkPermitsInfo(c), balanceCompletions)
-        .pipe(map((permitsInfo) => permitsInfo?.amount))
-        .subscribe(async (amount) => {
-          this.watchersStats.bulkPermitCount[c] = amount;
-          await this.setLockedAmounts(c as ChainType, conversionCompletions);
+      if (permitBulkAddresses[c as ChainType]) {
+        this.trackCompletion(this.getBulkPermitsInfo(c).pipe(
+          concatMap(async (permitsInfo) => {
+            this.watchersStats.bulkPermitCount[c] = permitsInfo?.amount;
+            await this.setLockedAmounts(c as ChainType, conversionCompletions);
+          }),
+        ), balanceCompletions).subscribe({
+          error: (error) => console.error(`Failed to download bulk permits for ${c}:`, error),
         });
-
-
+      }
     });
 
-    const watcherInfo$ = this.trackCompletion(this.getWatchersInfo(), balanceCompletions);
-
-    watcherInfo$
-      .pipe(
-        map((watcherInfo) => {
-          getChainTypes().forEach(async (c) => {
+    this.trackCompletion(
+      this.getWatchersInfo().pipe(
+        concatMap(async (watcherInfo) => {
+          const results = await Promise.allSettled(getChainTypes().map(async (c) => {
             const amount =
               watcherInfo.tokens.find(
                 (token: Token) => token.name === chainTypeWatcherIdentifier[c],
               )?.amount ?? 0;
             this.watchersStats.chainWatcherCount[c] = amount;
             await this.setLockedAmounts(c as ChainType, conversionCompletions);
-          });
+          }));
+          const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+          if (failures.length > 0) {
+            throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to update watcher balances');
+          }
         }),
-      )
-      .subscribe();
+      ), balanceCompletions,
+    ).subscribe({
+      error: (error) => console.error('Failed to download watcher balances:', error),
+    });
 
     getChainTypes().forEach((c) => {
-      this.trackCompletion(this.getPermitsInfo(c), balanceCompletions)
-        .pipe(map((permitsInfo) => permitsInfo?.amount))
-        .subscribe(async (amount) => {
-          this.watchersStats.chainPermitCount[c] = amount;
+      if (!permitAddresses[c as ChainType]) return;
+      this.trackCompletion(this.getPermitsInfo(c).pipe(
+        concatMap(async (permitsInfo) => {
+          this.watchersStats.chainPermitCount[c] = permitsInfo?.amount;
           await this.setLockedAmounts(c as ChainType, conversionCompletions);
-        });
+        }),
+      ), balanceCompletions).subscribe({
+        error: (error) => console.error(`Failed to download permits for ${c}:`, error),
+      });
     });
 
     // Balance emissions can start more conversion requests, so collect those first.
     void Promise.all(balanceCompletions)
       .then(() => Promise.all(conversionCompletions))
-      .then(() => this.eventSender.sendEvent({ type: EventType.EndFullDownload, data: watcherStatsEventIdentifier }));
+      .then(() => this.eventSender.sendEvent({ type: EventType.EndFullDownload, data: watcherStatsEventIdentifier }))
+      .catch((error) => console.error('Failed to finish watcher statistics download:', error));
 
     return this.watchersStatsSignal;
   }

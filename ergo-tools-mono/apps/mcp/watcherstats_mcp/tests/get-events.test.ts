@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { EventService, EventType } from '@ergo-tools/service';
+import { createServices, DownloadService, EventService, EventType, MemoryStorageService, ProcessEventService, ServiceProfile } from '@ergo-tools/service';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -29,6 +29,41 @@ test('returns cached snapshots without waiting for completion', async (t) => {
   await events.sendEventWithData(EventType.EventsChanged, [{ id: 'cached', amount: 1 }]);
   assert.deepEqual((await call()).structuredContent, { events: [{ amount: 1 }] });
   await events.sendEventWithData(EventType.EventsChanged, []);
+  assert.deepEqual((await call()).structuredContent, { events: [] });
+});
+
+test('outages do not publish empty events and the tool recovers', async (t) => {
+  const { events, client } = await setup(t);
+  t.mock.method(console, 'error', () => {});
+  const sender = { sendEvent: async <T>(event: { type: EventType; data?: T }) => {
+    await events.sendEventWithData(event.type, event.data as object);
+  } };
+  const storage = new MemoryStorageService();
+  const processor = new ProcessEventService(sender, storage, ServiceProfile.MCP);
+  const services = await createServices(sender, storage, ServiceProfile.MCP);
+  processor.services = services;
+  const download = new DownloadService(storage);
+  services.eventsDataService.getData = async () => [];
+  services.downloadEventsService.downloadForAddress = async () => {
+    await download.download('https://example.test/events');
+    return null;
+  };
+  const call = () => client.callTool({ name: 'get_events', arguments: {} });
+
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  await assert.rejects(processor.processEvent({ type: EventType.EventsRequested }, { throwOnError: true }), /Failed to download events/);
+  assert.equal((await call()).isError, true);
+
+  fetchMock.mock.mockImplementation(async () => { throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }); });
+  await assert.rejects(processor.processEvent({ type: EventType.EventsRequested }, { throwOnError: true }), /Failed to download events/);
+  assert.equal((await call()).isError, true);
+
+  await events.sendEventWithData(EventType.EventsChanged, [{ id: 'cached', amount: 5 }]);
+  await assert.rejects(processor.processEvent({ type: EventType.EventsRequested }, { throwOnError: true }), /Failed to download events/);
+  assert.deepEqual((await call()).structuredContent, { events: [{ amount: 5 }] });
+
+  fetchMock.mock.mockImplementation(async () => Response.json({ ok: true }));
+  await processor.processEvent({ type: EventType.EventsRequested }, { throwOnError: true });
   assert.deepEqual((await call()).structuredContent, { events: [] });
 });
 

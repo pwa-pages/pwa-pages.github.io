@@ -93,8 +93,9 @@ export class ProcessEventService {
   }
 
   private async processEventsRequested(services: Services) {
-    const sendEventsChanged = async () => {
+    const sendEventsChanged = async (includeEmpty = false) => {
       const events = await services.eventsDataService.getData();
+      if (!includeEmpty && (!events || events.length === 0)) return;
       await this.eventSender.sendEvent({
         type: EventType.EventsChanged,
         data: events,
@@ -109,7 +110,7 @@ export class ProcessEventService {
       addresses.map((address) => services.downloadEventsService.downloadForAddress(
         address,
         services.downloadService.getUrlConfig(UrlAction.PermitBulkTransactions),
-        sendEventsChanged,
+        () => sendEventsChanged(),
         { throwOnError: true },
       )),
     );
@@ -117,7 +118,7 @@ export class ProcessEventService {
     if (failures.length > 0) {
       throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
     }
-    await sendEventsChanged();
+    await sendEventsChanged(true);
   }
 
 

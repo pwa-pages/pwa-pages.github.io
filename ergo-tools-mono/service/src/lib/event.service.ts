@@ -119,16 +119,20 @@ export class EventService {
     const subscription =
       this.eventSubscriptions[eventType]
         .asObservable()
-        .subscribe(async (...eventData) => {
-          if (this.ngZone) {
-            await this.ngZone.run(() =>
-              callback(...eventData),
+        .subscribe({
+          next: (...eventData) => {
+            const invoke = async () => {
+              if (this.ngZone) {
+                await this.ngZone.run(() => callback(...eventData));
+              } else {
+                await callback(...eventData);
+              }
+            };
+            void invoke().catch((error) =>
+              console.error(`Error handling event ${eventType}:`, error),
             );
-          } else {
-            await callback(...eventData);
-          }
-
-
+          },
+          error: (error) => console.error(`Error observing event ${eventType}:`, error),
         });
 
     if (!this.eventSubscriptionsById[id]) {

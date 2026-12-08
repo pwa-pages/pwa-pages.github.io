@@ -164,6 +164,7 @@ class TransactionDownloadService {
     }
     async downloadForAddress(address, urlConfig, callback, options) {
         this.increaseBusyCounter(address);
+        let failed = false;
         try {
             const result = await this.downloadTransactions(address, 0, this.downloadInitialSize, urlConfig);
             const itemsz = result.transactions.length;
@@ -191,13 +192,14 @@ class TransactionDownloadService {
                 await this.downloadStatusServiceContract?.setDownloadStatus(address, 'false');
                 console.log(`Downloading all tx's for : ${a.largeAddressForDisplay}`);
                 await this.downloadAllForAddress(address, 0, urlConfig, callback);
-                return this.dataService.getData();
+                return await this.dataService.getData();
             }
             else {
                 await this.dataService.allDataAvailable(address);
             }
         }
         catch (e) {
+            failed = true;
             console.error(e);
             if (options?.throwOnError) {
                 throw e;
@@ -205,7 +207,8 @@ class TransactionDownloadService {
         }
         finally {
             this.decreaseBusyCounter(address);
-            this.dataService.purgeData();
+            if (!failed)
+                await this.dataService.purgeData();
         }
         return null;
     }

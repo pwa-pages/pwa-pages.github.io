@@ -1,6 +1,6 @@
 {
   "name": "@pebblerye/telegram_pi",
-  "version": "0.0.4-beta.1",
+  "version": "0.0.5",
   "description": "Telegram extension for Pi",
   "license": "MIT",
   "type": "module",
