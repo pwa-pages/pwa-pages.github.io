@@ -1,8 +1,8 @@
 {
   "configVersion": 1,
-  "timestamp": 1796584961043,
+  "timestamp": 1796752145650,
   "appData": {
-    "version": "5.9.8"
+    "version": "5.6.1"
   },
   "index": "./index.html",
   "assetGroups": [
@@ -16,12 +16,12 @@
       "urls": [
         "./favicon.ico",
         "./index.html",
-        "./main-DL6OATYA.js",
+        "./main-OXBJ2HPI.js",
         "./manifest.webmanifest",
         "./polyfills-LVNOU2XZ.js",
         "./rosen.html",
-        "./scripts-MWN4G73A.js",
-        "./styles-NF7LPAEE.css"
+        "./scripts-VGPT4RK3.js",
+        "./styles-5M6REQZR.css"
       ],
       "patterns": []
     },
@@ -108,8 +108,8 @@
     "./assets/rosen-watchers.html": "61235d2d68e1a1bb8f19fa33390f9f320436be24",
     "./assets/test.html": "7be1e51ec537c8242b37e42fdc4fa46c88a77508",
     "./favicon.ico": "34d5aea93e610d04d7d7f8ac4c140d49f5281d76",
-    "./index.html": "83449db846aa39b005d3bf617ec32055ded0af99",
-    "./main-DL6OATYA.js": "a76d9227ba9aefe495090193c495d08d0a7f409d",
+    "./index.html": "f216e6dd33a3a819c3376a36e8ead17581b89445",
+    "./main-OXBJ2HPI.js": "462f3ad6cb5e8e6117f1417972e81daef0e22cbc",
     "./manifest.webmanifest": "3f49bd3a71c9324555def72b7f7d116eca7cdf5c",
     "./media/base-C3MBVN5M.png": "83424fb0277a8df26a85a0af9bcdeec47051f248",
     "./media/binance-WGS5R7MY.png": "2086f028bb7feab3aff57e4808952054e53dc0ef",
@@ -131,8 +131,8 @@
     "./media/zcash-U4MESJC3.png": "a645a5027336e32ae87864cc682174ab1b413550",
     "./polyfills-LVNOU2XZ.js": "2f9a12d1b36d16ea2c21645c118124acea70f07e",
     "./rosen.html": "d7161a40ae648d11c75098244147e693537693b8",
-    "./scripts-MWN4G73A.js": "0a41c7dde135aa3c5f29c0d06ef1b7908b50aed1",
-    "./styles-NF7LPAEE.css": "4740ff8e99431e23dbc9ec5a758f8862abd819a5"
+    "./scripts-VGPT4RK3.js": "eb97d90d45682fa55515e8d71a665874d762e79a",
+    "./styles-5M6REQZR.css": "7538e1a23f803351585216826f4852a27751b0fc"
   },
   "navigationUrls": [
     {
