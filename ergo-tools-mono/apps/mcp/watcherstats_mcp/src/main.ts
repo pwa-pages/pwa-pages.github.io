@@ -82,7 +82,7 @@ export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
 const nodeUrlConfigs: UrlConfig[] = [{
   isNode: true,
   url: process.env.WATCHERSTATS_MCP_NODE_URL ??
-    'http://192.168.178.227:9053'
+    'http://192.168.178.227:9054'
 }];
 
 // The service expects a named config for each data source. All sources use
