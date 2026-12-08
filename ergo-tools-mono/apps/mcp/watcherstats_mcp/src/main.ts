@@ -36,7 +36,8 @@ import { GetEventsTool } from './get-events.tool.js';
 const logger = pino(
   { level: 'debug', name: 'rosen-mcp' },
   pino.destination({
-    dest: process.env.MCP_TRANSPORT === 'stdio' ? '/tmp/rosen-mcp.log' : 1,
+    dest: process.env.MCP_LOG_LOCATION ||
+      (process.env.MCP_TRANSPORT === 'stdio' ? '/tmp/rosen-mcp.log' : 1),
     sync: true
   })
 );
@@ -80,7 +81,8 @@ export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
 
 const nodeUrlConfigs: UrlConfig[] = [{
   isNode: true,
-  url: 'http://192.168.178.227:9053'
+  url: process.env.WATCHERSTATS_MCP_NODE_URL ??
+    'http://192.168.178.227:9053'
 }];
 
 // The service expects a named config for each data source. All sources use

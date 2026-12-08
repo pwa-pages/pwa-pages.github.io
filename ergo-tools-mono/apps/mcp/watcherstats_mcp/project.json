@@ -30,6 +30,11 @@
             "input": "apps/mcp/watcherstats_mcp/src/assets",
             "glob": "**/*",
             "output": "assets"
+          },
+          {
+            "input": "apps/mcp/watcherstats_mcp",
+            "glob": "README.md",
+            "output": "."
           }
         ],
         "generatePackageJson": true,
@@ -47,7 +52,7 @@
         },
         "production": {
           "esbuildOptions": {
-            "sourcemap": true,
+            "sourcemap": false,
             "outExtension": {
               ".js": ".js"
             }
