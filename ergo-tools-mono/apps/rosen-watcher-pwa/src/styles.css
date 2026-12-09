@@ -10,7 +10,6 @@ html {
 
 .screen-div {
   width: var(--screen-width);
-  height: var(--screen-height);
   top: 0;
   left: 0;
   position: relative;
@@ -633,6 +632,7 @@ button:active {
 .performancecontainer {
   display: flex;
   flex-direction: column;
+  height: 73vh;
 }
 
 .performancecontainer .chartcontainer {
