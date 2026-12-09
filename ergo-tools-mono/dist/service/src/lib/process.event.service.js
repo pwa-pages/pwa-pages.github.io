@@ -102,6 +102,8 @@ class ProcessEventService {
             throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
         }
         await sendEventsChanged(true);
+        await this.processActivePermits(new Set((0, chain_service_1.getActiveChainTypes)()), services, addresses);
+        await sendEventsChanged(true);
     }
     async processWatcherStatsRequested(services) {
         console.log('Rosen service worker received WatcherStatsRequested initiating syncing of data by downloading from blockchain');

@@ -1,4 +1,4 @@
-import { permitTriggerAddresses, hotWalletAddress, ChainType, permitAddresses, permitBulkAddresses } from "./chain.service";
+import { permitTriggerAddresses, hotWalletAddress, ChainType, permitAddresses, permitBulkAddresses, getActiveChainTypes } from "./chain.service";
 import { globalUrlConfigs, IStorageService, UrlAction, UrlConfigs } from "./constants";
 import { PermitInfo, EventType } from "./models";
 import { createServices, EventPayload, EventSender, Services } from "./service.factory";
@@ -118,6 +118,14 @@ export class ProcessEventService {
     if (failures.length > 0) {
       throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
     }
+    await sendEventsChanged(true);
+
+    await this.processActivePermits(
+        new Set(getActiveChainTypes()),
+        services,
+        addresses,
+      );
+
     await sendEventsChanged(true);
   }
 

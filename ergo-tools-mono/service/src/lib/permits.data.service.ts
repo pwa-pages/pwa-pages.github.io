@@ -219,7 +219,7 @@ export class PermitsDataService extends DataService<PermitTx> {
   }
 
   public async getAdressPermits(
-    activeOnly: boolean, frommonth: number | null, fromyear: number | null, tomonth: number | null, toyear: number | null, addresses: string[] | null = null,
+    activeOnly: boolean, frommonth: number | null = null, fromyear: number | null = null, tomonth: number | null = null, toyear: number | null = null, addresses: string[] | null = null,
   ): Promise<PermitTx[]> {
     const permits = await this.getWatcherPermits();
 

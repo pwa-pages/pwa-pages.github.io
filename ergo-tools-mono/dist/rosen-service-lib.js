@@ -5839,7 +5839,7 @@
         shouldAddOutputToDb(address) {
           return Object.values(permitBulkAddresses).includes(address) || Object.values(permitTriggerAddresses).includes(address) || Object.values(rewardAddresses).includes(address);
         }
-        async getAdressPermits(activeOnly, frommonth, fromyear, tomonth, toyear, addresses = null) {
+        async getAdressPermits(activeOnly, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
           const permits = await this.getWatcherPermits();
           const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
           const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;
@@ -9260,15 +9260,17 @@
       init_utils2();
       EVENT_DATA_START_DATE = Date.UTC(2026, 6, 1);
       EventsDataService = class extends DataService {
-        constructor(db, priceService, eventSender) {
+        constructor(db, priceService, permitsDataService, eventSender) {
           super(db);
           this.priceService = priceService;
+          this.permitsDataService = permitsDataService;
           this.eventSender = eventSender;
         }
         async getExistingData(transaction) {
           return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
         }
-        getData() {
+        async getData() {
+          console.log(this.permitsDataService);
           return this.storageService.getData(rs_EventStoreName);
         }
         async allDataAvailable(address) {
@@ -32906,7 +32908,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       downloadServciceCurrencyRates
     );
     const permitsDataService = new PermitsDataService(storageService);
-    const eventsDataService = new EventsDataService(storageService, priceService, eventSender);
+    const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == 0 /* MCP */) {
       reportsMonthsDownload = 6;
@@ -33130,6 +33132,12 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           if (failures.length > 0) {
             throw new AggregateError(failures.map((failure) => failure.reason), "Failed to download events for one or more bulk addresses");
           }
+          await sendEventsChanged(true);
+          await this.processActivePermits(
+            new Set(getActiveChainTypes()),
+            services,
+            addresses
+          );
           await sendEventsChanged(true);
         }
         async processWatcherStatsRequested(services) {

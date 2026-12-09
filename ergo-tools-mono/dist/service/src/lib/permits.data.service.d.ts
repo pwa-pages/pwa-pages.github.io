@@ -18,7 +18,7 @@ export declare class PermitsDataService extends DataService<PermitTx> {
     getOpenBoxesMap(): Promise<Record<string, string | null> | null>;
     shouldAddInputToDb(address: string, assets: Asset[], item: TransactionItem): boolean;
     shouldAddOutputToDb(address: string): boolean;
-    getAdressPermits(activeOnly: boolean, frommonth: number | null, fromyear: number | null, tomonth: number | null, toyear: number | null, addresses?: string[] | null): Promise<PermitTx[]>;
+    getAdressPermits(activeOnly: boolean, frommonth?: number | null, fromyear?: number | null, tomonth?: number | null, toyear?: number | null, addresses?: string[] | null): Promise<PermitTx[]>;
     addData(address: string, transactions: TransactionItem[]): Promise<void>;
     purgeData(): Promise<void>;
     getSortedPermits(): Promise<PermitTx[]>;

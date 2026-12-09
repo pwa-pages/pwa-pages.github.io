@@ -102,7 +102,7 @@ export async function createServices(
 
   const permitsDataService: PermitsDataService =
     new PermitsDataService(storageService);
-  const eventsDataService = new EventsDataService(storageService, priceService, eventSender);
+  const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
 
     var reportsMonthsDownload = 2;
     if(serviceProfile == ServiceProfile.MCP) {

@@ -157,7 +157,7 @@ class PermitsDataService extends data_service_1.DataService {
             Object.values(chain_service_1.permitTriggerAddresses).includes(address) ||
             Object.values(chain_service_1.rewardAddresses).includes(address));
     }
-    async getAdressPermits(activeOnly, frommonth, fromyear, tomonth, toyear, addresses = null) {
+    async getAdressPermits(activeOnly, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
         const permits = await this.getWatcherPermits();
         const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
         const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;

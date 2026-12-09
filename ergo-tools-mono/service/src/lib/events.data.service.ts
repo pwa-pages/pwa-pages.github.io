@@ -6,6 +6,7 @@ import { EventSender } from "./process.event.service";
 import { PriceService } from "./price.service";
 import { firstValueFrom } from "rxjs";
 import { Utils } from "./utils";
+import { PermitsDataService } from "./permits.data.service";
 
 enum EventField {
   SourceTxId = 0,
@@ -31,11 +32,17 @@ export class EventsDataService extends DataService<Event> {
 
 
 
-  override getData(): Promise<Event[] | null> {
+  override async getData(): Promise<Event[] | null> {
+
+    //var activePermits = await this.permitsDataService.getAdressPermits(true);
+
+    //activePermits = activePermits ?? [];
+    console.log(this.permitsDataService);
+
     return this.storageService.getData<Event>(rs_EventStoreName);
   }
 
-  constructor(db: IStorageService, private priceService: PriceService, private eventSender?: EventSender) {
+  constructor(db: IStorageService, private priceService: PriceService, private permitsDataService: PermitsDataService,  private eventSender?: EventSender) {
     super(db);
   }
 

@@ -37,6 +37,11 @@
             "input": "apps/mcp/telegram_pi/src",
             "glob": "telegram.md",
             "output": "."
+          },
+          {
+            "input": "apps/mcp/telegram_pi",
+            "glob": "README.md",
+            "output": "."
           }
         ],
         "generatePackageJson": true,

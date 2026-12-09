@@ -8,6 +8,7 @@ import { createTelegramBot, type TelegramRequest } from "./bot.js";
 import { approvedTools, validateToolCall } from "./security.js";
 import { createRosenTransport } from "./mcp-transport.js";
 import { logError } from "./safe-log.js";
+import { PollingManager } from "./polling.js";
 
 const instructions = readFileSync(
   new URL("./telegram.md", import.meta.url),
@@ -63,6 +64,11 @@ export default function telegramExtension(pi: ExtensionAPI) {
   let connected = false;
   let finishRequest: ((text: string) => void) | undefined;
   let failRequest: ((error: Error) => void) | undefined;
+  let generation = 0;
+  let shuttingDown = false;
+  let startup: Promise<void> | undefined;
+  let shutdown: Promise<void> | undefined;
+  let polling: PollingManager;
 
   for (const tool of approvedTools) {
     pi.registerTool({
@@ -74,14 +80,20 @@ export default function telegramExtension(pi: ExtensionAPI) {
           throw new Error("Invalid tool parameters");
         }
 
-        const result: unknown = await client.callTool(
-          {
-            name: tool.name,
-            arguments: params,
-          },
-          undefined,
-          { signal },
-        );
+        let result: unknown;
+        try {
+          result = await client.callTool(
+            {
+              name: tool.name,
+              arguments: params,
+            },
+            undefined,
+            { signal },
+          );
+        } catch (error) {
+          logError("MCP tool call failed", error);
+          throw error;
+        }
 
         if (typeof result !== "object" || result === null) {
           throw new Error("Invalid statistics tool response");
@@ -93,6 +105,7 @@ export default function telegramExtension(pi: ExtensionAPI) {
         };
 
         if (response.isError) {
+          logError("MCP tool returned an error", new Error("Statistics tool failed"));
           throw new Error("Statistics tool failed");
         }
 
@@ -149,7 +162,9 @@ export default function telegramExtension(pi: ExtensionAPI) {
       failRequest = undefined;
       throw error;
     }
-  });
+  }, (success) => polling.observeGetUpdates(success), (error) => polling.observeFatalFailure(error));
+
+  polling = new PollingManager(bot, (message, level) => context?.ui.notify(message, level));
 
   async function reply(request: TelegramRequest, text: string) {
     const characters = Array.from(text);
@@ -187,50 +202,49 @@ export default function telegramExtension(pi: ExtensionAPI) {
     }
   });
 
-  pi.on("session_start", async (_event, ctx) => {
+  pi.on("session_start", (_event, ctx) => {
+    if (shuttingDown) return Promise.resolve();
+    if (startup) return startup;
+    const sessionGeneration = ++generation;
+    const active = () => !shuttingDown && generation === sessionGeneration;
     context = ctx;
 
-    ctx.ui.notify("Telegram extension loaded", "info");
-    ctx.ui.notify("Telegram bot token configured", "info");
+    startup = (async () => {
+      ctx.ui.notify("Telegram extension loaded", "info");
+      ctx.ui.notify("Telegram bot token configured", "info");
 
-    try {
-      if (!connected) {
-        ctx.ui.notify("Connecting to Watcherstats MCP...", "info");
+      let phase = "MCP connection";
+      try {
+        if (!connected) {
+          ctx.ui.notify("Connecting to Watcherstats MCP...", "info");
 
-        await client.connect(createRosenTransport(ctx.cwd));
+          await client.connect(createRosenTransport(ctx.cwd));
 
-        connected = true;
+          if (!active()) {
+            await client.close();
+            return;
+          }
+          connected = true;
+        }
+
+        ctx.ui.notify("Watcherstats MCP connected", "info");
+
+        ctx.ui.notify("Initializing Telegram bot...", "info");
+        phase = "Telegram polling startup";
+        polling.start();
+      } catch (error) {
+        logError(`${phase} ${active() ? "failed" : "ended during shutdown"}`, error);
+        if (active()) ctx.ui.notify("Telegram startup failed", "error");
       }
-
-      ctx.ui.notify("Watcherstats MCP connected", "info");
-
-      if (bot.isRunning()) {
-        ctx.ui.notify("Telegram bot already running", "info");
-        return;
-      }
-
-      ctx.ui.notify("Initializing Telegram bot...", "info");
-
-      await bot.init();
-
-      ctx.ui.notify("Telegram bot initialized", "info");
-
-      void bot.start({
-        onStart: () => {
-          ctx.ui.notify("Telegram bot polling started", "info");
-        },
-      }).catch((error) => {
-        logError("Polling failed", error);
-        ctx.ui.notify("Telegram polling failed", "error");
-      });
-    } catch (error) {
-      logError("Startup failed", error);
-      ctx.ui.notify("Telegram startup failed", "error");
-    }
+    })();
+    return startup;
   });
 
-  pi.on("session_shutdown", async () => {
+  pi.on("session_shutdown", () => {
+    if (shutdown) return shutdown;
     // Block new requests immediately, before any await.
+    shuttingDown = true;
+    generation++;
     connected = false;
     context = undefined;
 
@@ -242,25 +256,29 @@ export default function telegramExtension(pi: ExtensionAPI) {
     fail?.(new Error("Pi session shut down"));
 
     logError("Shutdown started", undefined);
+    polling.shutdown();
 
-    // Closing is safe on a partially initialized client and is idempotent;
-    // it also reaps a transport whose connect() is still pending.
-    try {
-      await client.close();
-      logError("MCP client closed", undefined);
-    } catch (error) {
-      logError("MCP client close failed", error);
-    }
-
-    try {
-      if (bot.isRunning()) {
-        await bot.stop();
-      }
-      logError("Telegram bot stopped", undefined);
-    } catch (error) {
-      logError("Telegram bot stop failed", error);
-    }
-
-    logError("Shutdown complete", undefined);
+    shutdown = (async () => {
+      await Promise.all([
+        (async () => {
+          try {
+            await polling.stopBot();
+            logError("Telegram polling stopped", undefined);
+          } catch (error) {
+            logError("Telegram bot stop failed", error);
+          }
+        })(),
+        (async () => {
+          try {
+            await client.close();
+            logError("MCP client closed", undefined);
+          } catch (error) {
+            logError("MCP client close failed", error);
+          }
+        })(),
+      ]);
+      logError("Shutdown completed", undefined);
+    })();
+    return shutdown;
   });
 }
