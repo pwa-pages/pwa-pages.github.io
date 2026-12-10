@@ -238,7 +238,7 @@
       "use strict";
       init_chain_service();
       rs_DbName = "rosenDatabase_1.1.5";
-      rs_DbVersion = 55;
+      rs_DbVersion = 56;
       rs_DownloadStoreName = "downloads";
       rs_InputsStoreName = "inputBoxes";
       rs_PerfTxStoreName = "perfTxs";
@@ -5676,855 +5676,6 @@
     }
   });
 
-  // service/src/lib/permits.data.service.ts
-  var PermitsDataService, GetWatcherDataService;
-  var init_permits_data_service = __esm({
-    "service/src/lib/permits.data.service.ts"() {
-      "use strict";
-      init_chain_service();
-      init_constants();
-      init_data_service();
-      init_mywatcher_data_service();
-      PermitsDataService = class extends DataService {
-        constructor(db, storeName = rs_ActivePermitTxStoreName, maxDownloadDateDifference = 2048e5) {
-          super(db);
-          this.storeName = storeName;
-          this.maxDownloadDateDifference = maxDownloadDateDifference;
-        }
-        getData() {
-          return this.storageService.getData(this.storeName);
-        }
-        async getExistingData(transaction, address) {
-          for (const input2 of transaction.inputs) {
-            if (input2.boxId) {
-              const data = await this.storageService.getDataById(
-                this.storeName,
-                this.createUniqueId(input2.boxId, transaction.id, address)
-              );
-              if (data) {
-                return data;
-              }
-            }
-          }
-          for (const output of transaction.outputs) {
-            if (output.boxId) {
-              const data = await this.storageService.getDataById(
-                this.storeName,
-                this.createUniqueId(output.boxId, transaction.id, address)
-              );
-              if (data) {
-                return data;
-              }
-            }
-          }
-          return null;
-        }
-        createUniqueId(boxId, transactionId, address) {
-          const str = `${transactionId}_${boxId}_${address}`;
-          let hash = 0, i, chr;
-          for (i = 0; i < str.length; i++) {
-            chr = str.charCodeAt(i);
-            hash = (hash << 5) - hash + chr;
-            hash |= 0;
-          }
-          return hash.toString();
-        }
-        createPermitTx(boxId, transactionId, transactionAddress, address, date, assets, chainType) {
-          for (const [key, triggerAddress] of Object.entries(permitTriggerAddresses)) {
-            if (triggerAddress === address) {
-              address = `trigger_address_${key}`;
-              break;
-            }
-          }
-          for (const [key, bulkAddress] of Object.entries(permitBulkAddresses)) {
-            if (bulkAddress === address) {
-              address = `bulk_address_${key}`;
-              break;
-            }
-          }
-          for (const [key, rewardAddress] of Object.entries(rewardAddresses)) {
-            if (rewardAddress === address) {
-              address = `reward_address_${key}`;
-              break;
-            }
-          }
-          return {
-            id: this.createUniqueId(boxId, transactionId, transactionAddress),
-            address,
-            date,
-            boxId,
-            assets: assets || [],
-            wid: "",
-            chainType,
-            transactionId
-          };
-        }
-        getDataType() {
-          return "activepermit";
-        }
-        getMaxDownloadDateDifference() {
-          return this.maxDownloadDateDifference;
-        }
-        async getWatcherPermits() {
-          const permitsPromise = this.storageService.getData(this.storeName);
-          try {
-            const permits = await permitsPromise;
-            permits.forEach((permit) => {
-              permit.assets = permit.assets.filter(
-                (asset) => asset.tokenId != null && asset.tokenId in rwtTokenIds
-              );
-            });
-            permits.sort((a, b) => b.date.getTime() - a.date.getTime());
-            return permits;
-          } catch (error) {
-            console.error(error);
-            return [];
-          }
-        }
-        async downloadOpenBoxes(chainType) {
-          let addresses = [];
-          Object.entries(permitBulkAddresses).forEach(([key, address]) => {
-            if (key === chainType && address != null) {
-              addresses.push(address);
-            }
-          });
-          const downloadPromises = addresses.map(async (address) => {
-            let url = "https://api.ergoplatform.com/api/v1/boxes/unspent/byAddress/" + address;
-            const response = await fetch(url);
-            if (!response.ok)
-              throw new Error(`Server returned code: ${response.status}`);
-            await this.saveOpenBoxes(address, await response.json());
-          });
-          await Promise.all(downloadPromises);
-        }
-        async saveOpenBoxes(address, openBoxesJson) {
-          const boxes = {
-            address,
-            openBoxesJson
-          };
-          await this.storageService.addData(rs_OpenBoxesStoreName, [boxes]);
-        }
-        async getOpenBoxesMap() {
-          const openBoxesMap = {};
-          const boxes = await this.storageService.getData(rs_OpenBoxesStoreName);
-          const boxesByAddress = /* @__PURE__ */ new Map();
-          for (const box of boxes) {
-            const matchingBoxes = boxesByAddress.get(box.address);
-            if (matchingBoxes) {
-              matchingBoxes.push(box);
-            } else {
-              boxesByAddress.set(box.address, [box]);
-            }
-          }
-          for (const [chainType, address] of Object.entries(permitBulkAddresses)) {
-            if (address) {
-              const matchingBoxes = boxesByAddress.get(address);
-              openBoxesMap["bulk_address_" + chainType] = matchingBoxes ? JSON.stringify(matchingBoxes) : null;
-            }
-          }
-          return openBoxesMap;
-        }
-        shouldAddInputToDb(address, assets, item) {
-          if (Object.values(permitTriggerAddresses).includes(address)) {
-            return true;
-          }
-          if (address != null && address.length <= 100 && assets.length > 0) {
-            if (item.outputs.some((output) => Object.values(permitBulkAddresses).includes(output.address))) {
-              return false;
-            }
-            return true;
-          }
-          return false;
-        }
-        shouldAddOutputToDb(address) {
-          return Object.values(permitBulkAddresses).includes(address) || Object.values(permitTriggerAddresses).includes(address) || Object.values(rewardAddresses).includes(address);
-        }
-        async getAdressPermits(activeOnly, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
-          const permits = await this.getWatcherPermits();
-          const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
-          const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;
-          const triggerAddresses = new Set(Object.values(permitTriggerAddresses));
-          const bulkAddresses = new Set(Object.values(permitBulkAddresses));
-          const triggerOutputsByTxId = /* @__PURE__ */ new Map();
-          const bulkByTxId = /* @__PURE__ */ new Map();
-          const boxIdMap = /* @__PURE__ */ new Map();
-          for (const permit of permits) {
-            const boxPermits = boxIdMap.get(permit.boxId);
-            if (boxPermits) boxPermits.push(permit);
-            else boxIdMap.set(permit.boxId, [permit]);
-            if (triggerAddresses.has(permit.address) || permit.address.startsWith("trigger_address")) {
-              const outputs = triggerOutputsByTxId.get(permit.transactionId);
-              if (outputs) outputs.push(permit);
-              else triggerOutputsByTxId.set(permit.transactionId, [permit]);
-            }
-            if (bulkAddresses.has(permit.address) || permit.address.startsWith("bulk_address_")) {
-              const bulk = bulkByTxId.get(permit.transactionId);
-              if (bulk) bulk.push(permit);
-              else bulkByTxId.set(permit.transactionId, [permit]);
-            }
-          }
-          const filterDates = frommonth != null && fromyear != null && tomonth != null && toyear != null;
-          const bulkMatchesDate = (bulk) => {
-            if (!filterDates) return true;
-            const date = new Date(bulk.date);
-            const year = date.getFullYear();
-            const month = date.getMonth() + 1;
-            return (year > fromyear || year === fromyear && month >= frommonth) && (year < toyear || year === toyear && month <= tomonth);
-          };
-          const result = [];
-          const seen = /* @__PURE__ */ new Set();
-          const addedBoxIds = /* @__PURE__ */ new Set();
-          const addPermit = (permit) => {
-            if (activeOnly) addedBoxIds.add(permit.boxId);
-            const key = `${permit.transactionId}:${permit.address}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              result.push(permit);
-            }
-          };
-          const resolutionByTxId = /* @__PURE__ */ new Map();
-          for (const permit of permits) {
-            if (activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
-            if (permit.address.startsWith("trigger_address")) continue;
-            let resolution = activeOnly ? void 0 : resolutionByTxId.get(permit.transactionId);
-            if (!resolution) {
-              let resolved = false;
-              let matches = false;
-              const outputs = triggerOutputsByTxId.get(permit.transactionId) ?? [];
-              search: for (const output of outputs) {
-                const boxPermits = boxIdMap.get(output.boxId);
-                if (!boxPermits || boxPermits.length < 2) continue;
-                resolved = true;
-                for (const linkedPermit of boxPermits) {
-                  const bulkPermits = bulkByTxId.get(linkedPermit.transactionId) ?? [];
-                  for (const bulk of bulkPermits) {
-                    if (activeOnly) {
-                      const openBoxes = openBoxesMap?.[bulk.address];
-                      if (openBoxes && openBoxes.indexOf(bulk.boxId) !== -1 && !addedBoxIds.has(bulk.boxId)) {
-                        matches = true;
-                        break search;
-                      }
-                    } else if (bulkMatchesDate(bulk)) {
-                      matches = true;
-                      break search;
-                    }
-                  }
-                }
-              }
-              resolution = { resolved, matches };
-              if (!activeOnly) resolutionByTxId.set(permit.transactionId, resolution);
-            }
-            if (!resolution.resolved || resolution.matches) addPermit(permit);
-          }
-          return result;
-        }
-        async addData(address, transactions) {
-          const tempData = [];
-          const now = Date.now();
-          let maxDiff = this.getMaxDownloadDateDifference();
-          transactions.forEach((item) => {
-            item.inputs.forEach((input2) => {
-              if (this.shouldAddInputToDb(input2.address, input2.assets, item) === false) {
-                return;
-              }
-              input2.inputDate = new Date(item.timestamp);
-              input2.assets = input2.assets.filter(
-                (a) => a.tokenId != null && a.tokenId in rwtTokenIds
-              );
-              const permitTx = this.createPermitTx(
-                input2.boxId,
-                item.id,
-                address,
-                input2.address,
-                input2.inputDate,
-                input2.assets,
-                getChainTypeForPermitTriggerAddress(address)
-              );
-              if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-                tempData.push(permitTx);
-              }
-            });
-            item.outputs.forEach((output) => {
-              if (this.shouldAddOutputToDb(output.address) === false) {
-                return;
-              }
-              output.outputDate = new Date(item.timestamp);
-              output.assets = output.assets.filter(
-                (a) => a.tokenId != null && a.tokenId in rwtTokenIds
-              );
-              output.assets.forEach((a) => {
-                a.amount = -a.amount;
-              });
-              const permitTx = this.createPermitTx(
-                output.boxId,
-                item.id,
-                address,
-                output.address,
-                output.outputDate,
-                output.assets,
-                getChainTypeForPermitAddress(address)
-              );
-              if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-                tempData.push(permitTx);
-              }
-            });
-          });
-          await this.storageService.addData(this.storeName, tempData);
-        }
-        async purgeData() {
-          let permitTxs = await this.storageService.getData(this.storeName);
-          permitTxs = (await permitTxs).sort(
-            (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-          );
-          let permitTx = null;
-          if (permitTxs.length >= rs_FullDownloadsBatchSize) {
-            permitTx = permitTxs[rs_FullDownloadsBatchSize - 1];
-          } else {
-            permitTx = permitTxs[permitTxs.length - 1];
-          }
-          let maxDiff = this.getMaxDownloadDateDifference();
-          const now = Date.now();
-          if (permitTx != null && now - permitTx.date.getTime() > maxDiff) {
-            maxDiff = now - permitTx.date.getTime();
-          }
-          var purgePermitTxs = [];
-          for (const permitTx2 of permitTxs) {
-            if (permitTx2.date && now - new Date(permitTx2.date).getTime() > maxDiff) {
-              purgePermitTxs.push(permitTx2);
-            }
-          }
-          await this.storageService.deleteData(this.storeName, purgePermitTxs.map((pt) => pt.id));
-        }
-        async getSortedPermits() {
-          const permitsPromise = await this.getWatcherPermits();
-          const sortedPermits = [];
-          console.log("start retrieving permits from database");
-          try {
-            const permits = await permitsPromise;
-            permits.forEach((permitTx) => {
-              sortedPermits.push({
-                id: permitTx.id,
-                date: permitTx.date,
-                address: permitTx.address,
-                assets: permitTx.assets,
-                wid: permitTx.wid,
-                boxId: permitTx.boxId,
-                transactionId: permitTx.transactionId,
-                chainType: permitTx.chainType ?? getChainTypeForPermitAddress(permitTx.address)
-              });
-            });
-            console.log(
-              "done retrieving permits from database " + permits.length + " permits"
-            );
-            return await new Promise((resolve) => {
-              resolve(sortedPermits);
-            });
-          } catch (error) {
-            console.error(error);
-            return sortedPermits;
-          }
-        }
-      };
-      GetWatcherDataService = (permitsDataService) => {
-        return new MyWatcherDataService(permitsDataService);
-      };
-    }
-  });
-
-  // service/src/lib/reports.data.service.ts
-  var ReportsDataService;
-  var init_reports_data_service = __esm({
-    "service/src/lib/reports.data.service.ts"() {
-      "use strict";
-      init_chain_service();
-      init_constants();
-      init_models();
-      init_permits_data_service();
-      ReportsDataService = class extends PermitsDataService {
-        constructor(db, eventSender, reportsMonthsDownload, storeName = rs_ReportsStoreName, maxDownloadDateDifference = 2048e5) {
-          super(db, storeName, maxDownloadDateDifference);
-          this.eventSender = eventSender;
-          this.reportsMonthsDownload = reportsMonthsDownload;
-        }
-        async allDataAvailable(address) {
-          await this.eventSender?.sendEvent({
-            type: "ALLReportsDataAvailable" /* AllReportsDataAvailable */,
-            data: address
-          });
-        }
-        getDataType() {
-          return "report";
-        }
-        async purgeData() {
-        }
-        async getWatcherPerformanceByChainTypeFromReports() {
-          const permits = await super.getAdressPermits(false, null, null, null, null);
-          const reportCountsByChainTypeAndMonth = {};
-          const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "long" });
-          permits.forEach((permit) => {
-            if (!permit.chainType || !permit.address || Number.isNaN(permit.date.getTime())) {
-              return;
-            }
-            const month = monthFormatter.format(permit.date);
-            const monthCounts = reportCountsByChainTypeAndMonth[permit.chainType] ?? (reportCountsByChainTypeAndMonth[permit.chainType] = {});
-            const addressCounts = monthCounts[month] ?? (monthCounts[month] = {});
-            addressCounts[permit.address] = (addressCounts[permit.address] ?? 0) + 1;
-          });
-          const watcherPerformanceByChainType = {};
-          Object.entries(reportCountsByChainTypeAndMonth).forEach(([chain2, monthCounts]) => {
-            watcherPerformanceByChainType[chain2] = {};
-            Object.entries(monthCounts).forEach(([month, addressCounts]) => {
-              const addressStats = Object.entries(addressCounts).map(([address, reports]) => ({
-                address: {
-                  address,
-                  chainType: chain2
-                },
-                reports
-              })).sort((a, b) => b.reports - a.reports);
-              if (addressStats.length > 0) {
-                watcherPerformanceByChainType[chain2][month] = addressStats;
-              }
-            });
-          });
-          const watcherPerformanceStats = {
-            watcherPerformances: watcherPerformanceByChainType
-          };
-          return watcherPerformanceStats;
-        }
-        async getWatcherPerformanceByChainType() {
-          const chainTypes = Object.values(ChainType);
-          const watcherPerformances = {};
-          for (const chainType of chainTypes) {
-            const result = await this.storageService.getData(
-              rs_WatcherReportsStoreName,
-              chainType
-            );
-            const monthStats = Array.isArray(result) ? result[0] : result;
-            if (monthStats) {
-              watcherPerformances[chainType] = monthStats;
-            }
-          }
-          const watcherPerformanceStats = {
-            watcherPerformances
-          };
-          return watcherPerformanceStats;
-        }
-        async getAdressPermitsByChainType(chainType, activeOnly, startMonth, startYear, endMonth, endYear) {
-          var permits = await super.getAdressPermits(activeOnly, startMonth, startYear, endMonth, endYear);
-          permits = permits.filter((tx) => !Object.values(permitTriggerAddresses).includes(tx.address));
-          permits = permits.filter((tx) => tx.chainType === chainType);
-          return permits;
-        }
-        async addData(address, transactions) {
-          await super.addData(address, transactions);
-          var chainType = getChainTypeForPermitTriggerAddress(address);
-          if (chainType === void 0 || chainType === null) {
-            return;
-          }
-          var performances = await this.getWatcherPerformanceByChainTypeFromReports();
-          const watcherPerformances = performances.watcherPerformances ?? {};
-          Object.keys(watcherPerformances).forEach((c) => {
-            const monthStats = watcherPerformances[c];
-            this.storageService.addData(rs_WatcherReportsStoreName, [monthStats], c);
-          });
-          await this.eventSender?.sendEvent({
-            type: "ReportsChanged" /* ReportsChanged */,
-            data: performances
-          });
-        }
-        getMaxDownloadDateDifference() {
-          const now = /* @__PURE__ */ new Date();
-          const firstOfPreviousMonth = new Date(now.getFullYear(), now.getMonth() - this.reportsMonthsDownload + 1, 1);
-          return now.getTime() - firstOfPreviousMonth.getTime() + 2 * 24 * 60 * 60 * 1e3;
-        }
-      };
-    }
-  });
-
-  // service/src/lib/chain.performance.data.service.ts
-  var ChainPerformanceDataService;
-  var init_chain_performance_data_service = __esm({
-    "service/src/lib/chain.performance.data.service.ts"() {
-      "use strict";
-      init_chain_service();
-      init_constants();
-      init_data_service();
-      init_models();
-      ChainPerformanceDataService = class extends DataService {
-        constructor(db, eventSender) {
-          super(db);
-          this.eventSender = eventSender;
-        }
-        getData() {
-          return this.storageService.getData(rs_PerfTxStoreName);
-        }
-        async getExistingData(transaction) {
-          return await this.storageService.getDataById(rs_PerfTxStoreName, transaction.id);
-        }
-        async addData(_address, transactions) {
-          const tempData = [];
-          transactions.forEach((item) => {
-            const chainTokensCount = {};
-            const eRSNTotal = item.outputs.reduce((total, output) => {
-              output.assets.forEach((asset) => {
-                if (asset.tokenId != null && asset.tokenId in rwtTokenIds) {
-                  if (!chainTokensCount[asset.tokenId]) {
-                    chainTokensCount[asset.tokenId] = 1;
-                  } else {
-                    chainTokensCount[asset.tokenId]++;
-                  }
-                }
-              });
-              const assets = output.assets.filter(
-                (a) => a.tokenId === rs_eRSNTokenId && Object.values(rewardAddresses).includes(output.address)
-              );
-              return total + assets.reduce(
-                (acc, asset) => acc + asset.amount / Math.pow(10, rs_RSNDecimals),
-                0
-              );
-            }, 0);
-            const maxKey = Object.entries(chainTokensCount).reduce(
-              (max, [key, value]) => value > chainTokensCount[max] ? key : max,
-              Object.keys(chainTokensCount)[0]
-            );
-            const chainType = Object.entries(rwtTokenIds).find(
-              ([key]) => key === maxKey
-            )?.[1];
-            const dbPerfTx = {
-              id: item.id,
-              timestamp: item.timestamp,
-              amount: eRSNTotal,
-              chainType
-            };
-            tempData.push(dbPerfTx);
-          });
-          await this.storageService.addData(rs_PerfTxStoreName, tempData);
-          const perfTxs = await this.getPerfTxs();
-          this.eventSender?.sendEvent({
-            type: "PerfChartChanged" /* ChainPerfChartChanged */,
-            data: perfTxs
-          });
-        }
-        async getPerfTxs() {
-          const perfTxsPromise = this.storageService.getData(rs_PerfTxStoreName);
-          try {
-            let perfTxs = await perfTxsPromise;
-            perfTxs = perfTxs.filter(
-              (p) => 6048e5 > (/* @__PURE__ */ new Date()).getTime() - new Date(p.timestamp).getTime()
-            );
-            const result = perfTxs.reduce(
-              (acc, tx) => {
-                if (tx.chainType !== void 0 && tx.chainType !== null) {
-                  const chainKey = tx.chainType;
-                  if (!acc[chainKey]) {
-                    acc[chainKey] = { chart: 0 };
-                  }
-                  acc[chainKey].chart += tx.amount ?? 0;
-                }
-                return acc;
-              },
-              {}
-            );
-            return Object.fromEntries(
-              Object.values(ChainType).map((chain2) => [
-                chain2,
-                result[chain2] || { chart: 0 }
-              ])
-            );
-          } catch (error) {
-            console.error(error);
-            return {};
-          }
-        }
-        getMaxDownloadDateDifference() {
-          return 15768e6;
-        }
-        getDataType() {
-          return "performance_chart";
-        }
-      };
-    }
-  });
-
-  // service/src/lib/download.status.service.ts
-  var DownloadStatusService;
-  var init_download_status_service = __esm({
-    "service/src/lib/download.status.service.ts"() {
-      "use strict";
-      init_constants();
-      DownloadStatusService = class {
-        constructor(dataService, db) {
-          this.dataService = dataService;
-          this.db = db;
-        }
-        async getDownloadStatus(address) {
-          const status = await this.db.getDataById(
-            rs_DownloadStatusStoreName,
-            `${address}_${this.dataService.getDataType()}`
-          );
-          return status;
-        }
-        async setDownloadStatus(address, status) {
-          const key = `${address}_${this.dataService.getDataType()}`;
-          const dbStatus = await this.getDownloadStatus(address) ?? {
-            address: key,
-            Address: address,
-            status,
-            lastDownloadDate: void 0
-          };
-          dbStatus.address = key;
-          dbStatus.Address = address;
-          dbStatus.status = status;
-          await this.saveDownloadStatus(dbStatus);
-        }
-        async saveDownloadStatus(downloadStatus) {
-          await this.db.addData(
-            rs_DownloadStatusStoreName,
-            [downloadStatus],
-            downloadStatus.address
-          );
-        }
-      };
-    }
-  });
-
-  // service/src/lib/i-db-databasestorage.service.ts
-  var IDBDatabaseStorageService;
-  var init_i_db_databasestorage_service = __esm({
-    "service/src/lib/i-db-databasestorage.service.ts"() {
-      "use strict";
-      init_constants();
-      IDBDatabaseStorageService = class {
-        constructor() {
-          this.db = this.initIndexedDB();
-        }
-        async initIndexedDB() {
-          return new Promise((resolve, reject) => {
-            let dbName = rs_DbName;
-            const request = indexedDB.open(dbName);
-            request.onsuccess = (event) => {
-              const db = event.target.result;
-              resolve(db);
-            };
-            request.onerror = (event) => {
-              console.error(
-                "Error opening IndexedDB:",
-                event.target.error
-              );
-              reject(event.target.error);
-            };
-          });
-        }
-        async getData(storeName, key) {
-          return new Promise(async (resolve, reject) => {
-            const start = performance.now();
-            const label = `StorageService:getData(${storeName})`;
-            const db = await this.db;
-            const tx = db.transaction([storeName], "readonly");
-            const store2 = tx.objectStore(storeName);
-            const request = store2.getAll(key);
-            request.onsuccess = () => {
-              const result = request.result;
-              const duration = Math.round(performance.now() - start);
-              console.log(
-                `${label} - loaded ${result.length} items in ${duration}ms`
-              );
-              resolve(result);
-            };
-            request.onerror = () => reject(request.error);
-            tx.onabort = () => reject(tx.error ?? new Error("Read transaction aborted"));
-          });
-        }
-        async getDataById(storeName, id) {
-          return new Promise(async (resolve, reject) => {
-            const db = await this.db;
-            const tx = db.transaction([storeName], "readonly");
-            const store2 = tx.objectStore(storeName);
-            const request = store2.get(id);
-            request.onsuccess = () => {
-              resolve(request.result ?? null);
-            };
-            request.onerror = () => reject(request.error);
-            tx.onabort = () => reject(tx.error ?? new Error("Read transaction aborted"));
-          });
-        }
-        async addData(storeName, data, key) {
-          return new Promise(async (resolve, reject) => {
-            const db = await this.db;
-            const tx = db.transaction([storeName], "readwrite");
-            const store2 = tx.objectStore(storeName);
-            tx.oncomplete = () => resolve();
-            tx.onabort = () => reject(tx.error ?? new Error("Write transaction aborted"));
-            try {
-              for (const item of data) {
-                if (key !== void 0 && store2.keyPath === null) {
-                  store2.put(item, key);
-                } else {
-                  store2.put(item);
-                }
-              }
-            } catch (error) {
-              try {
-                tx.abort();
-              } catch {
-              }
-              reject(error);
-            }
-          });
-        }
-        async deleteData(storeName, keys) {
-          const arr = Array.isArray(keys) ? keys : [keys];
-          return new Promise(async (resolve, reject) => {
-            const db = await this.db;
-            const tx = db.transaction([storeName], "readwrite");
-            const store2 = tx.objectStore(storeName);
-            tx.oncomplete = () => resolve();
-            tx.onabort = () => reject(tx.error ?? new Error("Delete transaction aborted"));
-            try {
-              for (const key of arr) {
-                store2.delete(key);
-              }
-            } catch (error) {
-              try {
-                tx.abort();
-              } catch {
-              }
-              reject(error);
-            }
-          });
-        }
-      };
-    }
-  });
-
-  // service/src/lib/memory.storage.service.ts
-  var MemoryStorageService;
-  var init_memory_storage_service = __esm({
-    "service/src/lib/memory.storage.service.ts"() {
-      "use strict";
-      MemoryStorageService = class {
-        getMemoryStore() {
-          const g = globalThis;
-          if (!g.__storageServiceStore) {
-            g.__storageServiceStore = {};
-          }
-          return g.__storageServiceStore;
-        }
-        generateKey(storeName, key) {
-          if (Array.isArray(key)) {
-            return storeName + ":" + key.map((k) => String(k)).join(",");
-          }
-          return storeName + ":" + String(key);
-        }
-        async getData(storeName) {
-          return new Promise((resolve) => {
-            const store2 = this.getMemoryStore();
-            const prefix = storeName + ":";
-            const result = Object.keys(store2).filter((key) => key.startsWith(prefix)).map((key) => store2[key]);
-            resolve(result);
-          });
-        }
-        async getDataById(storeName, id) {
-          return new Promise((resolve) => {
-            const key = this.generateKey(storeName, id);
-            const store2 = this.getMemoryStore();
-            resolve(store2[key] ?? null);
-          });
-        }
-        async addData(storeName, data, key) {
-          return new Promise((resolve) => {
-            const store2 = this.getMemoryStore();
-            data.forEach((item) => {
-              const id = key ?? item.id ?? Math.random().toString(36).slice(2);
-              const storageKey = this.generateKey(storeName, id);
-              store2[storageKey] = item;
-            });
-            resolve();
-          });
-        }
-        async deleteData(storeName, keys) {
-          const arr = Array.isArray(keys) ? keys : [keys];
-          return new Promise((resolve) => {
-            const store2 = this.getMemoryStore();
-            arr.forEach((key) => {
-              const storageKey = this.generateKey(storeName, key);
-              delete store2[storageKey];
-            });
-            resolve();
-          });
-        }
-      };
-    }
-  });
-
-  // service/src/lib/chart.service.ts
-  var ChartService;
-  var init_chart_service = __esm({
-    "service/src/lib/chart.service.ts"() {
-      "use strict";
-      init_chain_service();
-      ChartService = class {
-        async getAddressCharts(inputs) {
-          const addressCharts = {};
-          inputs.forEach((input2) => {
-            input2.assets.forEach((asset) => {
-              if (!addressCharts[input2.outputAddress]) {
-                addressCharts[input2.outputAddress] = { charts: {}, chainType: null };
-              }
-              const currentDate = /* @__PURE__ */ new Date();
-              const halfYearAgo = new Date(
-                currentDate.getFullYear(),
-                currentDate.getMonth() - 6,
-                currentDate.getDate()
-              );
-              if (input2.inputDate > halfYearAgo) {
-                const dt = new Date(
-                  input2.inputDate.getFullYear(),
-                  input2.inputDate.getMonth(),
-                  input2.inputDate.getDate() - input2.inputDate.getDay()
-                ).getTime();
-                if (!addressCharts[input2.outputAddress].charts[dt]) {
-                  addressCharts[input2.outputAddress].charts[dt] = 0;
-                }
-                addressCharts[input2.outputAddress].charts[dt] += asset.amount / Math.pow(10, asset.decimals);
-                addressCharts[input2.outputAddress].chainType = input2.chainType ?? getChainType(input2.address);
-              }
-            });
-          });
-          return addressCharts;
-        }
-        async getAmountsByDate(inputs, period) {
-          const reducedInputs = this.reduceData(inputs, period);
-          const amounts = reducedInputs.map((s) => {
-            return { x: s.inputDate, y: s.amount };
-          });
-          return amounts;
-        }
-        reduceData(inputs, period) {
-          const date = /* @__PURE__ */ new Date();
-          switch (period) {
-            case "Day":
-              date.setDate(date.getDate() - 1);
-              break;
-            case "Week":
-              date.setDate(date.getDate() - 7);
-              break;
-            case "Month":
-              date.setMonth(date.getMonth() - 1);
-              break;
-            case "Year":
-              date.setFullYear(date.getFullYear() - 1);
-              break;
-            default:
-              date.setFullYear(date.getFullYear() - 100);
-          }
-          inputs = inputs.filter((r) => r.inputDate >= date);
-          return inputs;
-        }
-      };
-    }
-  });
-
   // node_modules/tslib/tslib.es6.mjs
   function __extends(d, b) {
     if (typeof b !== "function" && b !== null)
@@ -8892,92 +8043,6 @@
     }
   });
 
-  // service/src/lib/download.service.ts
-  var DownloadService;
-  var init_download_service = __esm({
-    "service/src/lib/download.service.ts"() {
-      "use strict";
-      init_esm5();
-      init_operators();
-      init_esm5();
-      init_index();
-      DownloadService = class _DownloadService {
-        constructor(storageService) {
-          this.storageService = storageService;
-          this.useNode = false;
-        }
-        static {
-          this.maxLoggedUrlLength = 200;
-        }
-        downloadPermitInfo(watcherUrl) {
-          return this.download(watcherUrl + "/api/info");
-        }
-        async download(url) {
-          console.log("Downloading from:", this.formatUrlForLog(url));
-          return firstValueFrom(this.downloadStream(url));
-        }
-        formatUrlForLog(url) {
-          if (url.length <= _DownloadService.maxLoggedUrlLength) return url;
-          return `${url.slice(0, _DownloadService.maxLoggedUrlLength)}... (truncated; ${url.length} characters)`;
-        }
-        downloadBalance(address) {
-          if (!this.useNode) {
-            const url = `https://${rs_ErgoExplorerHost}/api/v1/addresses/${address}/balance/confirmed`;
-            return this.downloadStream(url);
-          } else {
-            const url = `https://${rs_ErgoNodeHost}/blockchain/balance`;
-            let result = this.downloadPostStream(
-              url,
-              address
-            );
-            return result.pipe(
-              map(
-                (data) => data.confirmed
-              )
-            );
-          }
-        }
-        downloadStream(url) {
-          return this.downloadWithCache(url, url);
-        }
-        downloadPostStream(url, body) {
-          return this.downloadWithCache(url + body, url, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain" },
-            body
-          });
-        }
-        downloadWithCache(key, url, options) {
-          return defer(() => {
-            const cached = defer(() => from(this.storageService.getDataById(rs_DownloadStoreName, key))).pipe(
-              concatMap((entry) => {
-                if (entry == null) return EMPTY;
-                return of(entry);
-              })
-            );
-            const downloaded = defer(() => from(fetch(url, options))).pipe(
-              concatMap(async (response) => {
-                if (!response.ok) {
-                  throw new Error(`Server returned code: ${response.status}`);
-                }
-                return await response.json();
-              }),
-              concatMap((data) => from(this.storageService.addData(rs_DownloadStoreName, [data], key)).pipe(
-                map(() => data)
-              ))
-            );
-            return concat(cached, downloaded).pipe(
-              catchError((error) => {
-                console.error("Download or cache failed:", this.formatUrlForLog(url), error);
-                return throwError(() => error);
-              })
-            );
-          });
-        }
-      };
-    }
-  });
-
   // service/src/lib/price.service.ts
   var COINGECKO_TOKEN_MAP, PriceService;
   var init_price_service = __esm({
@@ -9186,10 +8251,12 @@
   });
 
   // service/src/lib/utils.ts
-  var Utils;
+  var Utils, EventUtils;
   var init_utils2 = __esm({
     "service/src/lib/utils.ts"() {
       "use strict";
+      init_esm5();
+      init_price_service();
       init_models();
       Utils = class {
         static runtimeType(value) {
@@ -9243,6 +8310,1066 @@
           );
         }
       };
+      EventUtils = class {
+        constructor(priceService) {
+          this.priceService = priceService;
+        }
+        async getEvent(register, transactionId, outputBoxId, eventDate) {
+          const fields = register.value?.data;
+          if (!Array.isArray(fields) || fields.length <= 11 /* SourceChainHeight */) {
+            throw new Error(
+              `Invalid R5 event register in transaction ${transactionId}, output ${outputBoxId}, field ${Array.isArray(fields) ? fields.length : "unavailable"} (type: ${Utils.runtimeType(fields)})`
+            );
+          }
+          const sourceTokenId = Utils.readTextField(
+            fields[8 /* SourceTokenId */],
+            transactionId,
+            outputBoxId,
+            8 /* SourceTokenId */
+          );
+          const sourceChain = Utils.readTextField(
+            fields[1 /* SourceChain */],
+            transactionId,
+            outputBoxId,
+            1 /* SourceChain */
+          );
+          const sourceChainType = getChainTypeForRosenChain(sourceChain);
+          const decimals = getSignificantDecimals(sourceChain, sourceTokenId);
+          const amount = Utils.readNumericField(
+            fields[5 /* Amount */],
+            transactionId,
+            outputBoxId,
+            5 /* Amount */,
+            sourceTokenId,
+            sourceChain
+          );
+          if (!Number.isFinite(amount)) {
+            console.error(
+              `Invalid amount (${amount}) for transaction ${transactionId}, output ${outputBoxId}`
+            );
+          }
+          const roundedAmount = decimals === void 0 ? amount : Number(amount.toFixed(decimals));
+          const priceTokenId = findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId;
+          const amountUSD = Math.round(
+            (await firstValueFrom(
+              this.priceService.convert(
+                roundedAmount,
+                priceTokenId,
+                PriceService.USD
+              )
+            ) + Number.EPSILON) * 100
+          ) / 100;
+          const amountEUR = Math.round(
+            (await firstValueFrom(
+              this.priceService.convert(
+                roundedAmount,
+                priceTokenId,
+                PriceService.EUR
+              )
+            ) + Number.EPSILON) * 100
+          ) / 100;
+          const destinationChain = getChainTypeForRosenChain(
+            Utils.readTextField(
+              fields[2 /* DestinationChain */],
+              transactionId,
+              outputBoxId,
+              2 /* DestinationChain */
+            )
+          );
+          const token = findNativeToken(sourceChain, sourceTokenId);
+          return new Event(
+            sourceChainType,
+            destinationChain,
+            Utils.readTextField(
+              fields[3 /* SourceAddress */],
+              transactionId,
+              outputBoxId,
+              3 /* SourceAddress */
+            ),
+            Utils.readTextField(
+              fields[4 /* DestinationAddress */],
+              transactionId,
+              outputBoxId,
+              4 /* DestinationAddress */
+            ),
+            roundedAmount,
+            Utils.readNumericField(
+              fields[6 /* BridgeFee */],
+              transactionId,
+              outputBoxId,
+              6 /* BridgeFee */,
+              sourceTokenId,
+              sourceChain
+            ),
+            sourceTokenId,
+            Utils.readTextField(
+              fields[9 /* DestinationTokenId */],
+              transactionId,
+              outputBoxId,
+              9 /* DestinationTokenId */
+            ),
+            Utils.readNumericField(
+              fields[7 /* NetworkFee */],
+              transactionId,
+              outputBoxId,
+              7 /* NetworkFee */,
+              sourceTokenId,
+              sourceChain
+            ),
+            transactionId,
+            amountUSD,
+            amountEUR,
+            eventDate,
+            token?.name
+          );
+        }
+      };
+    }
+  });
+
+  // service/src/lib/permits.data.service.ts
+  var PermitsDataService, GetWatcherDataService;
+  var init_permits_data_service = __esm({
+    "service/src/lib/permits.data.service.ts"() {
+      "use strict";
+      init_chain_service();
+      init_constants();
+      init_data_service();
+      init_mywatcher_data_service();
+      init_utils2();
+      PermitsDataService = class extends DataService {
+        constructor(db, priceService, storeName = rs_ActivePermitTxStoreName, maxDownloadDateDifference = 2048e5) {
+          super(db);
+          this.storeName = storeName;
+          this.maxDownloadDateDifference = maxDownloadDateDifference;
+          this.eventUtils = new EventUtils(priceService);
+        }
+        getData() {
+          return this.storageService.getData(this.storeName);
+        }
+        async getExistingData(transaction, address) {
+          for (const input2 of transaction.inputs) {
+            if (input2.boxId) {
+              const data = await this.storageService.getDataById(
+                this.storeName,
+                this.createUniqueId(input2.boxId, transaction.id, address)
+              );
+              if (data) {
+                return data;
+              }
+            }
+          }
+          for (const output of transaction.outputs) {
+            if (output.boxId) {
+              const data = await this.storageService.getDataById(
+                this.storeName,
+                this.createUniqueId(output.boxId, transaction.id, address)
+              );
+              if (data) {
+                return data;
+              }
+            }
+          }
+          return null;
+        }
+        createUniqueId(boxId, transactionId, address) {
+          const str = `${transactionId}_${boxId}_${address}`;
+          let hash = 0, i, chr;
+          for (i = 0; i < str.length; i++) {
+            chr = str.charCodeAt(i);
+            hash = (hash << 5) - hash + chr;
+            hash |= 0;
+          }
+          return hash.toString();
+        }
+        async createPermitTx(boxId, transactionId, transactionAddress, input2, date, chainType) {
+          for (const [key, triggerAddress] of Object.entries(permitTriggerAddresses)) {
+            if (triggerAddress === input2.address) {
+              input2.address = `trigger_address_${key}`;
+              break;
+            }
+          }
+          for (const [key, bulkAddress] of Object.entries(permitBulkAddresses)) {
+            if (bulkAddress === input2.address) {
+              input2.address = `bulk_address_${key}`;
+              break;
+            }
+          }
+          for (const [key, rewardAddress] of Object.entries(rewardAddresses)) {
+            if (rewardAddress === input2.address) {
+              input2.address = `reward_address_${key}`;
+              break;
+            }
+          }
+          const register = input2.additionalRegisters?.R5;
+          var event = null;
+          if (register) {
+            event = await this.eventUtils.getEvent(
+              register,
+              transactionId,
+              boxId,
+              date
+            );
+          }
+          return {
+            id: this.createUniqueId(boxId, transactionId, transactionAddress),
+            address: input2.address,
+            date,
+            boxId,
+            assets: input2.assets || [],
+            wid: "",
+            chainType,
+            transactionId,
+            watchedBridgeAmount: event?.amount
+          };
+        }
+        getDataType() {
+          return "activepermit";
+        }
+        getMaxDownloadDateDifference() {
+          return this.maxDownloadDateDifference;
+        }
+        async getWatcherPermits() {
+          const permitsPromise = this.storageService.getData(this.storeName);
+          try {
+            const permits = await permitsPromise;
+            permits.forEach((permit) => {
+              permit.assets = permit.assets.filter(
+                (asset) => asset.tokenId != null && asset.tokenId in rwtTokenIds
+              );
+            });
+            permits.sort((a, b) => b.date.getTime() - a.date.getTime());
+            return permits;
+          } catch (error) {
+            console.error(error);
+            return [];
+          }
+        }
+        async downloadOpenBoxes(chainType) {
+          let addresses = [];
+          Object.entries(permitBulkAddresses).forEach(([key, address]) => {
+            if (key === chainType && address != null) {
+              addresses.push(address);
+            }
+          });
+          const downloadPromises = addresses.map(async (address) => {
+            let url = "https://api.ergoplatform.com/api/v1/boxes/unspent/byAddress/" + address;
+            const response = await fetch(url);
+            if (!response.ok)
+              throw new Error(`Server returned code: ${response.status}`);
+            await this.saveOpenBoxes(address, await response.json());
+          });
+          await Promise.all(downloadPromises);
+        }
+        async saveOpenBoxes(address, openBoxesJson) {
+          const boxes = {
+            address,
+            openBoxesJson
+          };
+          await this.storageService.addData(rs_OpenBoxesStoreName, [boxes]);
+        }
+        async getOpenBoxesMap() {
+          const openBoxesMap = {};
+          const boxes = await this.storageService.getData(rs_OpenBoxesStoreName);
+          const boxesByAddress = /* @__PURE__ */ new Map();
+          for (const box of boxes) {
+            const matchingBoxes = boxesByAddress.get(box.address);
+            if (matchingBoxes) {
+              matchingBoxes.push(box);
+            } else {
+              boxesByAddress.set(box.address, [box]);
+            }
+          }
+          for (const [chainType, address] of Object.entries(permitBulkAddresses)) {
+            if (address) {
+              const matchingBoxes = boxesByAddress.get(address);
+              openBoxesMap["bulk_address_" + chainType] = matchingBoxes ? JSON.stringify(matchingBoxes) : null;
+            }
+          }
+          return openBoxesMap;
+        }
+        shouldAddInputToDb(address, assets, item) {
+          if (Object.values(permitTriggerAddresses).includes(address)) {
+            return true;
+          }
+          if (address != null && address.length <= 100 && assets.length > 0) {
+            if (item.outputs.some((output) => Object.values(permitBulkAddresses).includes(output.address))) {
+              return false;
+            }
+            return true;
+          }
+          return false;
+        }
+        shouldAddOutputToDb(address) {
+          return Object.values(permitBulkAddresses).includes(address) || Object.values(permitTriggerAddresses).includes(address) || Object.values(rewardAddresses).includes(address);
+        }
+        async getAdressPermits(activeOnly, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
+          const permits = await this.getWatcherPermits();
+          const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
+          const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;
+          const triggerAddresses = new Set(Object.values(permitTriggerAddresses));
+          const bulkAddresses = new Set(Object.values(permitBulkAddresses));
+          const triggerOutputsByTxId = /* @__PURE__ */ new Map();
+          const bulkByTxId = /* @__PURE__ */ new Map();
+          const boxIdMap = /* @__PURE__ */ new Map();
+          for (const permit of permits) {
+            const boxPermits = boxIdMap.get(permit.boxId);
+            if (boxPermits) boxPermits.push(permit);
+            else boxIdMap.set(permit.boxId, [permit]);
+            if (triggerAddresses.has(permit.address) || permit.address.startsWith("trigger_address")) {
+              const outputs = triggerOutputsByTxId.get(permit.transactionId);
+              if (outputs) outputs.push(permit);
+              else triggerOutputsByTxId.set(permit.transactionId, [permit]);
+            }
+            if (bulkAddresses.has(permit.address) || permit.address.startsWith("bulk_address_")) {
+              const bulk = bulkByTxId.get(permit.transactionId);
+              if (bulk) bulk.push(permit);
+              else bulkByTxId.set(permit.transactionId, [permit]);
+            }
+          }
+          const filterDates = frommonth != null && fromyear != null && tomonth != null && toyear != null;
+          const bulkMatchesDate = (bulk) => {
+            if (!filterDates) return true;
+            const date = new Date(bulk.date);
+            const year = date.getFullYear();
+            const month = date.getMonth() + 1;
+            return (year > fromyear || year === fromyear && month >= frommonth) && (year < toyear || year === toyear && month <= tomonth);
+          };
+          const result = [];
+          const seen = /* @__PURE__ */ new Set();
+          const addedBoxIds = /* @__PURE__ */ new Set();
+          const addPermit = (permit) => {
+            if (activeOnly) addedBoxIds.add(permit.boxId);
+            const key = `${permit.transactionId}:${permit.address}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              result.push(permit);
+            }
+          };
+          const resolutionByTxId = /* @__PURE__ */ new Map();
+          for (const permit of permits) {
+            if (activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
+            if (permit.address.startsWith("trigger_address")) continue;
+            let resolution = activeOnly ? void 0 : resolutionByTxId.get(permit.transactionId);
+            if (!resolution) {
+              let resolved = false;
+              let matches = false;
+              const outputs = triggerOutputsByTxId.get(permit.transactionId) ?? [];
+              search: for (const output of outputs) {
+                const boxPermits = boxIdMap.get(output.boxId);
+                if (!boxPermits || boxPermits.length < 2) continue;
+                resolved = true;
+                for (const linkedPermit of boxPermits) {
+                  const bulkPermits = bulkByTxId.get(linkedPermit.transactionId) ?? [];
+                  for (const bulk of bulkPermits) {
+                    if (activeOnly) {
+                      const openBoxes = openBoxesMap?.[bulk.address];
+                      if (openBoxes && openBoxes.indexOf(bulk.boxId) !== -1 && !addedBoxIds.has(bulk.boxId)) {
+                        matches = true;
+                        break search;
+                      }
+                    } else if (bulkMatchesDate(bulk)) {
+                      matches = true;
+                      break search;
+                    }
+                  }
+                }
+              }
+              resolution = { resolved, matches };
+              if (!activeOnly) resolutionByTxId.set(permit.transactionId, resolution);
+            }
+            if (!resolution.resolved || resolution.matches) addPermit(permit);
+          }
+          return result;
+        }
+        async addData(address, transactions) {
+          const tempData = [];
+          const now = Date.now();
+          let maxDiff = this.getMaxDownloadDateDifference();
+          transactions.forEach((item) => {
+            item.inputs.forEach(async (input2) => {
+              if (this.shouldAddInputToDb(input2.address, input2.assets, item) === false) {
+                return;
+              }
+              input2.inputDate = new Date(item.timestamp);
+              input2.assets = input2.assets.filter(
+                (a) => a.tokenId != null && a.tokenId in rwtTokenIds
+              );
+              const permitTx = await this.createPermitTx(
+                input2.boxId,
+                item.id,
+                address,
+                input2,
+                input2.inputDate,
+                getChainTypeForPermitTriggerAddress(address)
+              );
+              if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
+                tempData.push(permitTx);
+              }
+            });
+            item.outputs.forEach(async (output) => {
+              if (this.shouldAddOutputToDb(output.address) === false) {
+                return;
+              }
+              output.outputDate = new Date(item.timestamp);
+              output.assets = output.assets.filter(
+                (a) => a.tokenId != null && a.tokenId in rwtTokenIds
+              );
+              output.assets.forEach((a) => {
+                a.amount = -a.amount;
+              });
+              const permitTx = await this.createPermitTx(
+                output.boxId,
+                item.id,
+                address,
+                output,
+                output.outputDate,
+                getChainTypeForPermitAddress(address)
+              );
+              if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
+                tempData.push(permitTx);
+              }
+            });
+          });
+          await this.storageService.addData(this.storeName, tempData);
+        }
+        async purgeData() {
+          let permitTxs = await this.storageService.getData(this.storeName);
+          permitTxs = (await permitTxs).sort(
+            (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+          );
+          let permitTx = null;
+          if (permitTxs.length >= rs_FullDownloadsBatchSize) {
+            permitTx = permitTxs[rs_FullDownloadsBatchSize - 1];
+          } else {
+            permitTx = permitTxs[permitTxs.length - 1];
+          }
+          let maxDiff = this.getMaxDownloadDateDifference();
+          const now = Date.now();
+          if (permitTx != null && now - permitTx.date.getTime() > maxDiff) {
+            maxDiff = now - permitTx.date.getTime();
+          }
+          var purgePermitTxs = [];
+          for (const permitTx2 of permitTxs) {
+            if (permitTx2.date && now - new Date(permitTx2.date).getTime() > maxDiff) {
+              purgePermitTxs.push(permitTx2);
+            }
+          }
+          await this.storageService.deleteData(this.storeName, purgePermitTxs.map((pt) => pt.id));
+        }
+        async getSortedPermits() {
+          const permitsPromise = await this.getWatcherPermits();
+          const sortedPermits = [];
+          console.log("start retrieving permits from database");
+          try {
+            const permits = await permitsPromise;
+            permits.forEach((permitTx) => {
+              sortedPermits.push({
+                id: permitTx.id,
+                date: permitTx.date,
+                address: permitTx.address,
+                assets: permitTx.assets,
+                wid: permitTx.wid,
+                boxId: permitTx.boxId,
+                transactionId: permitTx.transactionId,
+                chainType: permitTx.chainType ?? getChainTypeForPermitAddress(permitTx.address)
+              });
+            });
+            console.log(
+              "done retrieving permits from database " + permits.length + " permits"
+            );
+            return await new Promise((resolve) => {
+              resolve(sortedPermits);
+            });
+          } catch (error) {
+            console.error(error);
+            return sortedPermits;
+          }
+        }
+      };
+      GetWatcherDataService = (permitsDataService) => {
+        return new MyWatcherDataService(permitsDataService);
+      };
+    }
+  });
+
+  // service/src/lib/reports.data.service.ts
+  var ReportsDataService;
+  var init_reports_data_service = __esm({
+    "service/src/lib/reports.data.service.ts"() {
+      "use strict";
+      init_chain_service();
+      init_constants();
+      init_models();
+      init_permits_data_service();
+      ReportsDataService = class extends PermitsDataService {
+        constructor(db, eventSender, reportsMonthsDownload, priceService, storeName = rs_ReportsStoreName, maxDownloadDateDifference = 2048e5) {
+          super(db, priceService, storeName, maxDownloadDateDifference);
+          this.eventSender = eventSender;
+          this.reportsMonthsDownload = reportsMonthsDownload;
+        }
+        async allDataAvailable(address) {
+          await this.eventSender?.sendEvent({
+            type: "ALLReportsDataAvailable" /* AllReportsDataAvailable */,
+            data: address
+          });
+        }
+        getDataType() {
+          return "report";
+        }
+        async purgeData() {
+        }
+        async getWatcherPerformanceByChainTypeFromReports() {
+          const permits = await super.getAdressPermits(false, null, null, null, null);
+          const reportCountsByChainTypeAndMonth = {};
+          const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "long" });
+          permits.forEach((permit) => {
+            if (!permit.chainType || !permit.address || Number.isNaN(permit.date.getTime())) {
+              return;
+            }
+            const month = monthFormatter.format(permit.date);
+            const monthCounts = reportCountsByChainTypeAndMonth[permit.chainType] ?? (reportCountsByChainTypeAndMonth[permit.chainType] = {});
+            const addressCounts = monthCounts[month] ?? (monthCounts[month] = {});
+            addressCounts[permit.address] = (addressCounts[permit.address] ?? 0) + 1;
+          });
+          const watcherPerformanceByChainType = {};
+          Object.entries(reportCountsByChainTypeAndMonth).forEach(([chain2, monthCounts]) => {
+            watcherPerformanceByChainType[chain2] = {};
+            Object.entries(monthCounts).forEach(([month, addressCounts]) => {
+              const addressStats = Object.entries(addressCounts).map(([address, reports]) => ({
+                address: {
+                  address,
+                  chainType: chain2
+                },
+                reports
+              })).sort((a, b) => b.reports - a.reports);
+              if (addressStats.length > 0) {
+                watcherPerformanceByChainType[chain2][month] = addressStats;
+              }
+            });
+          });
+          const watcherPerformanceStats = {
+            watcherPerformances: watcherPerformanceByChainType
+          };
+          return watcherPerformanceStats;
+        }
+        async getWatcherPerformanceByChainType() {
+          const chainTypes = Object.values(ChainType);
+          const watcherPerformances = {};
+          for (const chainType of chainTypes) {
+            const result = await this.storageService.getData(
+              rs_WatcherReportsStoreName,
+              chainType
+            );
+            const monthStats = Array.isArray(result) ? result[0] : result;
+            if (monthStats) {
+              watcherPerformances[chainType] = monthStats;
+            }
+          }
+          const watcherPerformanceStats = {
+            watcherPerformances
+          };
+          return watcherPerformanceStats;
+        }
+        async getAdressPermitsByChainType(chainType, activeOnly, startMonth, startYear, endMonth, endYear) {
+          var permits = await super.getAdressPermits(activeOnly, startMonth, startYear, endMonth, endYear);
+          permits = permits.filter((tx) => !Object.values(permitTriggerAddresses).includes(tx.address));
+          permits = permits.filter((tx) => tx.chainType === chainType);
+          return permits;
+        }
+        async addData(address, transactions) {
+          await super.addData(address, transactions);
+          var chainType = getChainTypeForPermitTriggerAddress(address);
+          if (chainType === void 0 || chainType === null) {
+            return;
+          }
+          var performances = await this.getWatcherPerformanceByChainTypeFromReports();
+          const watcherPerformances = performances.watcherPerformances ?? {};
+          Object.keys(watcherPerformances).forEach((c) => {
+            const monthStats = watcherPerformances[c];
+            this.storageService.addData(rs_WatcherReportsStoreName, [monthStats], c);
+          });
+          await this.eventSender?.sendEvent({
+            type: "ReportsChanged" /* ReportsChanged */,
+            data: performances
+          });
+        }
+        getMaxDownloadDateDifference() {
+          const now = /* @__PURE__ */ new Date();
+          const firstOfPreviousMonth = new Date(now.getFullYear(), now.getMonth() - this.reportsMonthsDownload + 1, 1);
+          return now.getTime() - firstOfPreviousMonth.getTime() + 2 * 24 * 60 * 60 * 1e3;
+        }
+      };
+    }
+  });
+
+  // service/src/lib/chain.performance.data.service.ts
+  var ChainPerformanceDataService;
+  var init_chain_performance_data_service = __esm({
+    "service/src/lib/chain.performance.data.service.ts"() {
+      "use strict";
+      init_chain_service();
+      init_constants();
+      init_data_service();
+      init_models();
+      ChainPerformanceDataService = class extends DataService {
+        constructor(db, eventSender) {
+          super(db);
+          this.eventSender = eventSender;
+        }
+        getData() {
+          return this.storageService.getData(rs_PerfTxStoreName);
+        }
+        async getExistingData(transaction) {
+          return await this.storageService.getDataById(rs_PerfTxStoreName, transaction.id);
+        }
+        async addData(_address, transactions) {
+          const tempData = [];
+          transactions.forEach((item) => {
+            const chainTokensCount = {};
+            const eRSNTotal = item.outputs.reduce((total, output) => {
+              output.assets.forEach((asset) => {
+                if (asset.tokenId != null && asset.tokenId in rwtTokenIds) {
+                  if (!chainTokensCount[asset.tokenId]) {
+                    chainTokensCount[asset.tokenId] = 1;
+                  } else {
+                    chainTokensCount[asset.tokenId]++;
+                  }
+                }
+              });
+              const assets = output.assets.filter(
+                (a) => a.tokenId === rs_eRSNTokenId && Object.values(rewardAddresses).includes(output.address)
+              );
+              return total + assets.reduce(
+                (acc, asset) => acc + asset.amount / Math.pow(10, rs_RSNDecimals),
+                0
+              );
+            }, 0);
+            const maxKey = Object.entries(chainTokensCount).reduce(
+              (max, [key, value]) => value > chainTokensCount[max] ? key : max,
+              Object.keys(chainTokensCount)[0]
+            );
+            const chainType = Object.entries(rwtTokenIds).find(
+              ([key]) => key === maxKey
+            )?.[1];
+            const dbPerfTx = {
+              id: item.id,
+              timestamp: item.timestamp,
+              amount: eRSNTotal,
+              chainType
+            };
+            tempData.push(dbPerfTx);
+          });
+          await this.storageService.addData(rs_PerfTxStoreName, tempData);
+          const perfTxs = await this.getPerfTxs();
+          this.eventSender?.sendEvent({
+            type: "PerfChartChanged" /* ChainPerfChartChanged */,
+            data: perfTxs
+          });
+        }
+        async getPerfTxs() {
+          const perfTxsPromise = this.storageService.getData(rs_PerfTxStoreName);
+          try {
+            let perfTxs = await perfTxsPromise;
+            perfTxs = perfTxs.filter(
+              (p) => 6048e5 > (/* @__PURE__ */ new Date()).getTime() - new Date(p.timestamp).getTime()
+            );
+            const result = perfTxs.reduce(
+              (acc, tx) => {
+                if (tx.chainType !== void 0 && tx.chainType !== null) {
+                  const chainKey = tx.chainType;
+                  if (!acc[chainKey]) {
+                    acc[chainKey] = { chart: 0 };
+                  }
+                  acc[chainKey].chart += tx.amount ?? 0;
+                }
+                return acc;
+              },
+              {}
+            );
+            return Object.fromEntries(
+              Object.values(ChainType).map((chain2) => [
+                chain2,
+                result[chain2] || { chart: 0 }
+              ])
+            );
+          } catch (error) {
+            console.error(error);
+            return {};
+          }
+        }
+        getMaxDownloadDateDifference() {
+          return 15768e6;
+        }
+        getDataType() {
+          return "performance_chart";
+        }
+      };
+    }
+  });
+
+  // service/src/lib/download.status.service.ts
+  var DownloadStatusService;
+  var init_download_status_service = __esm({
+    "service/src/lib/download.status.service.ts"() {
+      "use strict";
+      init_constants();
+      DownloadStatusService = class {
+        constructor(dataService, db) {
+          this.dataService = dataService;
+          this.db = db;
+        }
+        async getDownloadStatus(address) {
+          const status = await this.db.getDataById(
+            rs_DownloadStatusStoreName,
+            `${address}_${this.dataService.getDataType()}`
+          );
+          return status;
+        }
+        async setDownloadStatus(address, status) {
+          const key = `${address}_${this.dataService.getDataType()}`;
+          const dbStatus = await this.getDownloadStatus(address) ?? {
+            address: key,
+            Address: address,
+            status,
+            lastDownloadDate: void 0
+          };
+          dbStatus.address = key;
+          dbStatus.Address = address;
+          dbStatus.status = status;
+          await this.saveDownloadStatus(dbStatus);
+        }
+        async saveDownloadStatus(downloadStatus) {
+          await this.db.addData(
+            rs_DownloadStatusStoreName,
+            [downloadStatus],
+            downloadStatus.address
+          );
+        }
+      };
+    }
+  });
+
+  // service/src/lib/i-db-databasestorage.service.ts
+  var IDBDatabaseStorageService;
+  var init_i_db_databasestorage_service = __esm({
+    "service/src/lib/i-db-databasestorage.service.ts"() {
+      "use strict";
+      init_constants();
+      IDBDatabaseStorageService = class {
+        constructor() {
+          this.db = this.initIndexedDB();
+        }
+        async initIndexedDB() {
+          return new Promise((resolve, reject) => {
+            let dbName = rs_DbName;
+            const request = indexedDB.open(dbName);
+            request.onsuccess = (event) => {
+              const db = event.target.result;
+              resolve(db);
+            };
+            request.onerror = (event) => {
+              console.error(
+                "Error opening IndexedDB:",
+                event.target.error
+              );
+              reject(event.target.error);
+            };
+          });
+        }
+        async getData(storeName, key) {
+          return new Promise(async (resolve, reject) => {
+            const start = performance.now();
+            const label = `StorageService:getData(${storeName})`;
+            const db = await this.db;
+            const tx = db.transaction([storeName], "readonly");
+            const store2 = tx.objectStore(storeName);
+            const request = store2.getAll(key);
+            request.onsuccess = () => {
+              const result = request.result;
+              const duration = Math.round(performance.now() - start);
+              console.log(
+                `${label} - loaded ${result.length} items in ${duration}ms`
+              );
+              resolve(result);
+            };
+            request.onerror = () => reject(request.error);
+            tx.onabort = () => reject(tx.error ?? new Error("Read transaction aborted"));
+          });
+        }
+        async getDataById(storeName, id) {
+          return new Promise(async (resolve, reject) => {
+            const db = await this.db;
+            const tx = db.transaction([storeName], "readonly");
+            const store2 = tx.objectStore(storeName);
+            const request = store2.get(id);
+            request.onsuccess = () => {
+              resolve(request.result ?? null);
+            };
+            request.onerror = () => reject(request.error);
+            tx.onabort = () => reject(tx.error ?? new Error("Read transaction aborted"));
+          });
+        }
+        async addData(storeName, data, key) {
+          return new Promise(async (resolve, reject) => {
+            const db = await this.db;
+            const tx = db.transaction([storeName], "readwrite");
+            const store2 = tx.objectStore(storeName);
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error ?? new Error("Write transaction aborted"));
+            try {
+              for (const item of data) {
+                if (key !== void 0 && store2.keyPath === null) {
+                  store2.put(item, key);
+                } else {
+                  store2.put(item);
+                }
+              }
+            } catch (error) {
+              try {
+                tx.abort();
+              } catch {
+              }
+              reject(error);
+            }
+          });
+        }
+        async deleteData(storeName, keys) {
+          const arr = Array.isArray(keys) ? keys : [keys];
+          return new Promise(async (resolve, reject) => {
+            const db = await this.db;
+            const tx = db.transaction([storeName], "readwrite");
+            const store2 = tx.objectStore(storeName);
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error ?? new Error("Delete transaction aborted"));
+            try {
+              for (const key of arr) {
+                store2.delete(key);
+              }
+            } catch (error) {
+              try {
+                tx.abort();
+              } catch {
+              }
+              reject(error);
+            }
+          });
+        }
+      };
+    }
+  });
+
+  // service/src/lib/memory.storage.service.ts
+  var MemoryStorageService;
+  var init_memory_storage_service = __esm({
+    "service/src/lib/memory.storage.service.ts"() {
+      "use strict";
+      MemoryStorageService = class {
+        getMemoryStore() {
+          const g = globalThis;
+          if (!g.__storageServiceStore) {
+            g.__storageServiceStore = {};
+          }
+          return g.__storageServiceStore;
+        }
+        generateKey(storeName, key) {
+          if (Array.isArray(key)) {
+            return storeName + ":" + key.map((k) => String(k)).join(",");
+          }
+          return storeName + ":" + String(key);
+        }
+        async getData(storeName) {
+          return new Promise((resolve) => {
+            const store2 = this.getMemoryStore();
+            const prefix = storeName + ":";
+            const result = Object.keys(store2).filter((key) => key.startsWith(prefix)).map((key) => store2[key]);
+            resolve(result);
+          });
+        }
+        async getDataById(storeName, id) {
+          return new Promise((resolve) => {
+            const key = this.generateKey(storeName, id);
+            const store2 = this.getMemoryStore();
+            resolve(store2[key] ?? null);
+          });
+        }
+        async addData(storeName, data, key) {
+          return new Promise((resolve) => {
+            const store2 = this.getMemoryStore();
+            data.forEach((item) => {
+              const id = key ?? item.id ?? Math.random().toString(36).slice(2);
+              const storageKey = this.generateKey(storeName, id);
+              store2[storageKey] = item;
+            });
+            resolve();
+          });
+        }
+        async deleteData(storeName, keys) {
+          const arr = Array.isArray(keys) ? keys : [keys];
+          return new Promise((resolve) => {
+            const store2 = this.getMemoryStore();
+            arr.forEach((key) => {
+              const storageKey = this.generateKey(storeName, key);
+              delete store2[storageKey];
+            });
+            resolve();
+          });
+        }
+      };
+    }
+  });
+
+  // service/src/lib/chart.service.ts
+  var ChartService;
+  var init_chart_service = __esm({
+    "service/src/lib/chart.service.ts"() {
+      "use strict";
+      init_chain_service();
+      ChartService = class {
+        async getAddressCharts(inputs) {
+          const addressCharts = {};
+          inputs.forEach((input2) => {
+            input2.assets.forEach((asset) => {
+              if (!addressCharts[input2.outputAddress]) {
+                addressCharts[input2.outputAddress] = { charts: {}, chainType: null };
+              }
+              const currentDate = /* @__PURE__ */ new Date();
+              const halfYearAgo = new Date(
+                currentDate.getFullYear(),
+                currentDate.getMonth() - 6,
+                currentDate.getDate()
+              );
+              if (input2.inputDate > halfYearAgo) {
+                const dt = new Date(
+                  input2.inputDate.getFullYear(),
+                  input2.inputDate.getMonth(),
+                  input2.inputDate.getDate() - input2.inputDate.getDay()
+                ).getTime();
+                if (!addressCharts[input2.outputAddress].charts[dt]) {
+                  addressCharts[input2.outputAddress].charts[dt] = 0;
+                }
+                addressCharts[input2.outputAddress].charts[dt] += asset.amount / Math.pow(10, asset.decimals);
+                addressCharts[input2.outputAddress].chainType = input2.chainType ?? getChainType(input2.address);
+              }
+            });
+          });
+          return addressCharts;
+        }
+        async getAmountsByDate(inputs, period) {
+          const reducedInputs = this.reduceData(inputs, period);
+          const amounts = reducedInputs.map((s) => {
+            return { x: s.inputDate, y: s.amount };
+          });
+          return amounts;
+        }
+        reduceData(inputs, period) {
+          const date = /* @__PURE__ */ new Date();
+          switch (period) {
+            case "Day":
+              date.setDate(date.getDate() - 1);
+              break;
+            case "Week":
+              date.setDate(date.getDate() - 7);
+              break;
+            case "Month":
+              date.setMonth(date.getMonth() - 1);
+              break;
+            case "Year":
+              date.setFullYear(date.getFullYear() - 1);
+              break;
+            default:
+              date.setFullYear(date.getFullYear() - 100);
+          }
+          inputs = inputs.filter((r) => r.inputDate >= date);
+          return inputs;
+        }
+      };
+    }
+  });
+
+  // service/src/lib/download.service.ts
+  var DownloadService;
+  var init_download_service = __esm({
+    "service/src/lib/download.service.ts"() {
+      "use strict";
+      init_esm5();
+      init_operators();
+      init_esm5();
+      init_index();
+      DownloadService = class _DownloadService {
+        constructor(storageService) {
+          this.storageService = storageService;
+          this.useNode = false;
+        }
+        static {
+          this.maxLoggedUrlLength = 200;
+        }
+        downloadPermitInfo(watcherUrl) {
+          return this.download(watcherUrl + "/api/info");
+        }
+        async download(url) {
+          console.log("Downloading from:", this.formatUrlForLog(url));
+          return firstValueFrom(this.downloadStream(url));
+        }
+        formatUrlForLog(url) {
+          if (url.length <= _DownloadService.maxLoggedUrlLength) return url;
+          return `${url.slice(0, _DownloadService.maxLoggedUrlLength)}... (truncated; ${url.length} characters)`;
+        }
+        downloadBalance(address) {
+          if (!this.useNode) {
+            const url = `https://${rs_ErgoExplorerHost}/api/v1/addresses/${address}/balance/confirmed`;
+            return this.downloadStream(url);
+          } else {
+            const url = `https://${rs_ErgoNodeHost}/blockchain/balance`;
+            let result = this.downloadPostStream(
+              url,
+              address
+            );
+            return result.pipe(
+              map(
+                (data) => data.confirmed
+              )
+            );
+          }
+        }
+        downloadStream(url) {
+          return this.downloadWithCache(url, url);
+        }
+        downloadPostStream(url, body) {
+          return this.downloadWithCache(url + body, url, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain" },
+            body
+          });
+        }
+        downloadWithCache(key, url, options) {
+          return defer(() => {
+            const cached = defer(() => from(this.storageService.getDataById(rs_DownloadStoreName, key))).pipe(
+              concatMap((entry) => {
+                if (entry == null) return EMPTY;
+                return of(entry);
+              })
+            );
+            const downloaded = defer(() => from(fetch(url, options))).pipe(
+              concatMap(async (response) => {
+                if (!response.ok) {
+                  throw new Error(`Server returned code: ${response.status}`);
+                }
+                return await response.json();
+              }),
+              concatMap((data) => from(this.storageService.addData(rs_DownloadStoreName, [data], key)).pipe(
+                map(() => data)
+              ))
+            );
+            return concat(cached, downloaded).pipe(
+              catchError((error) => {
+                console.error("Download or cache failed:", this.formatUrlForLog(url), error);
+                return throwError(() => error);
+              })
+            );
+          });
+        }
+      };
     }
   });
 
@@ -9255,16 +9382,14 @@
       init_chain_service();
       init_data_service();
       init_models();
-      init_price_service();
-      init_esm5();
       init_utils2();
       EVENT_DATA_START_DATE = Date.UTC(2026, 6, 1);
       EventsDataService = class extends DataService {
         constructor(db, priceService, permitsDataService, eventSender) {
           super(db);
-          this.priceService = priceService;
           this.permitsDataService = permitsDataService;
           this.eventSender = eventSender;
+          this.eventUtils = new EventUtils(priceService);
         }
         async getExistingData(transaction) {
           return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
@@ -9302,62 +9427,11 @@
               if (!register) {
                 continue;
               }
-              const fields = register.value?.data;
-              if (!Array.isArray(fields) || fields.length <= 11 /* SourceChainHeight */) {
-                throw new Error(
-                  `Invalid R5 event register in transaction ${transaction.id}, output ${output.boxId}, field ${Array.isArray(fields) ? fields.length : "unavailable"} (type: ${Utils.runtimeType(fields)})`
-                );
-              }
-              const sourceTokenId = Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */);
-              const sourceChain = Utils.readTextField(fields[1 /* SourceChain */], transaction.id, output.boxId, 1 /* SourceChain */);
-              const sourceChainType = getChainTypeForRosenChain(
-                sourceChain
-              );
-              const decimals = getSignificantDecimals(sourceChain, sourceTokenId);
-              const amount = Utils.readNumericField(
-                fields[5 /* Amount */],
+              const event = await this.eventUtils.getEvent(
+                register,
                 transaction.id,
                 output.boxId,
-                5 /* Amount */,
-                sourceTokenId,
-                sourceChain
-              );
-              if (!Number.isFinite(amount)) {
-                console.error(
-                  `Invalid amount (${amount}) for transaction ${transaction.id}, output ${output.boxId}`
-                );
-              }
-              const roundedAmount = decimals === void 0 ? amount : Number(amount.toFixed(decimals));
-              const amountUSD = Math.round((await firstValueFrom(this.priceService.convert(
-                roundedAmount,
-                findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
-                PriceService.USD
-              )) + Number.EPSILON) * 100) / 100;
-              const amountEUR = Math.round((await firstValueFrom(this.priceService.convert(
-                roundedAmount,
-                findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId,
-                PriceService.EUR
-              )) + Number.EPSILON) * 100) / 100;
-              const destinationChain = getChainTypeForRosenChain(
-                Utils.readTextField(fields[2 /* DestinationChain */], transaction.id, output.boxId, 2 /* DestinationChain */)
-              );
-              var tokenId = Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */);
-              const token = findNativeToken(sourceChain, tokenId);
-              const event = new Event(
-                sourceChainType,
-                destinationChain,
-                Utils.readTextField(fields[3 /* SourceAddress */], transaction.id, output.boxId, 3 /* SourceAddress */),
-                Utils.readTextField(fields[4 /* DestinationAddress */], transaction.id, output.boxId, 4 /* DestinationAddress */),
-                roundedAmount,
-                Utils.readNumericField(fields[6 /* BridgeFee */], transaction.id, output.boxId, 6 /* BridgeFee */, sourceTokenId, sourceChain),
-                Utils.readTextField(fields[8 /* SourceTokenId */], transaction.id, output.boxId, 8 /* SourceTokenId */),
-                Utils.readTextField(fields[9 /* DestinationTokenId */], transaction.id, output.boxId, 9 /* DestinationTokenId */),
-                Utils.readNumericField(fields[7 /* NetworkFee */], transaction.id, output.boxId, 7 /* NetworkFee */, sourceTokenId, sourceChain),
-                transaction.id,
-                amountUSD,
-                amountEUR,
-                eventDate,
-                token?.name
+                eventDate
               );
               events.push(event);
               break;
@@ -32907,13 +32981,13 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     const priceService = new PriceService(
       downloadServciceCurrencyRates
     );
-    const permitsDataService = new PermitsDataService(storageService);
+    const permitsDataService = new PermitsDataService(storageService, priceService);
     const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == 0 /* MCP */) {
       reportsMonthsDownload = 6;
     }
-    const reportsDataService = new ReportsDataService(storageService, eventSender, reportsMonthsDownload);
+    const reportsDataService = new ReportsDataService(storageService, eventSender, reportsMonthsDownload, priceService);
     const myWatcherDataService = new MyWatcherDataService(
       permitsDataService
     );
@@ -33626,6 +33700,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     Event: () => Event,
     EventService: () => EventService,
     EventType: () => EventType,
+    EventUtils: () => EventUtils,
     GetPermitTriggerAddresses: () => GetPermitTriggerAddresses,
     GetWatcherDataService: () => GetWatcherDataService,
     IDBDatabaseStorageService: () => IDBDatabaseStorageService,

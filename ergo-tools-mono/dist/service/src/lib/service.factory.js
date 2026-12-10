@@ -35,13 +35,13 @@ async function createServices(eventSender, storageService, serviceProfile, urlCo
     const rewardDataService = new reward_data_service_1.RewardDataService(storageService, chartService, eventSender, serviceProfile != process_event_service_1.ServiceProfile.MCP);
     const downloadServciceCurrencyRates = new download_service_1.DownloadService(storageService);
     const priceService = new price_service_1.PriceService(downloadServciceCurrencyRates);
-    const permitsDataService = new permits_data_service_1.PermitsDataService(storageService);
+    const permitsDataService = new permits_data_service_1.PermitsDataService(storageService, priceService);
     const eventsDataService = new events_data_service_1.EventsDataService(storageService, priceService, permitsDataService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == process_event_service_1.ServiceProfile.MCP) {
         reportsMonthsDownload = 6;
     }
-    const reportsDataService = new reports_data_service_1.ReportsDataService(storageService, eventSender, reportsMonthsDownload);
+    const reportsDataService = new reports_data_service_1.ReportsDataService(storageService, eventSender, reportsMonthsDownload, priceService);
     const myWatcherDataService = new mywatcher_data_service_1.MyWatcherDataService(permitsDataService);
     const downloadServiceWatcherInfo = new download_service_1.DownloadService(storageService);
     const watchersDataService = new watchers_data_service_1.WatchersDataService(downloadServiceWatcherInfo, priceService, eventSender);

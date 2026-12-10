@@ -4,7 +4,7 @@ exports.watcherStatsEventIdentifier = exports.Currency = exports.Period = export
 const chain_service_1 = require("./chain.service");
 /* eslint-disable @typescript-eslint/no-explicit-any */
 exports.rs_DbName = 'rosenDatabase_1.1.5';
-exports.rs_DbVersion = 55;
+exports.rs_DbVersion = 56;
 exports.rs_DownloadStoreName = 'downloads';
 exports.rs_InputsStoreName = 'inputBoxes';
 exports.rs_PerfTxStoreName = 'perfTxs';

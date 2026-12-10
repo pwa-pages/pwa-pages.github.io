@@ -428,6 +428,7 @@ export interface PermitTx {
   chainType?: string;
   wid: string;
   transactionId: string;
+  watchedBridgeAmount?: number;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

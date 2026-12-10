@@ -2,12 +2,14 @@ import { IStorageService } from "./constants";
 import { DataService } from "./data.service";
 import { PermitTx, TransactionItem, Asset } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
+import { PriceService } from "./price.service";
 export declare class PermitsDataService extends DataService<PermitTx> {
     private storeName;
     private maxDownloadDateDifference;
+    private eventUtils;
     getData(): Promise<PermitTx[] | null>;
     getExistingData(transaction: TransactionItem, address: string): Promise<PermitTx | null>;
-    constructor(db: IStorageService, storeName?: string, maxDownloadDateDifference?: number);
+    constructor(db: IStorageService, priceService: PriceService, storeName?: string, maxDownloadDateDifference?: number);
     createUniqueId(boxId: string, transactionId: string, address: string): string;
     private createPermitTx;
     getDataType(): string;

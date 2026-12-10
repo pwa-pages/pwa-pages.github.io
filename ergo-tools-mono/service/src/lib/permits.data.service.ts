@@ -3,10 +3,13 @@ import { IStorageService, rs_ActivePermitTxStoreName, rs_OpenBoxesStoreName, rs_
 import { DataService } from "./data.service";
 import { PermitTx, TransactionItem, Asset, OpenBoxes, Output, Input } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
+import { PriceService } from "./price.service";
+import { EventUtils } from "./utils";
 
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class PermitsDataService extends DataService<PermitTx> {
+  private eventUtils: EventUtils;
   override getData(): Promise<PermitTx[] | null> {
     return this.storageService.getData<PermitTx>(this.storeName);
   }
@@ -39,8 +42,9 @@ export class PermitsDataService extends DataService<PermitTx> {
 
     return null;
   }
-  constructor(db: IStorageService, private storeName = rs_ActivePermitTxStoreName, private maxDownloadDateDifference: number = 204800000) {
+  constructor(db: IStorageService, priceService: PriceService,  private storeName = rs_ActivePermitTxStoreName, private maxDownloadDateDifference: number = 204800000) {
     super(db);
+    this.eventUtils = new EventUtils(priceService);
   }
   createUniqueId(
     boxId: string,
@@ -59,48 +63,59 @@ export class PermitsDataService extends DataService<PermitTx> {
     return hash.toString();
   }
 
-  private createPermitTx(
+  private async createPermitTx(
     boxId: string,
     transactionId: string,
     transactionAddress: string,
-    address: string,
+    input: Input | Output,
     date: Date,
-    assets: Asset[],
     chainType: ChainType,
-  ): PermitTx {
+  ): Promise<PermitTx>  {
 
 
     for (const [key, triggerAddress] of Object.entries(permitTriggerAddresses)) {
-      if (triggerAddress === address) {
-        address = `trigger_address_${key}`;
+      if (triggerAddress === input.address) {
+        input.address = `trigger_address_${key}`;
         break;
       }
     }
 
     for (const [key, bulkAddress] of Object.entries(permitBulkAddresses)) {
-      if (bulkAddress === address) {
-        address = `bulk_address_${key}`;
+      if (bulkAddress === input.address) {
+        input.address = `bulk_address_${key}`;
         break;
       }
     }
 
     for (const [key, rewardAddress] of Object.entries(rewardAddresses)) {
-      if (rewardAddress === address) {
-        address = `reward_address_${key}`;
+      if (rewardAddress === input.address) {
+        input.address = `reward_address_${key}`;
         break;
       }
     }
 
+    const register =  input.additionalRegisters?.R5;
+    var event = null;
+    
+    if(register) {
+      event = await this.eventUtils.getEvent(
+        register,
+        transactionId,
+        boxId,
+        date,
+      );
+    }
 
     return {
       id: this.createUniqueId(boxId, transactionId, transactionAddress),
-      address,
-      date,
+      address: input.address,
+      date: date,
       boxId,
-      assets: assets || [],
+      assets: input.assets || [],
       wid: '',
       chainType,
       transactionId,
+      watchedBridgeAmount: event?.amount
     };
   }
 
@@ -322,7 +337,7 @@ export class PermitsDataService extends DataService<PermitTx> {
     let maxDiff = this.getMaxDownloadDateDifference();
 
     transactions.forEach((item: TransactionItem) => {
-      item.inputs.forEach((input: Input) => {
+      item.inputs.forEach(async (input: Input) => {
         if (this.shouldAddInputToDb(input.address, input.assets, item) === false) {
           return;
         }
@@ -332,13 +347,12 @@ export class PermitsDataService extends DataService<PermitTx> {
           (a) => a.tokenId != null && a.tokenId in rwtTokenIds,
         );
 
-        const permitTx = this.createPermitTx(
+        const permitTx = await this.createPermitTx(
           input.boxId,
           item.id,
           address,
-          input.address,
+          input,
           input.inputDate,
-          input.assets,
           getChainTypeForPermitTriggerAddress(address) as ChainType,
         );
 
@@ -348,7 +362,7 @@ export class PermitsDataService extends DataService<PermitTx> {
         }
       });
 
-      item.outputs.forEach((output: Output) => {
+      item.outputs.forEach(async (output: Output) => {
         if (this.shouldAddOutputToDb(output.address) === false) {
           return;
         }
@@ -361,13 +375,12 @@ export class PermitsDataService extends DataService<PermitTx> {
           a.amount = -a.amount;
         });
 
-        const permitTx = this.createPermitTx(
+        const permitTx = await this.createPermitTx(
           output.boxId,
           item.id,
           address,
-          output.address,
+          output,
           output.outputDate,
-          output.assets,
           getChainTypeForPermitAddress(address) as ChainType,
         );
 

@@ -1,4 +1,13 @@
-import { normalizeRosenAmount } from "./models";
+import { firstValueFrom } from "rxjs";
+import { PriceService } from "./price.service";
+import {
+  Event,
+  findNativeToken,
+  getChainTypeForRosenChain,
+  getSignificantDecimals,
+  normalizeRosenAmount,
+  Register,
+} from "./models";
 
 export class Utils {
   public static runtimeType(value: unknown): string {
@@ -49,6 +58,7 @@ export class Utils {
         decoded = decoded * 256n + BigInt(byte);
       }
     }
+
     if (decoded !== undefined &&
         decoded >= BigInt(Number.MIN_SAFE_INTEGER) &&
         decoded <= BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -68,5 +78,151 @@ export class Utils {
       Array.from(value).every((byte: unknown) =>
         typeof byte === 'number' && Number.isInteger(byte) && byte >= 0 && byte <= 255,
       );
+  }
+}
+
+enum EventField {
+  SourceTxId = 0,
+  SourceChain = 1,
+  DestinationChain = 2,
+  SourceAddress = 3,
+  DestinationAddress = 4,
+  Amount = 5,
+  BridgeFee = 6,
+  NetworkFee = 7,
+  SourceTokenId = 8,
+  DestinationTokenId = 9,
+  SourceBlockId = 10,
+  SourceChainHeight = 11,
+}
+
+export class EventUtils {
+  constructor(private readonly priceService: PriceService) {}
+
+  public async getEvent(
+    register: Register,
+    transactionId: string,
+    outputBoxId: string,
+    eventDate: Date,
+  ): Promise<Event> {
+    const fields: unknown = register.value?.data;
+    if (!Array.isArray(fields) || fields.length <= EventField.SourceChainHeight) {
+      throw new Error(
+        `Invalid R5 event register in transaction ${transactionId}, output ${outputBoxId}, field ${Array.isArray(fields) ? fields.length : 'unavailable'} (type: ${Utils.runtimeType(fields)})`,
+      );
+    }
+
+    const sourceTokenId = Utils.readTextField(
+      fields[EventField.SourceTokenId],
+      transactionId,
+      outputBoxId,
+      EventField.SourceTokenId,
+    );
+    const sourceChain = Utils.readTextField(
+      fields[EventField.SourceChain],
+      transactionId,
+      outputBoxId,
+      EventField.SourceChain,
+    );
+    const sourceChainType = getChainTypeForRosenChain(sourceChain);
+    const decimals = getSignificantDecimals(sourceChain, sourceTokenId);
+    const amount = Utils.readNumericField(
+      fields[EventField.Amount],
+      transactionId,
+      outputBoxId,
+      EventField.Amount,
+      sourceTokenId,
+      sourceChain,
+    );
+    if (!Number.isFinite(amount)) {
+      console.error(
+        `Invalid amount (${amount}) for transaction ${transactionId}, output ${outputBoxId}`,
+      );
+    }
+
+    const roundedAmount =
+      decimals === undefined ? amount : Number(amount.toFixed(decimals));
+    const priceTokenId =
+      findNativeToken(sourceChain, sourceTokenId)?.tokenId ?? sourceTokenId;
+    const amountUSD =
+      Math.round(
+        ((await firstValueFrom(
+          this.priceService.convert(
+            roundedAmount,
+            priceTokenId,
+            PriceService.USD,
+          ),
+        )) +
+          Number.EPSILON) *
+          100,
+      ) / 100;
+    const amountEUR =
+      Math.round(
+        ((await firstValueFrom(
+          this.priceService.convert(
+            roundedAmount,
+            priceTokenId,
+            PriceService.EUR,
+          ),
+        )) +
+          Number.EPSILON) *
+          100,
+      ) / 100;
+
+    const destinationChain = getChainTypeForRosenChain(
+      Utils.readTextField(
+        fields[EventField.DestinationChain],
+        transactionId,
+        outputBoxId,
+        EventField.DestinationChain,
+      ),
+    );
+    const token = findNativeToken(sourceChain, sourceTokenId);
+
+    return new Event(
+      sourceChainType,
+      destinationChain,
+      Utils.readTextField(
+        fields[EventField.SourceAddress],
+        transactionId,
+        outputBoxId,
+        EventField.SourceAddress,
+      ),
+      Utils.readTextField(
+        fields[EventField.DestinationAddress],
+        transactionId,
+        outputBoxId,
+        EventField.DestinationAddress,
+      ),
+      roundedAmount,
+      Utils.readNumericField(
+        fields[EventField.BridgeFee],
+        transactionId,
+        outputBoxId,
+        EventField.BridgeFee,
+        sourceTokenId,
+        sourceChain,
+      ),
+      sourceTokenId,
+      Utils.readTextField(
+        fields[EventField.DestinationTokenId],
+        transactionId,
+        outputBoxId,
+        EventField.DestinationTokenId,
+      ),
+      Utils.readNumericField(
+        fields[EventField.NetworkFee],
+        transactionId,
+        outputBoxId,
+        EventField.NetworkFee,
+        sourceTokenId,
+        sourceChain,
+      ),
+      transactionId,
+      amountUSD,
+      amountEUR,
+      eventDate,
+      token?.name,
+    );
   }
 }

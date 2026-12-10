@@ -208,6 +208,7 @@ export interface PermitTx {
     chainType?: string;
     wid: string;
     transactionId: string;
+    watchedBridgeAmount?: number;
 }
 export interface PermitInfo {
     lockedRSN: number;

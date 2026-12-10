@@ -2,6 +2,7 @@ import { ChainType, getChainTypeForPermitTriggerAddress, permitTriggerAddresses 
 import { IStorageService, rs_ReportsStoreName, rs_WatcherReportsStoreName } from "./constants";
 import { PermitTx, WatchersPerformanceStats, WatcherPerformanceAddressStat, Address, TransactionItem, EventType } from "./models";
 import { PermitsDataService } from "./permits.data.service";
+import { PriceService } from "./price.service";
 import { EventSender } from "./process.event.service";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -14,8 +15,8 @@ export class ReportsDataService extends PermitsDataService {
     });
   }
 
-  constructor(db: IStorageService, private eventSender: EventSender, private reportsMonthsDownload: number, storeName = rs_ReportsStoreName, maxDownloadDateDifference: number = 204800000) {
-    super(db, storeName, maxDownloadDateDifference);
+  constructor(db: IStorageService, private eventSender: EventSender, private reportsMonthsDownload: number, priceService: PriceService, storeName = rs_ReportsStoreName, maxDownloadDateDifference: number = 204800000) {
+    super(db, priceService, storeName, maxDownloadDateDifference);
   }
 
 

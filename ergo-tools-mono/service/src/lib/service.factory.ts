@@ -101,7 +101,7 @@ export async function createServices(
 
 
   const permitsDataService: PermitsDataService =
-    new PermitsDataService(storageService);
+    new PermitsDataService(storageService, priceService);
   const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
 
     var reportsMonthsDownload = 2;
@@ -110,7 +110,7 @@ export async function createServices(
     }
 
   const reportsDataService: ReportsDataService =
-    new ReportsDataService(storageService, eventSender, reportsMonthsDownload);
+    new ReportsDataService(storageService, eventSender, reportsMonthsDownload, priceService);
   const myWatcherDataService: MyWatcherDataService = new MyWatcherDataService(
     permitsDataService,
   );
