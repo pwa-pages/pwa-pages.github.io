@@ -1,0 +1,221 @@
+@if (error()) {
+<div class="notice error" role="alert">{{ error() }}</div>
+} @if (busy()) {
+<div class="notice">Refreshing gateway data…</div>
+} @if (selectedListener(); as listener) {
+<section class="management-grid">
+  <section class="listener-management">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <button type="button" class="text-button" (click)="showListenerList()">
+        RPC listeners
+      </button>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ listener.name }}</span>
+    </nav>
+    <div class="section-heading listener-header">
+      <div>
+        <h2 class="page-heading">{{ listener.name }}</h2>
+        <p class="listener-meta">
+          <span>{{ listener.blockchain | uppercase }}</span
+          ><span class="listener-path">{{ listenerUrl(listener) }}</span>
+        </p>
+      </div>
+      <div class="actions">
+        <button
+          type="button"
+          class="button"
+          (click)="editListener(listener)"
+          title="Edit listener configuration"
+        >
+          <svg lucidePencil aria-hidden="true"></svg>
+          Edit listener
+        </button>
+        <button
+          type="button"
+          class="button secondary"
+          (click)="showListenerList()"
+        >
+          <svg lucideArrowLeft aria-hidden="true"></svg>
+          Back to listeners
+        </button>
+      </div>
+    </div>
+    <dl class="listener-summary">
+      <div>
+        <dt>Required quorum</dt>
+        <dd>{{ listener.quorum }}</dd>
+      </div>
+      <div>
+        <dt>Enabled endpoints</dt>
+        <dd>
+          {{ enabledEndpointCount(listener) }} / {{ listener.endpoints.length }}
+        </dd>
+      </div>
+      <div>
+        <dt>Request timeout</dt>
+        <dd>{{ listener.timeoutMs | number }} ms</dd>
+      </div>
+    </dl>
+    @if (enabledEndpointCount(listener) < listener.quorum) {
+    <p class="quorum-warning" role="status">
+      Insufficient enabled endpoints: {{ enabledEndpointCount(listener) }}
+      enabled, but quorum requires {{ listener.quorum }}.
+    </p>
+    }
+    <div class="section-heading endpoint-heading">
+      <div>
+        <h3>Upstream RPC endpoints</h3>
+        <p class="muted section-description">
+          The primary endpoint serves responses; validators independently verify
+          them for quorum.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="button"
+        (click)="openEndpointEditor(listener)"
+        title="Add an upstream RPC endpoint"
+      >
+        <svg lucidePlus aria-hidden="true"></svg> Add endpoint
+      </button>
+    </div>
+    <div
+      class="table-wrap"
+      role="region"
+      aria-label="Upstream endpoints"
+      tabindex="0"
+    >
+      <table class="data-table endpoint-table">
+        <thead>
+          <tr>
+            <th scope="col">Endpoint / URL</th>
+            <th scope="col">Role</th>
+            <th scope="col">Administrative status</th>
+            <th scope="col">Provider health</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (endpoint of listener.endpoints; track endpoint.id) {
+          <tr>
+            <td>
+              <strong>{{ endpoint.name }}</strong>
+              <span class="cell-detail endpoint-url">{{ endpoint.url }}</span>
+              @if (endpoint.authenticationConfigured) {
+              <span class="auth-badge">Auth configured</span>
+              }
+            </td>
+            <td>
+              <span
+                class="endpoint-role"
+                [class.primary-role]="endpoint.role === 'primary'"
+                >{{ endpoint.role === 'primary' ? 'Primary' : 'Validator'
+                }}</span
+              >
+            </td>
+            <td>
+              <span class="status">
+                {{ endpoint.enabled ? 'Enabled' : 'Disabled' }}
+              </span>
+            </td>
+            <td>
+              @if (endpointResults()[endpoint.id]; as result) {
+              <span
+                class="status"
+                [class.online]="result.success"
+                [class.failed]="!result.success"
+                >{{ result.success ? 'Test passed' : 'Test failed' }}</span
+              >
+              @if (result.success && result.latencyMs !== null &&
+              result.latencyMs !== undefined) {
+              <span class="cell-detail"
+                >{{ result.latencyMs | number: '1.0-0' }} ms</span
+              >
+              } } @else if (endpointHealth()[endpoint.id]; as health) {
+              <span
+                class="status"
+                [class.online]="!health.lastError && health.lastSuccessAt"
+                [class.failed]="health.lastError"
+              >
+                {{ health.lastError ? 'Last request failed' :
+                health.lastSuccessAt ? 'Last request succeeded' : 'Not tested'
+                }}
+              </span>
+              @if (!health.lastError && health.lastSuccessAt &&
+              health.lastLatencyMs !== null) {
+              <span class="cell-detail"
+                >{{ health.lastLatencyMs | number: '1.0-0' }} ms · {{
+                health.lastSuccessAt | date: 'short' }}</span
+              >
+              } } @else { <span class="status">Not tested</span> } @if
+              (endpointResults()[endpoint.id]?.error ||
+              endpointHealth()[endpoint.id]?.lastError) {
+              <details class="health-details">
+                <summary>Failure details</summary>
+                @if (endpointResults()[endpoint.id]?.error; as testError) {
+                <p>Test: {{ testError }}</p>
+                } @if (endpointHealth()[endpoint.id]?.lastError; as lastError) {
+                @if (lastError !== endpointResults()[endpoint.id]?.error) {
+                <p>Last request: {{ lastError }}</p>
+                } }
+              </details>
+              }
+            </td>
+            <td>
+              <div class="row-actions">
+                @if (endpoint.enabled && endpoint.role !== 'primary') {
+                <button
+                  class="button secondary action-button"
+                  type="button"
+                  (click)="setPrimary(endpoint)"
+                  title="Make this endpoint primary"
+                  [attr.aria-label]="'Make ' + endpoint.name + ' primary'"
+                >
+                  <svg lucideStar aria-hidden="true"></svg>
+                  Make primary
+                </button>
+                }
+                <button
+                  class="button secondary action-button"
+                  type="button"
+                  (click)="testEndpoint(endpoint)"
+                  title="Test endpoint connectivity"
+                  [attr.aria-label]="'Test ' + endpoint.name"
+                >
+                  <svg lucideActivity aria-hidden="true"></svg>
+                  Test
+                </button>
+                <button
+                  class="button secondary action-button"
+                  type="button"
+                  (click)="openEndpointEditor(listener, endpoint)"
+                  title="Edit endpoint"
+                  [attr.aria-label]="'Edit ' + endpoint.name"
+                >
+                  <svg lucidePencil aria-hidden="true"></svg>
+                  Edit
+                </button>
+                <button
+                  class="button secondary action-button danger-text"
+                  type="button"
+                  (click)="deleteEndpoint(endpoint)"
+                  title="Remove endpoint"
+                  [attr.aria-label]="'Remove ' + endpoint.name"
+                >
+                  <svg lucideTrash aria-hidden="true"></svg>
+                  Remove
+                </button>
+              </div>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="5" class="empty">No upstream endpoints configured.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+} @else if (error()) { <a routerLink="/">Back to listeners</a> }

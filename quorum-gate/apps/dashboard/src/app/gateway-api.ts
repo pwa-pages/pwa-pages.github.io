@@ -1,0 +1,127 @@
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import type {
+  ConfigurationExport,
+  EndpointTestResult,
+  ListenerStatistics,
+  ListenerSummary,
+  VerificationRecord,
+} from '@quorum-gate/shared-types';
+
+@Injectable({ providedIn: 'root' })
+export class GatewayApi {
+  private readonly http = inject(HttpClient);
+  token = '';
+
+  private get headers(): HttpHeaders {
+    return new HttpHeaders({ Authorization: `Bearer ${this.token}` });
+  }
+
+  listeners() {
+    return this.http.get<ListenerSummary[]>('/api/listeners', {
+      headers: this.headers,
+    });
+  }
+
+  blockchains() {
+    return this.http.get<
+      Array<{ id: string; name: string; methods: string[] }>
+    >('/api/blockchains', { headers: this.headers });
+  }
+
+  createListener(listener: unknown) {
+    return this.http.post<ListenerSummary>('/api/listeners', listener, {
+      headers: this.headers,
+    });
+  }
+
+  updateListener(id: string, listener: unknown) {
+    return this.http.put<ListenerSummary>(`/api/listeners/${id}`, listener, {
+      headers: this.headers,
+    });
+  }
+
+  deleteListener(id: string) {
+    return this.http.delete<void>(`/api/listeners/${id}`, {
+      headers: this.headers,
+    });
+  }
+
+  setListenerEnabled(id: string, enabled: boolean) {
+    return this.http.post<ListenerSummary[]>(
+      `/api/listeners/${id}/enabled`,
+      { enabled },
+      { headers: this.headers },
+    );
+  }
+
+  addEndpoint(listenerId: string, endpoint: unknown) {
+    return this.http.post<ListenerSummary[]>(
+      `/api/listeners/${listenerId}/endpoints`,
+      endpoint,
+      { headers: this.headers },
+    );
+  }
+
+  updateEndpoint(listenerId: string, endpointId: string, endpoint: unknown) {
+    return this.http.put<ListenerSummary[]>(
+      `/api/listeners/${listenerId}/endpoints/${endpointId}`,
+      endpoint,
+      { headers: this.headers },
+    );
+  }
+
+  deleteEndpoint(listenerId: string, endpointId: string) {
+    return this.http.delete<void>(
+      `/api/listeners/${listenerId}/endpoints/${endpointId}`,
+      { headers: this.headers },
+    );
+  }
+
+  makePrimary(listenerId: string, endpointId: string) {
+    return this.http.post<ListenerSummary[]>(
+      `/api/listeners/${listenerId}/primary`,
+      { endpointId },
+      { headers: this.headers },
+    );
+  }
+
+  testEndpoint(listenerId: string, endpointId: string) {
+    return this.http.post<EndpointTestResult>(
+      `/api/listeners/${listenerId}/endpoints/${endpointId}/test`,
+      {},
+      { headers: this.headers },
+    );
+  }
+
+  monitoring(listenerId: string) {
+    return this.http.get<{
+      history: VerificationRecord[];
+      statistics: ListenerStatistics;
+      droppedMonitoringEvents: number;
+    }>(`/api/listeners/${listenerId}/monitoring`, { headers: this.headers });
+  }
+
+  health(listenerId: string) {
+    return this.http.get<
+      Array<{
+        endpointId: string;
+        lastSuccessAt: string | null;
+        lastError: string | null;
+        lastLatencyMs: number | null;
+      }>
+    >(`/api/listeners/${listenerId}/health`, { headers: this.headers });
+  }
+
+  exportConfiguration() {
+    return this.http.get<ConfigurationExport>('/api/listeners/export', {
+      headers: this.headers,
+    });
+  }
+
+  importConfiguration(value: ConfigurationExport) {
+    return this.http.post<ListenerSummary[]>('/api/listeners/import', value, {
+      headers: this.headers,
+    });
+  }
+}

@@ -7,17 +7,12 @@
       "name": "Debug gateway with Nx",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["nx", "serve", "gateway"],
-      "env": {
-        "NODE_OPTIONS": "--inspect=9229"
-      },
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": true,
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen",
       "skipFiles": ["<node_internals>/**"],
-      "sourceMaps": true,
-      "outFiles": [
-        "${workspaceFolder}/apps/gateway/dist/**/*.(m|c|)js",
-        "!**/node_modules/**"
-      ]
+      "sourceMaps": true
     }
   ]
 }

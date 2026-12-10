@@ -1,0 +1,90 @@
+@if (error()) {
+<div class="notice error" role="alert">{{ error() }}</div>
+} @if (busy()) {
+<div class="notice">Refreshing gateway data…</div>
+} @if (selectedListener(); as listener) {
+<section class="panel monitoring">
+  <div class="section-heading compact">
+    <div>
+      <h2>
+        Verification history
+        <span class="heading-context">/ {{ listener.name }}</span>
+      </h2>
+      <p class="muted section-description">Refreshes every 8 seconds</p>
+    </div>
+    <button type="button" class="button secondary" (click)="showListenerList()">
+      <svg lucideArrowLeft aria-hidden="true"></svg>
+      Back to listeners
+    </button>
+  </div>
+  @if (statistics(); as stats) {
+  <div class="card-metrics stats">
+    <div>
+      <span>Successful quorum</span
+      ><strong>{{ stats.successfulVerifications }}</strong>
+    </div>
+    <div>
+      <span>Failed quorum</span><strong>{{ stats.failedVerifications }}</strong>
+    </div>
+    <div>
+      <span>Disagreements</span><strong>{{ stats.disagreements }}</strong>
+    </div>
+    <div>
+      <span>Provider timeouts</span><strong>{{ stats.timeouts }}</strong>
+    </div>
+    <div>
+      <span>Average request</span
+      ><strong
+        >{{ stats.averageLatencyMs === null ? '—' : (stats.averageLatencyMs |
+        number: '1.0-0') + ' ms' }}</strong
+      >
+    </div>
+  </div>
+  }
+  <div
+    class="table-wrap"
+    role="region"
+    aria-label="Verification history"
+    tabindex="0"
+  >
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Result</th>
+          <th scope="col">Agreement</th>
+          <th scope="col">Duration</th>
+          <th scope="col">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (record of history(); track record.id) {
+        <tr>
+          <td>
+            <span
+              class="status"
+              [class.online]="record.success"
+              [class.failed]="!record.success"
+            >
+              {{ record.success ? 'Quorum met' : 'Quorum failed' }}
+            </span>
+          </td>
+          <td>
+            {{ record.agreeingProviders }} / {{ record.totalProviders }}
+            providers agree
+          </td>
+          <td>{{ record.durationMs | number: '1.0-0' }} ms</td>
+          <td><time>{{ record.timestamp | date: 'medium' }}</time></td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="4" class="empty">
+            No verification requests recorded yet.
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+} @else if (error()) { <a routerLink="/">Back to listeners</a> }

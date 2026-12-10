@@ -1,9 +1,0 @@
-{
-  "name": "adapter-evm",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "libs/adapter-evm/src",
-  "projectType": "library",
-  "tags": ["scope:adapter"],
-  "// targets": "to see all targets run: nx show project adapter-evm --web",
-  "targets": {}
-}

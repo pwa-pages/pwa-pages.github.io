@@ -1,0 +1,64 @@
+import type { JsonNormalizationRule } from '@quorum-gate/core';
+
+export interface JsonRpcRequest {
+  jsonrpc: '2.0';
+  method: string;
+  params?: unknown[];
+  id: string | number | null;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string; data?: unknown };
+}
+
+export interface BlockchainRpcHandler {
+  readonly chainId: string;
+  readonly name: string;
+  supportedMethods(): string[];
+  identifyMethod(request: JsonRpcRequest): string;
+  validateRequest(text: string): JsonRpcRequest;
+  validateResponse(text: string, request: JsonRpcRequest): JsonRpcResponse;
+  normalizationRules(request: JsonRpcRequest): JsonNormalizationRule[];
+  createErrorResponse(
+    id: string | number | null,
+    code: number,
+    message: string,
+    data?: unknown,
+  ): JsonRpcResponse;
+}
+
+export class JsonRpcError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+    readonly data?: unknown,
+    readonly id: string | number | null = null,
+  ) {
+    super(message);
+    this.name = 'JsonRpcError';
+  }
+}
+
+export class BlockchainHandlerRegistry {
+  private readonly handlers = new Map<string, BlockchainRpcHandler>();
+
+  register(handler: BlockchainRpcHandler): void {
+    if (this.handlers.has(handler.chainId)) {
+      throw new Error(
+        `Blockchain handler "${handler.chainId}" is already registered`,
+      );
+    }
+    this.handlers.set(handler.chainId, handler);
+  }
+
+  get(chainId: string): BlockchainRpcHandler | undefined {
+    return this.handlers.get(chainId);
+  }
+
+  list(): BlockchainRpcHandler[] {
+    return [...this.handlers.values()];
+  }
+}

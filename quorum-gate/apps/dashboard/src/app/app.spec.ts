@@ -8,10 +8,10 @@ describe('App', () => {
     }).compileComponents();
   });
 
-  it('should render title', () => {
+  it('renders the router outlet', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('QuorumGate');
+    expect(compiled.querySelector('router-outlet')).not.toBeNull();
   });
 });

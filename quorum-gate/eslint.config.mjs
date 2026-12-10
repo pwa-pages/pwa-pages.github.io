@@ -19,12 +19,15 @@ export default [
         'error',
         {
           enforceBuildableLibDependency: true,
-          allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
+          allow: [
+            '^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$',
+            '^jsonc-parser$',
+          ],
           depConstraints: [
             {
               sourceTag: 'scope:core',
               onlyDependOnLibsWithTags: ['scope:shared'],
-              bannedExternalImports: ['*'],
+              bannedExternalImports: ['*', '!jsonc-parser'],
             },
             {
               sourceTag: 'scope:shared',
@@ -32,14 +35,23 @@ export default [
               bannedExternalImports: ['*'],
             },
             {
-              sourceTag: 'scope:adapter',
+              sourceTag: 'scope:blockchain',
               onlyDependOnLibsWithTags: ['scope:core', 'scope:shared'],
+            },
+            {
+              sourceTag: 'scope:blockchain-bsc',
+              onlyDependOnLibsWithTags: [
+                'scope:blockchain',
+                'scope:core',
+                'scope:shared',
+              ],
             },
             {
               sourceTag: 'scope:gateway',
               onlyDependOnLibsWithTags: [
                 'scope:core',
-                'scope:adapter',
+                'scope:blockchain',
+                'scope:blockchain-bsc',
                 'scope:shared',
               ],
             },
@@ -53,7 +65,11 @@ export default [
     },
   },
   {
-    files: ['libs/core/**/*.ts', 'libs/shared-types/**/*.ts'],
+    files: [
+      'libs/core/**/*.ts',
+      'libs/blockchain/**/*.ts',
+      'libs/shared-types/**/*.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
