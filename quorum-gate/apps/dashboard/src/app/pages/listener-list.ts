@@ -38,14 +38,21 @@ import { downloadConfiguration } from './configuration';
 export class ListenerList extends PageState {
   private readonly router = inject(Router);
   protected readonly listeners = signal<ListenerSummary[]>([]);
+  protected readonly loaded = signal(false);
 
   constructor() {
     super();
     this.load(
       () => this.api.listeners(),
-      (listeners) => this.listeners.set(listeners),
+      (listeners) => {
+        this.listeners.set(listeners);
+        this.loaded.set(true);
+      },
       true,
-      () => this.listeners.set([]),
+      () => {
+        this.listeners.set([]);
+        this.loaded.set(false);
+      },
     );
   }
 
@@ -67,13 +74,13 @@ export class ListenerList extends PageState {
   }
   protected async removeListener(listener: ListenerSummary): Promise<void> {
     if (!confirm(`Delete listener “${listener.name}” and its endpoints?`))
-      return;
+      {return;}
     const context = this.currentContext();
     try {
       await firstValueFrom(this.api.deleteListener(listener.id));
-      if (this.isCurrent(context)) this.refresh();
+      if (this.isCurrent(context)) {this.refresh();}
     } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
+      if (this.isCurrent(context)) {this.error.set(errorMessage(error));}
     }
   }
   protected async toggleListener(listener: ListenerSummary): Promise<void> {
@@ -82,9 +89,9 @@ export class ListenerList extends PageState {
       await firstValueFrom(
         this.api.setListenerEnabled(listener.id, !listener.enabled),
       );
-      if (this.isCurrent(context)) this.refresh();
+      if (this.isCurrent(context)) {this.refresh();}
     } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
+      if (this.isCurrent(context)) {this.error.set(errorMessage(error));}
     }
   }
   protected async copyUrl(listener: ListenerSummary): Promise<void> {

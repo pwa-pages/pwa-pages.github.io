@@ -55,10 +55,14 @@ npx nx serve gateway --args="--config ./quorumgate.example.json"
 The supported settings and example values are in
 [quorumgate.example.json](./quorumgate.example.json). Defaults bind to
 `localhost:8080`, store SQLite data in `./data/quorumgate.sqlite`, retain
-monitoring history for 30 days, cap JSON requests at 1 MiB, batches at 100 entries and upstream
+verification history for 24 hours, cap JSON requests at 1 MiB, batches at 100 entries and upstream
 responses at 4 MiB, and cap concurrent upstream requests at 32.
 Relative database paths are resolved relative to the selected configuration
 file. Invalid/unknown settings fail startup. `--config` may be supplied once.
+
+New verification records and diagnostics do not store complete RPC request or
+response bodies. Existing records are sanitized incrementally in the
+background.
 
 The gateway API is available at `http://localhost:8080`. In another terminal,
 run the Angular development server:
@@ -113,6 +117,48 @@ provide credentials in the import or configure the endpoint separately.
 Editing a saved credential leaves it in place when its field is blank;
 selecting “None” removes it.
 
+### Developer RPC Playground
+
+Set `developerMode: true` in `quorumgate.json` to enable the developer-only RPC
+Playground. The dashboard exposes `/developer/playground`, and the authenticated
+`/api/developer/playground/*` routes are registered only while developer mode is
+enabled. The playground is excluded from production verification monitoring and
+uses its own bounded upstream concurrency.
+
+The playground has one comparison execution mode. It sends the exact request once
+to each selected provider, preserves raw responses, and validates and normalizes
+them using the production handler. Only successful JSON-RPC `result` responses
+are compared; provider errors remain visible but are excluded from comparisons.
+Unlike normal production execution, it waits for every selected provider rather
+than stopping when a verification decision can be made. This comparison is
+isolated from production history, health and performance statistics.
+
+The BSC catalogue covers current chain and network identifiers, block height,
+sync status, latest account and contract state, a latest WBNB `symbol()` call,
+gas estimation and gas price, historical blocks, transactions and receipts,
+recent logs, and negative lookup cases. The exploratory `eth_call`,
+`eth_estimateGas`, `eth_gasPrice`, `eth_getBlockReceipts` and `net_version`
+cases are not enabled for production. Playground comparisons do not perform
+quorum verification.
+
+Discovery keeps the configured historical reference for block and transaction
+cases separate from a recent logs reference, initially about ten blocks behind
+the current height. It searches up to five earlier blocks for a matching log and
+verifies an empty-topic query; cases needing unavailable data remain unavailable.
+Run discovery again to explicitly refresh the recent reference. Discovery also
+refreshes the historical reference in the usual way (or uses the supplied
+historical height override).
+
+Useful settings are `playgroundReferenceHeightOffset` (default 300),
+`playgroundMaxResponseBytes`, `playgroundMaxConcurrency`, and
+`playgroundMaxRetainedBytes`. Reference discovery and execution require explicit
+provider selection. BSC test definitions live in
+`libs/blockchain-bsc/src/lib/bsc-playground.ts`; add another test by adding a
+declarative catalogue entry. Exported fixtures use schema version 3 and contain
+raw provider response strings, request metadata, discovery metadata, durations,
+HTTP statuses and incomplete-response indicators. Provider credentials and URLs
+are not included.
+
 The listener URL is `/rpc/<slug>` on the same HTTP port as the management API.
 `GET /api/metrics` reports process-lifetime event-loop utilization, sampled
 event-loop delay (20 ms resolution), RPC HTTP request counts and durations, and
@@ -135,17 +181,19 @@ Only BSC is currently supported. The BSC handler is selected by the listener's
 `blockchain` identifier; endpoint selection and request parameters are never
 rewritten. Its approved methods are:
 
-`eth_blockNumber`, `eth_call`, `eth_chainId`, `eth_estimateGas`,
-`eth_gasPrice`, `eth_getBalance`, `eth_getBlockByHash`,
+`eth_blockNumber`, `eth_chainId`, `eth_getBalance`, `eth_getBlockByHash`,
 `eth_getBlockByNumber`, `eth_getBlockTransactionCountByHash`,
 `eth_getBlockTransactionCountByNumber`, `eth_getCode`, `eth_getLogs`,
-`eth_getProof`, `eth_getStorageAt`,
+`eth_getStorageAt`,
 `eth_getTransactionByBlockHashAndIndex`,
 `eth_getTransactionByBlockNumberAndIndex`, `eth_getTransactionByHash`,
-`eth_getTransactionCount`, `eth_getTransactionReceipt`,
-`eth_getUncleByBlockHashAndIndex`, `eth_getUncleByBlockNumberAndIndex`,
-`eth_getUncleCountByBlockHash`, `eth_getUncleCountByBlockNumber`,
-`eth_syncing`, `net_listening`, `net_version`, and `web3_clientVersion`.
+`eth_getTransactionCount`, `eth_getTransactionReceipt`, and `eth_syncing`.
+
+For `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, and
+`eth_getStorageAt`, only the `latest` state tag (or an omitted optional tag)
+is accepted; historical, pending, and block-object selectors are rejected
+without rewriting. Pending block and log queries are also rejected. Historical
+block, transaction, receipt, and log queries remain supported.
 
 All enabled endpoints are eligible to receive the same incoming request. The
 global upstream concurrency limit is shared fairly across concurrent RPC
@@ -181,21 +229,18 @@ requested. `size` is provider-computed encoding metadata, not part of a
 block's canonical identity, so it is dropped only from the normalized
 comparison copy before grouping; every other field, including nested
 properties also named `size` (for example on individual transactions), is
-still compared with strict equality. The upstream response actually returned
-to the caller, and the one saved to history, is never modified and still
-contains each provider's original `size` value. This exclusion is
+still compared with strict equality. The upstream response returned to the
+caller is never modified and still contains the selected provider's original
+`size` value. This exclusion is
 **not quorum-verified**: the returned block's reported size reflects only the
 single provider whose response was selected, not agreement across endpoints.
 Detailed group outcomes are unavailable for history recorded before migration.
-New history records also retain provider names and, for successful verifications,
-the original agreed JSON response. The history screen reveals that response on
-demand. Older records cannot show responses that were not saved; provider names
-fall back to the current configuration or an unknown-endpoint label. Saved responses may
-contain sensitive data and increase the monitoring database size; they follow
-the configured monitoring retention period.
+New history records retain provider names and compact verification metadata,
+but not the agreed response body. Provider names fall back to the current
+configuration or an unknown-endpoint label.
 
 Response diagnostics are disabled by default. Enable **Save response diagnostics**
-in the listener editor to collect them for successful and failed verifications.
+in the listener editor to collect them for failed verifications.
 The gateway configuration's `diagnosticResponses` sets the default for legacy
 listeners and API-created listeners that omit the setting; explicit listener
 settings override it. Open a history entry's details to inspect each endpoint and compare
@@ -204,33 +249,55 @@ performed; cancelled or never-dispatched endpoints cannot supply a response.
 Differences are informational and do not change the verification decision.
 Diagnostics identify any JSON paths excluded from comparison by the
 blockchain handler's normalization rules (for example BSC's `result.size`
-exclusion) via `excludedPaths`, alongside each endpoint's preserved original
-response. This distinguishes an intentionally excluded, provider-reported
-value from an actual response disagreement.
+exclusion) via `excludedPaths`. Stored diagnostics contain bounded comparison
+differences, provider identifiers and relevant values, never complete payloads.
+Truncation and omitted payloads are identified explicitly. Difference values
+may still contain sensitive application data; protect management access and
+the database.
 
-Diagnostic records are limited to 128 KiB each and, by default, the newest 100
-across all listeners for up to 7 days. Set `diagnosticMaxRecords` and
-`diagnosticRetentionDays` to positive integers to configure these limits.
-History itself is deleted according to `monitoringRetention`, which may remove
-diagnostics sooner. Expiration is applied at startup, hourly, and on diagnostic
-retrieval; expired payloads are removed while their history remains.
-Responses that exceed the limit, are not JSON, or may contain configured
-endpoint credentials are omitted; other oversized diagnostic records may be
-omitted entirely. The details screen indicates omissions and comparison limits.
-Disabling collection does not erase previously stored diagnostics. The
-authenticated management API exposes saved diagnostics and an `available`,
-`disabled`, `expired`, or `missing` status on demand at
-`GET /api/listeners/:id/history/:recordId/diagnostics`. Older records without
-diagnostics are marked missing because their original state cannot be inferred.
-Response bodies can
-contain sensitive application data even when credentials are not present;
-protect management access and the SQLite database accordingly.
+### Monitoring retention
 
-Request history distinguishes rejected requests from failed quorum decisions,
-and identifies batch entries by a shared batch ID. When diagnostics are enabled,
-incoming request and outgoing response payloads are subject to the same storage
-and credential-protection limits as endpoint responses. Malformed or unsafe
-payloads may be omitted.
+The defaults are 24 hours and 100,000 verification records, seven days and
+5,000 failure diagnostics, 16 KiB per diagnostic, 30 days of hourly aggregates,
+90 days of daily aggregates, and a 250 MB (250,000,000-byte) storage budget. Listener and
+provider configuration is permanent, and provider health stores only the most
+recent status. The age, count and budget limits apply together; budget pressure
+can evict data before its age limit. `monitoringRetention`,
+`monitoringMaxRecords`, `diagnosticRetentionDays`, `diagnosticMaxRecords`,
+`diagnosticMaxBytes`, `hourlyAggregateRetentionDays`,
+`dailyAggregateRetentionDays`, and `monitoringStorageBudgetBytes` configure
+these limits. An explicit existing setting overrides its new default.
+
+Independent diagnostics remain available after their history rows expire.
+The authenticated management API lists them at
+`GET /api/listeners/:id/diagnostics` and retrieves them at
+`GET /api/listeners/:id/history/:recordId/diagnostics`. Performance pages
+offer recent samples or persisted hourly and daily aggregates; exact
+percentiles and individual samples are not available in aggregated views.
+Queries matching more than 10,000 aggregate rows are rejected rather than
+returning partial statistics; narrow their time range or filters.
+Playground traffic is not persisted.
+
+Cleanup begins after startup and runs continuously in small batches, including
+incremental sanitization of legacy history. The budget conservatively measures
+all used database pages, including configuration and SQLite metadata; it never
+deletes configuration to meet the budget. The management metrics report used
+database bytes and whether the budget cannot be met. SQLite reuses freed pages,
+but deleting records does not necessarily shrink an existing database file.
+Eligible legacy history is aggregated before deletion using the metadata it
+contains; historical provider timings and other measurements that were not
+stored cannot be reconstructed. Legacy details or diagnostics larger than
+128 KiB are omitted rather than parsed during migration; retained failure
+diagnostics explicitly indicate this truncation. Legacy payload bytes may
+remain in free SQLite pages or old backups until those are overwritten or
+securely removed.
+WAL and freelist pages are not a strict physical-file-size limit. The gateway
+does not run automatic full `VACUUM` operations; an administrator may arrange
+an offline backup and manual compaction if physical disk space must be returned.
+To clear monitoring history without deleting configuration, use the
+authenticated `DELETE /api/monitoring` endpoint.
+Requests continue during clearing; aggregate buckets updated during the clear
+may also be removed.
 
 State-changing methods, unsupported methods, malformed responses and mismatched JSON-RPC IDs are rejected or excluded from
 agreement. Responses are compared structurally: object key ordering is ignored,

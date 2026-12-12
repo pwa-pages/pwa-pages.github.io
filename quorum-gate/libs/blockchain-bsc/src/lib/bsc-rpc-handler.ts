@@ -14,13 +14,11 @@ import {
   BscBlockHeightConsensusStrategy,
   isBlockHeight,
 } from './bsc-block-height-consensus';
+import { BSC_PLAYGROUND_METHOD_ALLOWLIST } from './bsc-playground';
 
 const APPROVED_READ_METHODS = new Set([
   'eth_blockNumber',
-  'eth_call',
   'eth_chainId',
-  'eth_estimateGas',
-  'eth_gasPrice',
   'eth_getBalance',
   'eth_getBlockByHash',
   'eth_getBlockByNumber',
@@ -28,21 +26,13 @@ const APPROVED_READ_METHODS = new Set([
   'eth_getBlockTransactionCountByNumber',
   'eth_getCode',
   'eth_getLogs',
-  'eth_getProof',
   'eth_getStorageAt',
   'eth_getTransactionByBlockHashAndIndex',
   'eth_getTransactionByBlockNumberAndIndex',
   'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_getTransactionReceipt',
-  'eth_getUncleByBlockHashAndIndex',
-  'eth_getUncleByBlockNumberAndIndex',
-  'eth_getUncleCountByBlockHash',
-  'eth_getUncleCountByBlockNumber',
   'eth_syncing',
-  'net_listening',
-  'net_version',
-  'web3_clientVersion',
 ]);
 
 // Methods whose result includes a provider-computed `size` field that is
@@ -79,6 +69,17 @@ export class BscRpcHandler implements BlockchainRpcHandler {
   }
 
   validateParsedRequest(value: unknown): JsonRpcRequest {
+    return this.validateAllowedRequest(value, APPROVED_READ_METHODS);
+  }
+
+  validatePlaygroundRequest(value: unknown): JsonRpcRequest {
+    return this.validateAllowedRequest(value, BSC_PLAYGROUND_METHOD_ALLOWLIST);
+  }
+
+  private validateAllowedRequest(
+    value: unknown,
+    allowedMethods: ReadonlySet<string>,
+  ): JsonRpcRequest {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
       throw new JsonRpcError(-32600, 'Invalid Request');
     }
@@ -95,7 +96,7 @@ export class BscRpcHandler implements BlockchainRpcHandler {
         'Invalid Request; notifications and batch requests are unsupported',
       );
     }
-    if (!APPROVED_READ_METHODS.has(request['method'] as string)) {
+    if (!allowedMethods.has(request['method'] as string)) {
       throw new JsonRpcError(
         -32601,
         'Method not supported',
@@ -115,6 +116,54 @@ export class BscRpcHandler implements BlockchainRpcHandler {
         request['id'] as string | number | null,
       );
     }
+
+    const params = Array.isArray(request['params']) ? request['params'] : [];
+    const method = request['method'] as string;
+    const stateIndex = method === 'eth_getStorageAt' ? 2 : 1;
+    if (
+      [
+        'eth_getBalance',
+        'eth_getTransactionCount',
+        'eth_getCode',
+        'eth_getStorageAt',
+        'eth_call',
+        'eth_estimateGas',
+      ].includes(method) &&
+      params.length > stateIndex &&
+      params[stateIndex] !== 'latest'
+    ) {
+      throw new JsonRpcError(
+        -32602,
+        `${method} supports latest state only`,
+        undefined,
+        request['id'] as string | number | null,
+      );
+    }
+
+    const hasBlockTag = [
+      'eth_getBlockByNumber',
+      'eth_getBlockTransactionCountByNumber',
+      'eth_getTransactionByBlockNumberAndIndex',
+      'eth_getBlockReceipts',
+    ].includes(method);
+    const filter = params[0];
+    if (
+      (hasBlockTag && params[0] === 'pending') ||
+      (method === 'eth_getLogs' &&
+        filter !== null &&
+        typeof filter === 'object' &&
+        !Array.isArray(filter) &&
+        ((filter as Record<string, unknown>)['fromBlock'] === 'pending' ||
+          (filter as Record<string, unknown>)['toBlock'] === 'pending'))
+    ) {
+      throw new JsonRpcError(
+        -32602,
+        'Pending-state queries are not supported',
+        undefined,
+        request['id'] as string | number | null,
+      );
+    }
+
     return request as unknown as JsonRpcRequest;
   }
 

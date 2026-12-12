@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+
 import { parseTree } from 'jsonc-parser';
 import type { FastifyInstance } from 'fastify';
+
 import {
   isValidQuorum,
   parseStrictJson,
@@ -15,12 +17,15 @@ import {
 import type {
   RpcListener,
   VerificationDetails,
+  VerificationDiagnostics,
   VerificationRecord,
 } from '@quorum-gate/shared-types';
+
 import type { GatewayConfig } from './config';
 import type { GatewayRepository } from './repository';
 import type { UpstreamSemaphore } from './upstream-semaphore';
 import type { MonitoringQueue } from './monitoring';
+import { configurationRevision, type PerformanceMonitor } from './performance';
 import type { ProviderOutcome } from './diagnostics';
 import { createDiagnostics } from './diagnostics';
 import { collectProviderOutcomes } from './rpc-verification';
@@ -81,6 +86,7 @@ export interface RpcRouteContext {
   blockchainHandlers: BlockchainHandlerRegistry;
   semaphore: UpstreamSemaphore;
   monitoring: MonitoringQueue;
+  performanceMonitor: PerformanceMonitor;
 }
 
 export function registerRpcRoute(ctx: RpcRouteContext): void {
@@ -92,6 +98,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
     blockchainHandlers,
     semaphore,
     monitoring,
+    performanceMonitor,
   } = ctx;
   app.post<{ Params: { listenerSlug: string } }>(
     '/rpc/:listenerSlug',
@@ -140,6 +147,10 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
         parseError = false,
       ): Promise<string | undefined> => {
         const entryStarted = performance.now();
+        let validationDurationMs: number | null = null;
+        let timeToQuorumMs: number | null = null;
+        let timeToFinalDecisionMs: number | null = null;
+        let consensusEvaluationMs: number | null = null;
         let isNotification = false;
         const notificationCandidate =
           isRecord(entry) &&
@@ -149,7 +160,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
             Array.isArray(entry.params) ||
             isRecord(entry.params)) &&
           !Object.prototype.hasOwnProperty.call(entry, 'id');
-        let response: string | undefined;
+        let gatewayResponse: string | undefined;
         let outcome: 'success' | 'failed' | 'rejected' = 'rejected';
         let details: VerificationDetails | null = null;
         let providerOutcomes: ProviderOutcome[] = [];
@@ -182,12 +193,14 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
             isNotification && isRecord(validatedEntry)
               ? { ...validatedEntry, id: null }
               : validatedEntry;
+          const validationStarted = performance.now();
           const rpcRequest = handler.validateParsedRequest
             ? handler.validateParsedRequest(validationValue)
             : handler.validateRequest(validationBody);
+          validationDurationMs = performance.now() - validationStarted;
           if (!isValidQuorum(snapshot.quorum, endpoints.length)) {
             errorCode = -32001;
-            response = jsonRpcError(
+            gatewayResponse = jsonRpcError(
               rpcRequest.id,
               -32001,
               'Invalid quorum configuration',
@@ -211,6 +224,13 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
               config,
               semaphore,
               strategy,
+              (milestone, elapsedMs) => {
+                if (milestone === 'quorum') {
+                  timeToQuorumMs ??= elapsedMs;
+                } else {
+                  timeToFinalDecisionMs ??= elapsedMs;
+                }
+              },
             );
             for (const provider of providerOutcomes) {
               if (!provider.contacted || provider.status === 'cancelled') {
@@ -235,6 +255,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
                 provider.body !== undefined &&
                 provider.normalized !== undefined,
             );
+            const consensusStarted = performance.now();
             const decision = strategy.evaluate({
               responses: valid.map((provider) => ({
                 endpointId: provider.endpoint.id,
@@ -246,6 +267,8 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
               remainingEndpoints: 0,
               finished: true,
             });
+            consensusEvaluationMs = performance.now() - consensusStarted;
+            timeToFinalDecisionMs ??= performance.now() - entryStarted;
             if (decision.state === 'pending') {
               throw new Error(
                 'Consensus strategy returned pending after collection finished',
@@ -280,7 +303,6 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
                 ...group,
                 count: group.endpointIds.length,
               })),
-              ...(selected ? { agreedResponse: selected.body } : {}),
               consensus: {
                 strategy: strategy.id,
                 agreement: strategy.agreement,
@@ -305,7 +327,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
                 ),
               })),
             };
-            response = selected
+            gatewayResponse = selected
               ? selected.body
               : jsonRpcError(
                   rpcRequest.id,
@@ -321,7 +343,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
         } catch (error) {
           if (error instanceof JsonRpcError) {
             errorCode = error.code;
-            response = jsonRpcError(
+            gatewayResponse = jsonRpcError(
               error.id,
               error.code,
               error.message,
@@ -338,10 +360,10 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
                 entry.id === null)
                 ? entry.id
                 : null;
-            response = jsonRpcError(id, -32603, 'Internal error');
+            gatewayResponse = jsonRpcError(id, -32603, 'Internal error');
           }
         } finally {
-          const outgoing = isNotification ? undefined : response;
+          const outgoing = isNotification ? undefined : gatewayResponse;
           const record: Omit<VerificationRecord, 'id'> = {
             listenerId: snapshot.id,
             timestamp: new Date().toISOString(),
@@ -364,14 +386,95 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
             disagreements,
             details,
           };
-          if (snapshot.diagnosticResponses ?? config.diagnosticResponses) {
+          const gatewayResponsePreparationStarted = performance.now();
+          const providerTimings = providerOutcomes.map((provider) => {
+            let outcome: 'success' | 'failure' | 'timeout' | 'cancellation' =
+              'failure';
+            if (provider.status === 'valid') {
+              outcome = 'success';
+            } else if (provider.status === 'timed-out') {
+              outcome = 'timeout';
+            } else if (provider.status === 'cancelled') {
+              outcome = 'cancellation';
+            }
+            return {
+              endpointId: provider.endpoint.id,
+              endpointName: provider.endpoint.name,
+              startedAtMs:
+                provider.startedAtMs === undefined
+                  ? 0
+                  : Math.max(0, provider.startedAtMs - entryStarted),
+              queueDurationMs: provider.queueDurationMs ?? null,
+              httpDurationMs: provider.httpDurationMs ?? null,
+              bodyDurationMs: provider.bodyDurationMs ?? null,
+              validationDurationMs: provider.validationDurationMs ?? null,
+              normalizationDurationMs: provider.normalizationDurationMs ?? null,
+              totalDurationMs:
+                provider.totalDurationMs ?? provider.latencyMs ?? 0,
+              outcome,
+              completed:
+                provider.status === 'valid' || provider.status === 'invalid',
+            };
+          });
+          const finalDecisionToResponseMs = Math.max(
+            0,
+            performance.now() - entryStarted - (timeToFinalDecisionMs ?? 0),
+          );
+          const waitingAfterQuorumMs =
+            timeToQuorumMs !== null && timeToFinalDecisionMs !== null
+              ? Math.max(0, timeToFinalDecisionMs - timeToQuorumMs)
+              : null;
+          const performanceSample = {
+            timestamp: record.timestamp,
+            listenerId: snapshot.id,
+            blockchain: snapshot.blockchain,
+            method: record.method ?? null,
+            consensusStrategy:
+              details?.consensus?.strategy ?? 'strict-equality',
+            quorum: snapshot.quorum,
+            enabledProviders: endpoints.length,
+            configurationRevision: configurationRevision(snapshot),
+            outcome,
+            requestDurationMs: performance.now() - entryStarted,
+            validationDurationMs,
+            timeToQuorumMs,
+            timeToFinalDecisionMs,
+            waitingAfterQuorumMs,
+            responseSelectionWaitingMs: null,
+            consensusEvaluationMs,
+            responsePreparationMs:
+              performance.now() - gatewayResponsePreparationStarted,
+            finalDecisionToResponseMs,
+            providerTimings,
+          };
+          performanceMonitor.record(performanceSample);
+          const persistRecord = (diagnostics?: VerificationDiagnostics) => {
+            monitoring.enqueue(() => {
+              let aggregateRecorded = true;
+              if (config.performanceMonitoringEnabled) {
+                try {
+                  repository.recordPerformanceSample(performanceSample);
+                } catch (error) {
+                  aggregateRecorded = false;
+                  app.log.error({ err: error }, 'Unable to persist performance aggregate');
+                }
+              }
+              repository.recordVerification(record, diagnostics, aggregateRecorded);
+            });
+          };
+
+          const diagnosticOutcomes = endpoints.map(
+            (endpoint) =>
+              providerOutcomes.find(
+                (provider) => provider.endpoint.id === endpoint.id,
+              ) ?? { endpoint, status: 'unavailable' as const },
+          );
+
+          if (
+            !record.success &&
+            (snapshot.diagnosticResponses ?? config.diagnosticResponses)
+          ) {
             try {
-              const diagnosticOutcomes = endpoints.map(
-                (endpoint) =>
-                  providerOutcomes.find(
-                    (provider) => provider.endpoint.id === endpoint.id,
-                  ) ?? { endpoint, status: 'unavailable' as const },
-              );
               const diagnostics = createDiagnostics(
                 diagnosticOutcomes,
                 groups,
@@ -380,25 +483,19 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
                 outgoing,
                 details?.consensus,
               );
-              monitoring.enqueue(() =>
-                repository.recordVerification(
-                  record,
-                  diagnostics,
-                  config.diagnosticMaxRecords,
-                ),
-              );
+              persistRecord(diagnostics);
             } catch (error) {
               app.log.error(
                 { err: error },
                 'Unable to prepare request diagnostics',
               );
-              monitoring.enqueue(() => repository.recordVerification(record));
+              persistRecord();
             }
           } else {
-            monitoring.enqueue(() => repository.recordVerification(record));
+            persistRecord();
           }
         }
-        return isNotification ? undefined : response;
+        return isNotification ? undefined : gatewayResponse;
       };
       let payload: unknown;
       const rawBody =

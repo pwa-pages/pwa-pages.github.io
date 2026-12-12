@@ -18,7 +18,7 @@ import type { UpstreamSemaphore } from './upstream-semaphore';
 import type { ProviderOutcome } from './diagnostics';
 import { errorMessage } from './errors';
 
-async function callProvider(
+export async function callProvider(
   endpoint: UpstreamEndpoint,
   request: JsonRpcRequest,
   requestBody: string,
@@ -29,6 +29,8 @@ async function callProvider(
 ): Promise<ProviderOutcome> {
   const started = performance.now();
   let httpStatus: number | undefined;
+  let httpDurationMs: number | undefined;
+  let bodyDurationMs: number | undefined;
   try {
     const result = await postUpstream(endpoint, requestBody, {
       timeoutMs,
@@ -40,13 +42,32 @@ async function callProvider(
       },
     });
     signal.throwIfAborted();
+    httpDurationMs = result.latencyMs;
+    bodyDurationMs = result.latencyMs;
     let normalized: string;
     try {
+      const validationStarted = performance.now();
       const validated = handler.validateResponse(result.body, request);
+      const validationDurationMs = performance.now() - validationStarted;
       const rules = handler.normalizationRules(request);
+      const normalizationStarted = performance.now();
       normalized = handler.normalizeResponse
         ? handler.normalizeResponse(result.body, validated, rules)
         : canonicalJson(result.body, rules);
+      const normalizationDurationMs = performance.now() - normalizationStarted;
+      return {
+        endpoint,
+        body: result.body,
+        normalized,
+        latencyMs: performance.now() - started,
+        httpStatus: result.statusCode,
+        httpDurationMs,
+        bodyDurationMs,
+        validationDurationMs,
+        normalizationDurationMs,
+        totalDurationMs: performance.now() - started,
+        status: 'valid',
+      };
     } catch (error) {
       return {
         endpoint,
@@ -57,14 +78,6 @@ async function callProvider(
         status: 'invalid',
       };
     }
-    return {
-      endpoint,
-      body: result.body,
-      normalized,
-      latencyMs: result.latencyMs,
-      httpStatus: result.statusCode,
-      status: 'valid',
-    };
   } catch (error) {
     let message = errorMessage(error);
 
@@ -111,6 +124,9 @@ export async function collectProviderOutcomes(
   config: GatewayConfig,
   semaphore: UpstreamSemaphore,
   strategy: ConsensusStrategy,
+  onMilestone?: (milestone: 'quorum' | 'decision', elapsedMs: number) => void,
+  collectAll = false,
+  externalSignal?: AbortSignal,
 ): Promise<ProviderOutcome[]> {
   const ordered = [...endpoints].sort((a, b) => {
     if (a.id < b.id) {
@@ -135,9 +151,21 @@ export async function collectProviderOutcomes(
     () => controllers.forEach((controller) => controller.abort(deadlineError)),
     timeoutMs,
   );
+  const onExternalAbort = () => {
+    controllers.forEach((controller) =>
+      controller.abort(
+        externalSignal?.reason ?? new Error('Upstream request cancelled'),
+      ),
+    );
+  };
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
   let next = 0;
+  let quorumRecorded = false;
 
   const cancelUnnecessary = (): void => {
+    if (collectAll) {
+      return;
+    }
     const settled = outcomes.filter(
       (outcome): outcome is ProviderOutcome => outcome !== undefined,
     );
@@ -163,6 +191,10 @@ export async function collectProviderOutcomes(
     if (progress.state === 'pending') {
       return;
     }
+    if (!quorumRecorded) {
+      quorumRecorded = true;
+      onMilestone?.('quorum', performance.now() - (deadline - timeoutMs));
+    }
     controllers.forEach((controller, index) => {
       if (
         !outcomes[index] &&
@@ -178,6 +210,8 @@ export async function collectProviderOutcomes(
       const index = next++;
       const endpoint = ordered[index];
       const signal = controllers[index].signal;
+      let queueDurationMs: number | undefined;
+      const providerStartedAt = performance.now();
       try {
         outcomes[index] = await semaphore.run(
           async () => {
@@ -209,7 +243,19 @@ export async function collectProviderOutcomes(
           },
           group,
           signal,
+          (duration) => {
+            queueDurationMs = duration;
+          },
         );
+        if (outcomes[index]) {
+          outcomes[index] = {
+            ...outcomes[index],
+            queueDurationMs,
+            startedAtMs: providerStartedAt,
+            totalDurationMs:
+              outcomes[index]?.totalDurationMs ?? outcomes[index]?.latencyMs,
+          };
+        }
       } catch (error) {
         let message = errorMessage(error);
 
@@ -231,6 +277,9 @@ export async function collectProviderOutcomes(
           endpoint,
           error: message,
           status,
+          startedAtMs: providerStartedAt,
+          queueDurationMs,
+          totalDurationMs: performance.now() - providerStartedAt,
         };
       }
       cancelUnnecessary();
@@ -250,6 +299,7 @@ export async function collectProviderOutcomes(
     );
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
   return outcomes.map((outcome) => {
     if (!outcome) {

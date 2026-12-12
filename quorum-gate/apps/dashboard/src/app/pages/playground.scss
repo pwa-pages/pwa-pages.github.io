@@ -1,0 +1,323 @@
+.playground {
+  display: grid;
+  gap: 10px;
+}
+
+.page-heading h2 {
+  margin: 0;
+}
+
+.warning {
+  border-left: 3px solid #d97706;
+  background: #fff7ed;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.configuration-panel,
+.catalogue-panel {
+  padding: 10px;
+}
+
+.configuration-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(250px, 1.2fr) minmax(
+      220px,
+      1fr
+    );
+  gap: 14px;
+  align-items: start;
+}
+
+.compact-control,
+.reference-control {
+  display: grid;
+  gap: 6px;
+}
+
+.control-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.provider-actions,
+.provider-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.provider-list {
+  margin-top: 6px;
+}
+
+.provider-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #d8dde5;
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+
+.reference-control {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) auto;
+}
+
+.reference-hash {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.advanced-settings {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.advanced-settings label {
+  display: inline-grid;
+  gap: 5px;
+  margin: 8px 12px 0 0;
+}
+
+.catalogue-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.catalogue-toolbar input[type='search'] {
+  max-width: 220px;
+}
+
+.remaining-filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.status-message {
+  margin: 7px 0;
+}
+
+.test-table-wrap {
+  max-height: 68vh;
+  overflow: auto;
+  border: 1px solid #d8dde5;
+  border-radius: 4px;
+}
+
+.test-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+.test-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f1f4f7;
+  text-align: left;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 7px 6px;
+}
+
+.test-table td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 6px;
+  vertical-align: top;
+}
+
+.selection-column,
+.test-table td:first-child {
+  width: 44px;
+}
+
+.method-column {
+  width: 30%;
+}
+
+.success-column {
+  width: 145px;
+}
+
+.comparison-column {
+  width: 180px;
+}
+
+.difference-column {
+  width: 125px;
+}
+
+.action-column {
+  width: 60px;
+}
+
+.test-table tbody tr:nth-child(4n + 1):not(.detail-row) {
+  background: #fbfcfd;
+}
+
+.test-table tbody tr:not(.detail-row):hover {
+  background: #f8fafc;
+}
+
+.row-toggle {
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+}
+
+.test-table td strong {
+  vertical-align: middle;
+}
+
+.method-description {
+  display: block;
+  margin: 3px 0 0 27px;
+  color: #4b5563;
+}
+
+.comparison-status {
+  font-weight: 700;
+}
+
+.comparison-status[data-status='identical'],
+.comparison-status[data-status='identical-after-normalization'] {
+  color: #166534;
+}
+
+.comparison-status[data-status='json-differences'],
+.comparison-status[data-status='no-successful-responses'],
+.comparison-status[data-status='unsupported-rpc-method'],
+.comparison-status[data-status='invalid-request'],
+.comparison-status[data-status='execution-error'] {
+  color: #9f1239;
+}
+
+.comparison-status small,
+.test-table td small {
+  display: block;
+  font-weight: 400;
+  color: #4b5563;
+  margin-top: 4px;
+}
+
+.detail-row td {
+  background: #f8fafc;
+  border-bottom: 2px solid #94a3b8;
+  padding: 10px;
+}
+
+.comparison-summary,
+.difference-section,
+.response-section,
+.request-section {
+  border: 1px solid #d8dde5;
+  background: #fff;
+  border-radius: 4px;
+  padding: 9px;
+  margin-top: 8px;
+}
+
+.detail-row h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.summary-metrics,
+.request-actions,
+.response-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.stale-result,
+.request-error,
+.provider-error,
+.truncated-warning {
+  color: #9f1239;
+}
+
+.difference-scroll {
+  overflow: auto;
+}
+
+.difference-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.difference-table th,
+.difference-table td {
+  border: 1px solid #e5e7eb;
+  padding: 6px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.provider-response {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 7px 0;
+}
+
+.provider-response summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.provider-response pre,
+.request-section textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: monospace;
+  font-size: 11px;
+}
+
+.provider-response pre {
+  max-height: 220px;
+  overflow: auto;
+  background: #111827;
+  color: #e5e7eb;
+  padding: 8px;
+}
+
+.request-section textarea {
+  resize: vertical;
+  padding: 8px;
+}
+
+.button.small {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.export-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .configuration-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reference-control {
+    max-width: 500px;
+  }
+}

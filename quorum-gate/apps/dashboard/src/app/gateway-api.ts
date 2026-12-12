@@ -8,6 +8,7 @@ import type {
   VerificationRecord,
   VerificationDiagnostics,
   DiagnosticStatus,
+  PerformanceAggregate,
 } from '@quorum-gate/shared-types';
 
 @Injectable({ providedIn: 'root' })
@@ -23,6 +24,64 @@ export class GatewayApi {
     return this.http.get<ListenerSummary[]>('/api/listeners', {
       headers: this.headers,
     });
+  }
+
+  developerPlaygroundStatus() {
+    return this.http.get<{
+      developerMode: boolean;
+      referenceHeightOffset: number;
+      maxResponseBytes: number;
+      maxConcurrency: number;
+    }>('/api/developer/playground/status', { headers: this.headers });
+  }
+
+  playgroundCatalogue(listenerId: string) {
+    return this.http.get<{
+      blockchain: string;
+      allowlist: string[];
+      testCases: Array<{
+        id: string;
+        method: string;
+        name: string;
+        description: string;
+        category: 'historical' | 'dynamic' | 'negative';
+        request: {
+          jsonrpc: '2.0';
+          id: string | number | null;
+          method: string;
+          params?: unknown[];
+        };
+      }>;
+    }>(
+      `/api/developer/playground/catalogue?listenerId=${encodeURIComponent(listenerId)}`,
+      {
+        headers: this.headers,
+      },
+    );
+  }
+
+  playgroundDiscover(value: unknown) {
+    return this.http.post<unknown>(
+      '/api/developer/playground/discover',
+      value,
+      {
+        headers: this.headers,
+      },
+    );
+  }
+
+  playgroundExecute(value: unknown) {
+    return this.http.post<unknown>('/api/developer/playground/execute', value, {
+      headers: this.headers,
+    });
+  }
+
+  playgroundCancel(executionId: string) {
+    return this.http.post<unknown>(
+      `/api/developer/playground/execute/${encodeURIComponent(executionId)}/cancel`,
+      {},
+      { headers: this.headers },
+    );
   }
 
   blockchains() {
@@ -96,9 +155,35 @@ export class GatewayApi {
     }>(`/api/listeners/${listenerId}/monitoring`, { headers: this.headers });
   }
 
+  performance(
+    listenerId: string,
+    limit = 1000,
+    granularity?: 'hourly' | 'daily',
+    since?: number,
+  ) {
+    const query =
+      (granularity ? `&granularity=${granularity}` : '') +
+      (since !== undefined ? `&since=${since}` : '');
+    return this.http.get<PerformanceAggregate>(
+      `/api/listeners/${listenerId}/performance?limit=${limit}${query}`,
+      { headers: this.headers },
+    );
+  }
+
   diagnostics(listenerId: string, recordId: number) {
-    return this.http.get<{ diagnostics: VerificationDiagnostics | null; status: DiagnosticStatus }>(
-      `/api/listeners/${listenerId}/history/${recordId}/diagnostics`,
+    return this.http.get<{
+      diagnostics: VerificationDiagnostics | null;
+      status: DiagnosticStatus;
+    }>(`/api/listeners/${listenerId}/history/${recordId}/diagnostics`, {
+      headers: this.headers,
+    });
+  }
+
+  archivedDiagnostics(listenerId: string, before?: number) {
+    const query =
+      before === undefined ? '' : `?before=${encodeURIComponent(before)}`;
+    return this.http.get<Array<{ id: number; timestamp: string }>>(
+      `/api/listeners/${encodeURIComponent(listenerId)}/diagnostics${query}`,
       { headers: this.headers },
     );
   }

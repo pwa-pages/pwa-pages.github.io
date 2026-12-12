@@ -130,6 +130,117 @@ export interface VerificationDiagnostics {
 
 export type DiagnosticStatus = 'available' | 'disabled' | 'expired' | 'missing';
 
+export interface ProviderPerformanceTiming {
+  endpointId: string;
+  endpointName?: string;
+  startedAtMs: number;
+  queueDurationMs: number | null;
+  httpDurationMs: number | null;
+  bodyDurationMs: number | null;
+  validationDurationMs: number | null;
+  normalizationDurationMs: number | null;
+  totalDurationMs: number;
+  outcome: 'success' | 'failure' | 'timeout' | 'cancellation';
+  completed: boolean;
+}
+
+export interface RequestPerformanceSample {
+  id: number;
+  timestamp: string;
+  listenerId: string;
+  blockchain: string;
+  method: string | null;
+  consensusStrategy: string;
+  quorum: number;
+  enabledProviders: number;
+  configurationRevision: string;
+  outcome: 'success' | 'failed' | 'rejected';
+  requestDurationMs: number;
+  validationDurationMs: number | null;
+  timeToQuorumMs: number | null;
+  timeToFinalDecisionMs: number | null;
+  waitingAfterQuorumMs: number | null;
+  responseSelectionWaitingMs: number | null;
+  consensusEvaluationMs: number | null;
+  responsePreparationMs: number | null;
+  finalDecisionToResponseMs: number | null;
+  providerTimings: ProviderPerformanceTiming[];
+}
+
+export interface NumericStatistics {
+  count: number;
+  average: number | null;
+  min: number | null;
+  max: number | null;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+}
+
+export interface PerformanceFilter {
+  listenerId?: string;
+  method?: string;
+  providerId?: string;
+  consensusStrategy?: string;
+  quorum?: number;
+  configurationRevision?: string;
+  outcome?: 'success' | 'failed' | 'rejected';
+  since?: number;
+}
+
+export interface PerformanceAggregate {
+  overview: {
+    requestsPerSecond: number;
+    requestDuration: NumericStatistics;
+    timeToQuorum: NumericStatistics;
+    timeToFinalDecision: NumericStatistics;
+    waitingAfterQuorum: NumericStatistics;
+    successRate: number | null;
+    failureRate: number | null;
+  };
+  byMethod: Array<{
+    method: string;
+    requestDuration: NumericStatistics;
+    timeToQuorum: NumericStatistics;
+    timeToFinalDecision: NumericStatistics;
+    waitingAfterQuorum: NumericStatistics;
+    successRate: number | null;
+  }>;
+  byProvider: Array<{
+    providerId: string;
+    providerName?: string;
+    requestCount: number;
+    completedCount: number;
+    responseDuration: NumericStatistics;
+    queueDuration: NumericStatistics;
+    validationDuration: NumericStatistics;
+    normalizationDuration: NumericStatistics;
+    successRate: number | null;
+    timeoutRate: number | null;
+    cancellationRate: number | null;
+  }>;
+  timeSeries: Array<{
+    timestamp: string;
+    requestDurationAverage: number | null;
+    requestDurationP95: number | null;
+    timeToQuorumAverage: number | null;
+    timeToFinalDecisionAverage: number | null;
+    successful: number;
+    rejected: number;
+    failed: number;
+  }>;
+  runtime: Record<string, unknown>;
+  droppedMonitoringEvents: number;
+  samples: RequestPerformanceSample[];
+  aggregation?: {
+    granularity: 'hourly' | 'daily';
+    bucketMs: number;
+    percentileStatisticsAvailable: boolean;
+    samplesAvailable: boolean;
+    budgetEvictedThrough: string | null;
+  };
+}
+
 export interface ListenerStatistics {
   successfulVerifications: number;
   failedVerifications: number;

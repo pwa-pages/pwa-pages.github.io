@@ -25,6 +25,7 @@ export interface BlockchainRpcHandler {
   validateRequest(text: string): JsonRpcRequest;
   /** The caller must first validate the original text with parseStrictJson. */
   validateParsedRequest?(value: unknown): JsonRpcRequest;
+  validatePlaygroundRequest?(value: unknown): JsonRpcRequest;
   validateResponse(text: string, request: JsonRpcRequest): JsonRpcResponse;
   normalizationRules(request: JsonRpcRequest): JsonNormalizationRule[];
   normalizeResponse?(
@@ -40,6 +41,36 @@ export interface BlockchainRpcHandler {
     message: string,
     data?: unknown,
   ): JsonRpcResponse;
+}
+
+export interface PlaygroundDiscoveryData {
+  referenceHeight: number;
+  blockHash?: string;
+  blockTimestamp?: string;
+  transactionHash?: string;
+  transactionIndex?: number;
+  accountAddress?: string;
+  contractAddress?: string;
+  discoveryProviderId?: string;
+  discoveryProviderName?: string;
+  blockHashMatches?: Record<string, boolean>;
+  transactionCount?: number;
+  recentHeight?: number;
+  recentBlockHash?: string;
+  recentLogAddress?: string;
+  recentLogTopic?: string;
+  recentEmptyTopic?: string;
+}
+
+export interface PlaygroundTestCase {
+  id: string;
+  method: string;
+  name: string;
+  description: string;
+  category: 'historical' | 'dynamic' | 'negative';
+  request: JsonRpcRequest;
+  unavailableReason?: string;
+  originalUnavailableReason?: string;
 }
 
 export class JsonRpcError extends Error {

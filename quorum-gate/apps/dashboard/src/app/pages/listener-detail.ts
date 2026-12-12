@@ -89,13 +89,13 @@ export class ListenerDetail extends PageState {
         ),
       ({ listeners, health, error }) => {
         this.listeners.set(listeners);
-        if (error) this.error.set(error);
+        if (error) {this.error.set(error);}
         if (health)
-          this.endpointHealth.set(
+          {this.endpointHealth.set(
             Object.fromEntries(
               health.map(({ endpointId, ...value }) => [endpointId, value]),
             ),
-          );
+          );}
       },
       true,
       () => {
@@ -142,34 +142,34 @@ export class ListenerDetail extends PageState {
     reason: string,
   ): void {
     this.selectedFailureReason.set(reason);
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {dialog.showModal();}
   }
   protected async deleteEndpoint(endpoint: UpstreamEndpoint): Promise<void> {
     const listener = this.selectedListener();
-    if (!listener || !confirm(`Delete endpoint “${endpoint.name}”?`)) return;
+    if (!listener || !confirm(`Delete endpoint “${endpoint.name}”?`)) {return;}
     const context = this.currentContext();
     try {
       await firstValueFrom(this.api.deleteEndpoint(listener.id, endpoint.id));
-      if (this.isCurrent(context)) this.refresh();
+      if (this.isCurrent(context)) {this.refresh();}
     } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
+      if (this.isCurrent(context)) {this.error.set(errorMessage(error));}
     }
   }
   protected async testEndpoint(endpoint: UpstreamEndpoint): Promise<void> {
     const listener = this.selectedListener();
-    if (!listener) return;
+    if (!listener) {return;}
     const context = this.currentContext();
     try {
       const result = await firstValueFrom(
         this.api.testEndpoint(listener.id, endpoint.id),
       );
       if (this.isCurrent(context))
-        this.endpointResults.update((current) => ({
+        {this.endpointResults.update((current) => ({
           ...current,
           [endpoint.id]: result,
-        }));
+        }));}
     } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
+      if (this.isCurrent(context)) {this.error.set(errorMessage(error));}
     }
   }
 }

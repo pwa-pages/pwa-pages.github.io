@@ -125,8 +125,16 @@
       </tr>
       } @empty {
       <tr>
-        <td colspan="8" class="empty">
+        <td colspan="8" class="empty" aria-live="polite">
+          @if (!loaded() && busy()) {
+          Loading RPC listeners…
+          } @else if (error()) {
+          Listener list unavailable. The dashboard will retry automatically.
+          } @else if (loaded()) {
           No RPC listeners configured. Create a listener, then add endpoints.
+          } @else {
+          Listener list has not loaded yet.
+          }
         </td>
       </tr>
       }

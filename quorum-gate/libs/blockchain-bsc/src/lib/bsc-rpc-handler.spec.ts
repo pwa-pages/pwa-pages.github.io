@@ -34,6 +34,110 @@ describe('BSC JSON-RPC handler', () => {
     }
   });
 
+  it('limits account state to latest without rewriting parameters', () => {
+    for (const method of [
+      'eth_getBalance',
+      'eth_getTransactionCount',
+      'eth_getCode',
+      'eth_getStorageAt',
+    ]) {
+      const base = method === 'eth_getStorageAt' ? ['0xabc', '0x0'] : ['0xabc'];
+      for (const tag of [
+        '0x1',
+        'earliest',
+        'pending',
+        'safe',
+        'finalized',
+        null,
+        { blockNumber: '0x1' },
+        { blockHash: `0x${'00'.repeat(32)}` },
+      ]) {
+        expect(() =>
+          handler.validateParsedRequest({
+            jsonrpc: '2.0',
+            id: 1,
+            method,
+            params: [...base, tag],
+          }),
+        ).toThrow('latest state only');
+      }
+      for (const params of [base, [...base, 'latest']]) {
+        expect(
+          handler.validateParsedRequest({
+            jsonrpc: '2.0',
+            id: 1,
+            method,
+            params,
+          }).params,
+        ).toEqual(params);
+      }
+    }
+  });
+
+  it('keeps exploratory and excluded methods out of production', () => {
+    for (const method of [
+      'eth_call',
+      'eth_estimateGas',
+      'eth_gasPrice',
+      'eth_getBlockReceipts',
+      'net_version',
+      'eth_getProof',
+      'eth_getUncleByBlockHashAndIndex',
+      'net_listening',
+      'web3_clientVersion',
+    ]) {
+      const request = { jsonrpc: '2.0', id: 1, method, params: [] };
+      expect(() => handler.validateParsedRequest(request)).toThrow(
+        'Method not supported',
+      );
+    }
+    for (const method of [
+      'eth_call',
+      'eth_estimateGas',
+      'eth_gasPrice',
+      'eth_getBlockReceipts',
+      'net_version',
+    ]) {
+      expect(
+        handler.validatePlaygroundRequest({
+          jsonrpc: '2.0',
+          id: 1,
+          method,
+          params: [],
+        }).method,
+      ).toBe(method);
+    }
+  });
+
+  it('rejects pending block and log requests', () => {
+    for (const [method, params] of [
+      ['eth_getBlockByNumber', ['pending', false]],
+      ['eth_getBlockTransactionCountByNumber', ['pending']],
+      ['eth_getTransactionByBlockNumberAndIndex', ['pending', '0x0']],
+      ['eth_getLogs', [{ fromBlock: 'pending' }]],
+      ['eth_getLogs', [{ toBlock: 'pending' }]],
+    ] as const) {
+      expect(() =>
+        handler.validateParsedRequest({
+          jsonrpc: '2.0',
+          id: 1,
+          method,
+          params,
+        }),
+      ).toThrow('Pending-state queries');
+    }
+    for (const method of ['eth_call', 'eth_estimateGas']) {
+      expect(() =>
+        handler.validatePlaygroundRequest({
+          jsonrpc: '2.0',
+          id: 1,
+          method,
+          params: [{}, 'pending'],
+        }),
+      ).toThrow('latest state only');
+    }
+  });
+
   it('rejects upstream ID mismatches and invalid response structures', () => {
     const request = handler.validateRequest(
       '{"jsonrpc":"2.0","method":"eth_chainId","id":3}',
@@ -152,7 +256,10 @@ describe('BSC JSON-RPC handler', () => {
       transactions: ['0xtx1', '0xtx2'],
     };
 
-    function blockResponse(size: string, overrides: Record<string, unknown> = {}) {
+    function blockResponse(
+      size: string,
+      overrides: Record<string, unknown> = {},
+    ) {
       return JSON.stringify({
         jsonrpc: '2.0',
         id: 1,
@@ -181,8 +288,12 @@ describe('BSC JSON-RPC handler', () => {
         const oneByte = blockResponse('0x1');
         const anotherByte = blockResponse('0x2');
         const hugeDifference = blockResponse('0x30450');
-        expect(canonicalJson(oneByte, rules)).toBe(canonicalJson(anotherByte, rules));
-        expect(canonicalJson(oneByte, rules)).toBe(canonicalJson(hugeDifference, rules));
+        expect(canonicalJson(oneByte, rules)).toBe(
+          canonicalJson(anotherByte, rules),
+        );
+        expect(canonicalJson(oneByte, rules)).toBe(
+          canonicalJson(hugeDifference, rules),
+        );
       }
     });
 
@@ -198,7 +309,9 @@ describe('BSC JSON-RPC handler', () => {
         blockResponse('0x1', { transactions: ['0xtx1', '0xtx3'] }),
       ];
       for (const variant of variants) {
-        expect(canonicalJson(base, rules)).not.toBe(canonicalJson(variant, rules));
+        expect(canonicalJson(base, rules)).not.toBe(
+          canonicalJson(variant, rules),
+        );
       }
     });
 
@@ -228,7 +341,9 @@ describe('BSC JSON-RPC handler', () => {
         '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"different"}}';
       expect(() => canonicalJson(nullResult, rules)).not.toThrow();
       expect(() => canonicalJson(errorResponse, rules)).not.toThrow();
-      expect(canonicalJson(errorResponse, rules)).not.toBe(canonicalJson(otherError, rules));
+      expect(canonicalJson(errorResponse, rules)).not.toBe(
+        canonicalJson(otherError, rules),
+      );
     });
 
     it('preserves the original response, including its size value, while normalizing deterministically and idempotently', () => {

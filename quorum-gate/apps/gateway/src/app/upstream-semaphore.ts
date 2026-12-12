@@ -26,11 +26,13 @@ export class UpstreamSemaphore {
     operation: () => Promise<T>,
     group: symbol,
     signal: AbortSignal,
+    onQueueDuration?: (durationMs: number) => void,
   ): Promise<T> {
     signal.throwIfAborted();
     if (this.active < this.limit) {
       this.recordActiveTime();
       this.active++;
+      onQueueDuration?.(0);
     } else {
       if (this.queued >= this.maximumQueued) {
         this.queueRejected++;
@@ -40,11 +42,15 @@ export class UpstreamSemaphore {
       await new Promise<void>((resolve, reject) => {
         const entry = {
           grant: () => {
+            const queueDurationMs = performance.now() - queuedAt;
             this.recordWait(queuedAt);
+            onQueueDuration?.(queueDurationMs);
             signal.removeEventListener('abort', entry.cancel);
             resolve();
           },
           cancel: () => {
+            const queueDurationMs = performance.now() - queuedAt;
+            onQueueDuration?.(queueDurationMs);
             const entries = this.groups.get(group);
             const index = entries?.indexOf(entry) ?? -1;
             if (entries && index >= 0) {

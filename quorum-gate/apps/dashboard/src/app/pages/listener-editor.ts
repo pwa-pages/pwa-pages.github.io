@@ -90,7 +90,7 @@ export class ListenerEditor extends PageState {
     void this.router.navigate(['/']);
   }
   protected async saveListener(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy()) {return;}
     const id = this.editingId();
     if (id && !this.current) {
       this.error.set(
@@ -108,7 +108,7 @@ export class ListenerEditor extends PageState {
             (listener) => listener.id === id,
           )
         : undefined;
-      if (!this.isCurrent(context)) return;
+      if (!this.isCurrent(context)) {return;}
       if (id && !current) {
         this.error.set(
           'This listener no longer exists. Cancel and refresh the listener list.',
@@ -128,15 +128,15 @@ export class ListenerEditor extends PageState {
           ? this.api.updateListener(id, payload)
           : this.api.createListener(payload),
       );
-      if (!this.isCurrent(context)) return;
+      if (!this.isCurrent(context)) {return;}
       if (!(await this.router.navigate(['/'])))
-        this.error.set(
+        {this.error.set(
           'Listener saved, but navigation back to the listeners was cancelled.',
-        );
+        );}
     } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
+      if (this.isCurrent(context)) {this.error.set(errorMessage(error));}
     } finally {
-      if (this.isCurrent(context)) this.busy.set(false);
+      if (this.isCurrent(context)) {this.busy.set(false);}
     }
   }
 }

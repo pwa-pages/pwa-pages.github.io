@@ -90,9 +90,9 @@ export class EndpointEditor extends PageState {
     void this.router.navigate(['/listeners', listener.id]);
   }
   protected async saveEndpoint(): Promise<void> {
-    if (this.savingEndpoint()) return;
+    if (this.savingEndpoint()) {return;}
     const listener = this.selectedListener();
-    if (!listener || this.routeEndpointMissing()) return;
+    if (!listener || this.routeEndpointMissing()) {return;}
     const { name, url, enabled, authType, token, username, password } =
       this.endpointForm.getRawValue();
     const id = this.endpointId();
@@ -104,7 +104,7 @@ export class EndpointEditor extends PageState {
       enabled,
     };
     if (authType === 'bearer') {
-      if (token) payload.authentication = { type: 'bearer', token };
+      if (token) {payload.authentication = { type: 'bearer', token };}
       else if (this.original?.authenticationType !== 'bearer') {
         this.error.set('Enter the bearer token for this endpoint.');
         return;
@@ -121,7 +121,7 @@ export class EndpointEditor extends PageState {
         return;
       }
     } else if (this.original?.authenticationConfigured)
-      payload.clearAuthentication = true;
+      {payload.clearAuthentication = true;}
     this.error.set('');
     this.savingEndpoint.set(true);
     const context = this.currentContext();
@@ -131,15 +131,15 @@ export class EndpointEditor extends PageState {
           ? this.api.updateEndpoint(listener.id, id, payload)
           : this.api.addEndpoint(listener.id, payload),
       );
-      if (!this.isCurrent(context)) return;
+      if (!this.isCurrent(context)) {return;}
       if (!(await this.router.navigate(['/listeners', listener.id])))
-        this.error.set(
+        {this.error.set(
           'Endpoint saved, but navigation back to the listener was cancelled.',
-        );
+        );}
     } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
+      if (this.isCurrent(context)) {this.error.set(errorMessage(error));}
     } finally {
-      if (this.isCurrent(context)) this.savingEndpoint.set(false);
+      if (this.isCurrent(context)) {this.savingEndpoint.set(false);}
     }
   }
 }

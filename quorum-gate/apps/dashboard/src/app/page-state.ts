@@ -1,7 +1,17 @@
 import { Directive, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap } from '@angular/router';
-import { EMPTY, Observable, Subject, combineLatest, of, timer } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  Subject,
+  combineLatest,
+  defer,
+  of,
+  retry,
+  throwError,
+  timer,
+} from 'rxjs';
 import {
   catchError,
   exhaustMap,
@@ -13,13 +23,55 @@ import { GatewayApi } from './gateway-api';
 import { Session } from './session';
 
 export function errorMessage(error: unknown): string {
-  if (error && typeof error === 'object' && 'error' in error) {
-    const response = error.error;
-    if (response && typeof response === 'object' && 'error' in response) {
-      return String(response.error);
+  if (error && typeof error === 'object') {
+    const response = 'error' in error ? error.error : undefined;
+    let detail: string | undefined;
+
+    if (typeof response === 'string') {
+      detail = response;
+    } else if (
+      response &&
+      typeof response === 'object' &&
+      'error' in response
+    ) {
+      detail = String(response.error);
+    } else if (error instanceof Error) {
+      detail = error.message;
+    }
+
+    const status =
+      'status' in error && typeof error.status === 'number'
+        ? error.status
+        : undefined;
+    const statusText =
+      'statusText' in error && typeof error.statusText === 'string'
+        ? error.statusText
+        : undefined;
+
+    if (status === 0) {
+      return `Unable to reach the management API${detail ? `: ${detail}` : ''}`;
+    }
+
+    if (status !== undefined) {
+      const description = detail || statusText || 'Request failed';
+      return `Management API returned HTTP ${status}: ${description.slice(0, 240)}`;
     }
   }
-  return error instanceof Error ? error.message : 'Request failed';
+
+  return error instanceof Error
+    ? error.message
+    : 'Request failed: unknown error';
+}
+
+export function isTemporaryApiFailure(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('status' in error)) {
+    return false;
+  }
+  const status = error.status;
+  return (
+    typeof status === 'number' &&
+    (status === 0 || status === 429 || status >= 500)
+  );
 }
 
 @Directive()
@@ -67,7 +119,14 @@ export abstract class PageState {
               this.busy.set(true);
               return (polling ? timer(0, 8000) : of(0)).pipe(
                 exhaustMap(() =>
-                  request(params).pipe(
+                  defer(() => request(params)).pipe(
+                    retry({
+                      count: 2,
+                      delay: (error, retryCount) =>
+                        isTemporaryApiFailure(error)
+                          ? timer(retryCount * 500)
+                          : throwError(() => error),
+                    }),
                     tap((value) => {
                       this.error.set('');
                       receive(value, params);

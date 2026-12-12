@@ -11,13 +11,14 @@ export class MonitoringQueue {
     private readonly log: FastifyBaseLogger,
   ) {}
 
-  enqueue(persist: () => void): void {
+  enqueue(persist: () => void): boolean {
     if (this.queue.length >= this.size) {
       this.dropped++;
-      return;
+      return false;
     }
     this.queue.push(persist);
     this.schedule();
+    return true;
   }
 
   get length(): number {

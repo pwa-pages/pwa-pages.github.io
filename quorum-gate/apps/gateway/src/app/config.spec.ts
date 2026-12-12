@@ -15,7 +15,13 @@ describe('application configuration', () => {
       expect(config.maxBatchSize).toBe(100);
       expect(config.diagnosticResponses).toBe(false);
       expect(config.diagnosticRetentionDays).toBe(7);
-      expect(config.diagnosticMaxRecords).toBe(100);
+      expect(config.monitoringRetention).toBe(1);
+      expect(config.monitoringMaxRecords).toBe(100_000);
+      expect(config.monitoringStorageBudgetBytes).toBe(250_000_000);
+      expect(config.diagnosticMaxRecords).toBe(5_000);
+      expect(config.diagnosticMaxBytes).toBe(16 * 1024);
+      expect(config.hourlyAggregateRetentionDays).toBe(30);
+      expect(config.dailyAggregateRetentionDays).toBe(90);
       expect(config.databasePath).toBe(join(directory, 'state.sqlite'));
     } finally {
       rmSync(directory, { recursive: true });
@@ -46,6 +52,10 @@ describe('application configuration', () => {
       );
       expect(() => loadConfig(file)).toThrow(
         'diagnosticRetentionDays must be a positive safe integer',
+      );
+      writeFileSync(file, '{"diagnosticMaxBytes":16385}');
+      expect(() => loadConfig(file)).toThrow(
+        'diagnosticMaxBytes must be an integer between 256 and 16384',
       );
       writeFileSync(file, '{"maxBatchSize":0}');
       expect(() => loadConfig(file)).toThrow(

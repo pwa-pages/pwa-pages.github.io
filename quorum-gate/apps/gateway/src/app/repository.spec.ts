@@ -44,7 +44,7 @@ describe('SQLite repository', () => {
     repository.close();
   });
 
-  it('limits diagnostics independently and prunes them with history', () => {
+  it('retains compact diagnostics independently when verification history is pruned', async () => {
     const repository = new GatewayRepository(':memory:');
     const record = {
       listenerId: 'test',
@@ -57,26 +57,56 @@ describe('SQLite repository', () => {
       disagreements: 0,
       details: null,
     };
+    const diagnostics = {
+      incomingRequest: '{"method":"sensitive-method"}',
+      outgoingResponse: '{"result":"sensitive-response"}',
+      endpoints: [
+        {
+          endpointId: 'node',
+          state: 'completed' as const,
+          group: 1,
+          original: '{"result":"complete-response"}',
+          normalized: '{"result":"complete-response"}',
+        },
+      ],
+    };
     for (let i = 0; i < 101; i++) {
-      repository.recordVerification(record, { endpoints: [] });
+      repository.recordVerification(record, diagnostics);
     }
-    expect(repository.getDiagnostics('test', 1)).toBeNull();
-    expect(repository.getDiagnosticsStatus('test', 1)).toBe('expired');
-    expect(repository.getDiagnostics('test', 2)).toEqual({ endpoints: [] });
+    expect(repository.getDiagnostics('test', 1)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+      truncated: false,
+      endpoints: [{ endpointId: 'node', group: 1 }],
+    });
+    expect(JSON.stringify(repository.getDiagnostics('test', 1))).not.toContain(
+      'complete-response',
+    );
+    expect(repository.getDiagnosticsStatus('test', 1)).toBe('available');
+    expect(repository.getDiagnostics('test', 2)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+    });
     expect(repository.getDiagnostics('other', 2)).toBeUndefined();
     repository.recordVerification(
-      { ...record, timestamp: '2000-01-01T00:00:00.000Z' },
-      { endpoints: [] },
+      {
+        ...record,
+        timestamp: new Date(Date.now() - 2 * 86400000).toISOString(),
+      },
+      diagnostics,
     );
-    repository.pruneHistory(1);
-    expect(repository.getDiagnostics('test', 102)).toBeUndefined();
+    await repository.pruneHistory(1);
+    expect(repository.getDiagnostics('test', 102)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+    });
+    expect(repository.getHistory('test', 1000)).toHaveLength(101);
     repository.close();
   });
-  it('expires diagnostics independently of history using the configured age and count', () => {
+
+  it('prunes history in cancellable bounded batches', async () => {
     const repository = new GatewayRepository(':memory:');
-    const record = {
+    const oldRecord = {
       listenerId: 'test',
-      timestamp: new Date().toISOString(),
+      timestamp: '2000-01-01T00:00:00.000Z',
       success: true,
       agreeingProviders: 1,
       totalProviders: 1,
@@ -85,22 +115,98 @@ describe('SQLite repository', () => {
       disagreements: 0,
       details: null,
     };
-    repository.recordVerification(
-      { ...record, timestamp: '2000-01-01T00:00:00.000Z' },
-      { endpoints: [] },
-      10,
-    );
-    repository.recordVerification(record, { endpoints: [] }, 10);
-    repository.recordVerification(record, { endpoints: [] }, 10);
-    repository.pruneDiagnostics(1, 1);
-    expect(
-      [1, 2, 3].map((id) => repository.getDiagnosticsStatus('test', id)),
-    ).toEqual(['expired', 'expired', 'available']);
-    expect(repository.getHistory('test', 10)).toHaveLength(3);
-    repository.recordVerification(record);
-    expect(repository.getDiagnosticsStatus('test', 4)).toBe('disabled');
+
+    for (let index = 0; index < 1001; index++) {
+      repository.recordVerification(oldRecord);
+    }
+
+    let checks = 0;
+    const deleted = await repository.pruneHistory(1, () => ++checks === 1);
+
+    expect(deleted).toBe(1000);
+    expect(checks).toBe(2);
+    expect(repository.getHistory('test', 10)).toHaveLength(1);
     repository.close();
   });
+  it('defers diagnostic expiry and count pruning to bounded periodic cleanup', () => {
+    const repository = new GatewayRepository(':memory:');
+    const record = {
+      listenerId: 'test',
+      timestamp: new Date().toISOString(),
+      success: false,
+      agreeingProviders: 1,
+      totalProviders: 1,
+      durationMs: 1,
+      timedOutProviders: 0,
+      disagreements: 0,
+      details: null,
+    };
+    repository.recordVerification(
+      {
+        ...record,
+        timestamp: new Date(Date.now() - 2 * 86400000).toISOString(),
+      },
+      { endpoints: [] },
+    );
+    for (let index = 0; index < 10; index++) {
+      repository.recordVerification(record, { endpoints: [] });
+    }
+
+    expect(repository.getDiagnostics('test', 1)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+    });
+    expect(repository.getDiagnosticsStatus('test', 1)).toBe('available');
+    expect(repository.getDiagnostics('test', 2)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+    });
+
+    repository.pruneDiagnostics(1, 10);
+    expect(
+      [1, 2, 3, 10, 11].map((id) =>
+        repository.getDiagnosticsStatus('test', id),
+      ),
+    ).toEqual(['expired', 'available', 'available', 'available', 'available']);
+    expect(repository.getHistory('test', 20)).toHaveLength(11);
+    repository.recordVerification(record);
+    expect(repository.getDiagnosticsStatus('test', 12)).toBe('disabled');
+    repository.close();
+  });
+
+  it('uses the 5000-record default without pruning during failure inserts', () => {
+    const repository = new GatewayRepository(':memory:');
+    const record = {
+      listenerId: 'default-retention',
+      timestamp: new Date().toISOString(),
+      success: false,
+      agreeingProviders: 0,
+      totalProviders: 1,
+      durationMs: 1,
+      timedOutProviders: 0,
+      disagreements: 0,
+      details: null,
+    };
+
+    for (let index = 0; index < 5001; index++) {
+      repository.recordVerification(record, { endpoints: [] });
+    }
+
+    expect(repository.getDiagnostics('default-retention', 1)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+    });
+    expect(repository.getDiagnostics('default-retention', 5001)).toMatchObject({
+      format: 'quorumgate-compact-v1',
+    });
+
+    repository.pruneDiagnostics(7, 5000);
+    expect(repository.getDiagnosticsStatus('default-retention', 1)).toBe(
+      'expired',
+    );
+    expect(repository.getDiagnosticsStatus('default-retention', 5001)).toBe(
+      'available',
+    );
+    repository.close();
+  });
+
   it('repairs historical disagreement counts without inventing diagnostic status', () => {
     const directory = mkdtempSync(join(tmpdir(), 'quorumgate-disagreements-'));
     const path = join(directory, 'gateway.sqlite');
@@ -132,6 +238,7 @@ describe('SQLite repository', () => {
         ALTER TABLE verification_history DROP COLUMN batch_id;
         ALTER TABLE verification_history DROP COLUMN method;
         ALTER TABLE verification_history DROP COLUMN error_code;
+        ALTER TABLE verification_history DROP COLUMN aggregates_recorded;
         UPDATE verification_history SET diagnostics_status = 'missing';`);
       database.close();
       const migrated = new GatewayRepository(path);
@@ -264,7 +371,6 @@ describe('SQLite repository', () => {
           success: true,
           durationMs: 5,
           details: {
-            agreedResponse: '{"result":"0x1"}',
             outcomes: [
               {
                 endpointId: 'a',
@@ -275,9 +381,47 @@ describe('SQLite repository', () => {
           },
         },
       ]);
+      expect(
+        reopened.getHistory('bsc', 10)[0].details?.agreedResponse,
+      ).toBeUndefined();
       reopened.close();
     } finally {
       rmSync(directory, { recursive: true });
     }
+  });
+
+  it('does not persist the agreed response in verification details', () => {
+    const repository = new GatewayRepository(':memory:');
+    const response = '{"result":"large-successful-response"}';
+    repository.recordVerification(
+      {
+        listenerId: 'test',
+        timestamp: new Date().toISOString(),
+        success: true,
+        agreeingProviders: 1,
+        totalProviders: 1,
+        durationMs: 1,
+        timedOutProviders: 0,
+        disagreements: 0,
+        details: { groups: [], outcomes: [], agreedResponse: response },
+      },
+      {
+        endpoints: [
+          {
+            endpointId: 'node',
+            state: 'completed',
+            group: 1,
+            original: response,
+            normalized: response,
+          },
+        ],
+      },
+    );
+
+    expect(
+      repository.getHistory('test', 1)[0].details?.agreedResponse,
+    ).toBeUndefined();
+    expect(repository.getDiagnostics('test', 1)).toBeNull();
+    repository.close();
   });
 });

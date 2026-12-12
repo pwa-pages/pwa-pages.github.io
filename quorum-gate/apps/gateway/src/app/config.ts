@@ -8,6 +8,8 @@ export interface GatewayConfig {
   databasePath: string;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   monitoringRetention: number;
+  monitoringMaxRecords: number;
+  monitoringStorageBudgetBytes: number;
   managementApi: { bearerToken: string; allowPrivateUpstreams: boolean };
   maxRequestBytes: number;
   maxBatchSize: number;
@@ -17,6 +19,16 @@ export interface GatewayConfig {
   diagnosticResponses: boolean;
   diagnosticRetentionDays: number;
   diagnosticMaxRecords: number;
+  diagnosticMaxBytes: number;
+  hourlyAggregateRetentionDays: number;
+  dailyAggregateRetentionDays: number;
+  performanceMonitoringEnabled: boolean;
+  performanceRetentionLimit: number;
+  developerMode: boolean;
+  playgroundReferenceHeightOffset: number;
+  playgroundMaxResponseBytes: number;
+  playgroundMaxConcurrency: number;
+  playgroundMaxRetainedBytes: number;
 }
 
 export const DEFAULT_CONFIG: GatewayConfig = {
@@ -24,7 +36,9 @@ export const DEFAULT_CONFIG: GatewayConfig = {
   port: 8080,
   databasePath: './data/quorumgate.sqlite',
   logLevel: 'info',
-  monitoringRetention: 30,
+  monitoringRetention: 1,
+  monitoringMaxRecords: 100_000,
+  monitoringStorageBudgetBytes: 250_000_000,
   managementApi: {
     bearerToken: '',
     allowPrivateUpstreams: false,
@@ -36,7 +50,17 @@ export const DEFAULT_CONFIG: GatewayConfig = {
   monitoringQueueSize: 1000,
   diagnosticResponses: false,
   diagnosticRetentionDays: 7,
-  diagnosticMaxRecords: 100,
+  diagnosticMaxRecords: 5_000,
+  diagnosticMaxBytes: 16 * 1024,
+  hourlyAggregateRetentionDays: 30,
+  dailyAggregateRetentionDays: 90,
+  performanceMonitoringEnabled: true,
+  performanceRetentionLimit: 10000,
+  developerMode: false,
+  playgroundReferenceHeightOffset: 300,
+  playgroundMaxResponseBytes: 4 * 1024 * 1024,
+  playgroundMaxConcurrency: 4,
+  playgroundMaxRetainedBytes: 64 * 1024 * 1024,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,6 +91,8 @@ export function loadConfig(configPath?: string): GatewayConfig {
     'databasePath',
     'logLevel',
     'monitoringRetention',
+    'monitoringMaxRecords',
+    'monitoringStorageBudgetBytes',
     'managementApi',
     'maxRequestBytes',
     'maxBatchSize',
@@ -76,6 +102,16 @@ export function loadConfig(configPath?: string): GatewayConfig {
     'diagnosticResponses',
     'diagnosticRetentionDays',
     'diagnosticMaxRecords',
+    'diagnosticMaxBytes',
+    'hourlyAggregateRetentionDays',
+    'dailyAggregateRetentionDays',
+    'performanceMonitoringEnabled',
+    'performanceRetentionLimit',
+    'developerMode',
+    'playgroundReferenceHeightOffset',
+    'playgroundMaxResponseBytes',
+    'playgroundMaxConcurrency',
+    'playgroundMaxRetainedBytes',
   ]);
   if (Object.keys(input).some((key) => !allowedKeys.has(key))) {
     throw new Error('Configuration contains an unknown setting');
@@ -134,6 +170,16 @@ export function loadConfig(configPath?: string): GatewayConfig {
   ) {
     invalidSettings.push('monitoringRetention must be a positive integer');
   }
+  for (const key of [
+    'monitoringMaxRecords',
+    'monitoringStorageBudgetBytes',
+    'hourlyAggregateRetentionDays',
+    'dailyAggregateRetentionDays',
+  ] as const) {
+    if (!positiveInteger(config[key])) {
+      invalidSettings.push(`${key} must be a positive safe integer`);
+    }
+  }
   if (typeof config.managementApi.bearerToken !== 'string') {
     invalidSettings.push('managementApi.bearerToken must be a string');
   } else if (
@@ -178,6 +224,36 @@ export function loadConfig(configPath?: string): GatewayConfig {
     invalidSettings.push(
       'diagnosticMaxRecords must be a positive safe integer',
     );
+  }
+  if (
+    !positiveInteger(config.diagnosticMaxBytes) ||
+    config.diagnosticMaxBytes < 256 ||
+    config.diagnosticMaxBytes > 16 * 1024
+  ) {
+    invalidSettings.push(
+      'diagnosticMaxBytes must be an integer between 256 and 16384',
+    );
+  }
+  if (typeof config.performanceMonitoringEnabled !== 'boolean') {
+    invalidSettings.push('performanceMonitoringEnabled must be a boolean');
+  }
+  if (!positiveInteger(config.performanceRetentionLimit)) {
+    invalidSettings.push('performanceRetentionLimit must be a positive safe integer');
+  }
+  if (typeof config.developerMode !== 'boolean') {
+    invalidSettings.push('developerMode must be a boolean');
+  }
+  if (!positiveInteger(config.playgroundReferenceHeightOffset)) {
+    invalidSettings.push('playgroundReferenceHeightOffset must be a positive safe integer');
+  }
+  if (!positiveInteger(config.playgroundMaxResponseBytes)) {
+    invalidSettings.push('playgroundMaxResponseBytes must be a positive safe integer');
+  }
+  if (!positiveInteger(config.playgroundMaxConcurrency)) {
+    invalidSettings.push('playgroundMaxConcurrency must be a positive safe integer');
+  }
+  if (!positiveInteger(config.playgroundMaxRetainedBytes)) {
+    invalidSettings.push('playgroundMaxRetainedBytes must be a positive safe integer');
   }
   if (invalidSettings.length > 0) {
     throw new Error(

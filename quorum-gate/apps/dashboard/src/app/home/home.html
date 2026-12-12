@@ -22,6 +22,16 @@
       >
         <svg lucideSettings2 aria-hidden="true"></svg> Configuration
       </a>
+      @if (developerMode()) {
+      <span class="nav-heading">Developer</span>
+      <a
+        routerLink="/developer/playground"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+      >
+        RPC Playground
+      </a>
+      }
     </nav>
   </aside>
   <div class="workspace">

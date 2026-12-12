@@ -1,15 +1,18 @@
 import { timingSafeEqual } from 'node:crypto';
+
 import type { FastifyInstance } from 'fastify';
+
 import type { BlockchainHandlerRegistry } from '@quorum-gate/blockchain';
 import type { RpcListener } from '@quorum-gate/shared-types';
+
 import type { GatewayConfig } from './config';
 import type { GatewayRepository } from './repository';
 import type { UpstreamSemaphore } from './upstream-semaphore';
 import type { MonitoringQueue } from './monitoring';
+import type { PerformanceMonitor } from './performance';
 import { testEndpoint } from './rpc-verification';
 import { parseBody, BadRequestError, isRecord, errorMessage } from './errors';
 import {
-  historyStatistics,
   listenerForApi,
   normalizeEndpoint,
   normalizeListener,
@@ -18,6 +21,7 @@ import {
   withPreservedCredentials,
   withPreservedEndpointCredentials,
 } from './listener-config';
+import { registerMonitoringRoutes } from './monitoring-routes';
 
 export interface ManagementRouteContext {
   app: FastifyInstance;
@@ -27,12 +31,19 @@ export interface ManagementRouteContext {
   blockchainHandlers: BlockchainHandlerRegistry;
   semaphore: UpstreamSemaphore;
   monitoring: MonitoringQueue;
+  performanceMonitor: PerformanceMonitor;
   metrics: () => Record<string, unknown>;
 }
 
 export function registerManagementRoutes(ctx: ManagementRouteContext): void {
-  const { app, config, repository, listeners, blockchainHandlers, monitoring } =
-    ctx;
+  const {
+    app,
+    config,
+    repository,
+    listeners,
+    blockchainHandlers,
+    monitoring,
+  } = ctx;
   app.get('/api/health', async () => ({ status: 'ok' }));
   app.addHook('onRequest', async (request, reply) => {
     if (!request.url.startsWith('/api/') || request.url === '/api/health') {
@@ -64,6 +75,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
   );
 
   app.get('/api/metrics', async () => ctx.metrics());
+  registerMonitoringRoutes(ctx);
 
   app.get('/api/listeners', async () =>
     [...listeners.values()].map((listener) =>
@@ -314,46 +326,6 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
       return repository.getProviderHealth(request.params.id);
     },
   );
-  app.get<{ Params: { id: string } }>(
-    '/api/listeners/:id/monitoring',
-    async (request, reply) => {
-      if (!listeners.has(request.params.id)) {
-        return reply.code(404).send({ error: 'Listener not found' });
-      }
-      const history = repository.getHistory(request.params.id, 100);
-      return {
-        history,
-        statistics: historyStatistics(history),
-        droppedMonitoringEvents: monitoring.droppedCount,
-      };
-    },
-  );
-  app.get<{ Params: { id: string; recordId: string } }>(
-    '/api/listeners/:id/history/:recordId/diagnostics',
-    async (request, reply) => {
-      const id = Number(request.params.recordId);
-      if (
-        !listeners.has(request.params.id) ||
-        !Number.isSafeInteger(id) ||
-        id < 1
-      ) {
-        return reply.code(404).send({ error: 'History record not found' });
-      }
-      repository.pruneDiagnostics(
-        config.diagnosticRetentionDays,
-        config.diagnosticMaxRecords,
-      );
-      const diagnostics = repository.getDiagnostics(request.params.id, id);
-      if (diagnostics === undefined) {
-        return reply.code(404).send({ error: 'History record not found' });
-      }
-      return {
-        diagnostics,
-        status: repository.getDiagnosticsStatus(request.params.id, id),
-      };
-    },
-  );
-
   app.get('/api/listeners/export', async () => ({
     version: 2,
     listeners: [...listeners.values()].map(stripCredentials),

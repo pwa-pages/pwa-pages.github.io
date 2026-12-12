@@ -38,7 +38,7 @@ export class Configuration {
   protected readonly importText = new FormControl('', { nonNullable: true });
 
   protected async exportConfiguration(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy()) {return;}
     this.busy.set(true);
     this.error.set('');
     this.success.set('');
@@ -51,7 +51,7 @@ export class Configuration {
     }
   }
   protected async importConfiguration(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy()) {return;}
     this.busy.set(true);
     this.error.set('');
     this.success.set('');

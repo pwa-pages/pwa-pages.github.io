@@ -15,6 +15,13 @@ export interface ProviderOutcome {
   error?: string;
   contacted?: boolean;
   status: 'valid' | 'invalid' | 'timed-out' | 'unavailable' | 'cancelled';
+  startedAtMs?: number;
+  queueDurationMs?: number;
+  httpDurationMs?: number;
+  bodyDurationMs?: number;
+  validationDurationMs?: number;
+  normalizationDurationMs?: number;
+  totalDurationMs?: number;
 }
 
 const DIAGNOSTIC_MAX_BYTES = 128 * 1024;

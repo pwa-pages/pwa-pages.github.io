@@ -7,15 +7,35 @@ export interface ResponseDifference {
   value: string;
 }
 
-export function responseDifferences(diagnostics: VerificationDiagnostics): {
+export interface CompactDiagnosticDocument {
+  format: 'quorumgate-compact-v1';
+  endpoints: VerificationDiagnostics['endpoints'];
+  differences: ResponseDifference[];
+  payloadsOmitted: true;
+  truncated: boolean;
+}
+
+export function responseDifferences(
+  diagnostics: VerificationDiagnostics | CompactDiagnosticDocument,
+): {
   differences: ResponseDifference[];
   truncated: boolean;
   unavailableGroups: number[];
 } {
+  if ('format' in diagnostics && diagnostics.format === 'quorumgate-compact-v1') {
+    return {
+      differences: diagnostics.differences,
+      truncated: diagnostics.truncated,
+      unavailableGroups: [],
+    };
+  }
+
   const groups = new Map<number, string>();
   const allGroups = new Set<number>();
   for (const endpoint of diagnostics.endpoints) {
-    if (endpoint.group === undefined) continue;
+    if (endpoint.group === undefined) {
+      continue;
+    }
     allGroups.add(endpoint.group);
     if (endpoint.normalized !== undefined && !groups.has(endpoint.group)) {
       groups.set(endpoint.group, endpoint.normalized);
@@ -33,7 +53,9 @@ export function responseDifferences(diagnostics: VerificationDiagnostics): {
   }
   for (const group of ordered.slice(1)) {
     const text = groups.get(group);
-    if (text === undefined) continue;
+    if (text === undefined) {
+      continue;
+    }
     const stack: Array<{ left: unknown; right: unknown; path: string }> = [
       { left: JSON.parse(baselineText), right: JSON.parse(text), path: '$' },
     ];
@@ -43,9 +65,13 @@ export function responseDifferences(diagnostics: VerificationDiagnostics): {
         break;
       }
       const current = stack.pop();
-      if (!current) break;
+      if (!current) {
+        break;
+      }
       const { left, right, path } = current;
-      if (left === right) continue;
+      if (left === right) {
+        continue;
+      }
       const bothArrays = Array.isArray(left) && Array.isArray(right);
       const bothObjects = left !== null && right !== null &&
         typeof left === 'object' && typeof right === 'object' &&
@@ -70,7 +96,9 @@ export function responseDifferences(diagnostics: VerificationDiagnostics): {
         });
       }
     }
-    if (truncated) break;
+    if (truncated) {
+      break;
+    }
   }
   return { differences, truncated, unavailableGroups };
 }

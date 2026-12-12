@@ -1,18 +1,24 @@
 import { extname } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
+
 import { BscRpcHandler } from '@quorum-gate/blockchain-bsc';
 import { BlockchainHandlerRegistry } from '@quorum-gate/blockchain';
 import type { RpcListener } from '@quorum-gate/shared-types';
+
 import { DEFAULT_CONFIG, type GatewayConfig } from './config';
 import { GatewayRepository } from './repository';
 import { UpstreamSemaphore } from './upstream-semaphore';
 import { MonitoringQueue } from './monitoring';
+import { MonitoringMaintenance } from './monitoring-maintenance';
+import { PerformanceMonitor } from './performance';
 import { BadRequestError } from './errors';
 import { freezeListener, normalizeListener } from './listener-config';
 import { registerManagementRoutes } from './management-routes';
 import { registerRpcRoute } from './rpc-routes';
+import { registerPlaygroundRoutes } from './playground-routes';
 
 export interface CreateAppOptions {
   dashboardPath?: string;
@@ -29,11 +35,16 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
       ...options.config?.managementApi,
     },
   };
+  const repositoryStartedAt = performance.now();
   const repository =
     options.repository ?? new GatewayRepository(config.databasePath);
+  repository.configureRetention(config);
+  const repositoryInitializationDurationMs =
+    performance.now() - repositoryStartedAt;
   const blockchainHandlers = new BlockchainHandlerRegistry();
   blockchainHandlers.register(new BscRpcHandler());
 
+  const listenerInitializationStartedAt = performance.now();
   const listeners = new Map<string, RpcListener>(
     repository
       .listListeners()
@@ -48,16 +59,33 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
       .map(freezeListener)
       .map((listener) => [listener.id, listener]),
   );
+  const listenerInitializationDurationMs =
+    performance.now() - listenerInitializationStartedAt;
 
   const app = Fastify({
     logger: { level: config.logLevel },
     bodyLimit: config.maxRequestBytes,
   });
+  app.log.info(
+    {
+      repositoryInitializationDurationMs: Math.round(
+        repositoryInitializationDurationMs,
+      ),
+      listenerInitializationDurationMs: Math.round(
+        listenerInitializationDurationMs,
+      ),
+    },
+    'Gateway application initialized',
+  );
   const semaphore = new UpstreamSemaphore(
     config.maxConcurrentUpstreamRequests,
     config.maxConcurrentUpstreamRequests * 4,
   );
   const monitoring = new MonitoringQueue(config.monitoringQueueSize, app.log);
+  const performanceMonitor = new PerformanceMonitor(
+    config.performanceRetentionLimit,
+    config.performanceMonitoringEnabled,
+  );
 
   const eventLoopDelay = monitorEventLoopDelay({ resolution: 20 });
   eventLoopDelay.enable();
@@ -135,18 +163,22 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     (_request, body, done) => done(null, body),
   );
 
-  const pruneHistory = () => {
-    monitoring.enqueue(() => {
-      repository.pruneDiagnostics(
-        config.diagnosticRetentionDays,
-        config.diagnosticMaxRecords,
-      );
-      repository.pruneHistory(config.monitoringRetention);
-    });
-  };
-  pruneHistory();
-  const pruneTimer = setInterval(pruneHistory, 60 * 60 * 1000);
-  pruneTimer.unref();
+  let budgetWarningLogged = false;
+  const maintenance = new MonitoringMaintenance(() => {
+    const more = repository.maintainMonitoring();
+    if (repository.isMonitoringBudgetExhausted()) {
+      if (!budgetWarningLogged) {
+        app.log.warn(
+          'Monitoring budget cannot be met without deleting configuration or SQLite metadata',
+        );
+        budgetWarningLogged = true;
+      }
+    } else {
+      budgetWarningLogged = false;
+    }
+    return more;
+  }, app.log);
+  maintenance.start();
 
   const metrics = () => {
     const utilization = performance.eventLoopUtilization(eventLoopStart);
@@ -170,6 +202,9 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
       monitoring: {
         queued: monitoring.length,
         dropped: monitoring.droppedCount,
+        usedDatabaseBytes: repository.monitoringStorageBytes(),
+        storageBudgetBytes: config.monitoringStorageBudgetBytes,
+        budgetExhausted: repository.isMonitoringBudgetExhausted(),
       },
       upstream: semaphore.metrics(),
     };
@@ -183,6 +218,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     blockchainHandlers,
     semaphore,
     monitoring,
+    performanceMonitor,
     metrics,
   });
   registerRpcRoute({
@@ -193,7 +229,18 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     blockchainHandlers,
     semaphore,
     monitoring,
+    performanceMonitor,
   });
+
+  if (config.developerMode) {
+    registerPlaygroundRoutes({
+      app,
+      config,
+      listeners,
+      blockchainHandlers,
+      semaphore,
+    });
+  }
 
   if (options.dashboardPath) {
     app.register(fastifyStatic, { root: options.dashboardPath });
@@ -215,9 +262,10 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
   }
 
   app.addHook('onClose', async () => {
-    clearInterval(pruneTimer);
+    maintenance.stop();
     eventLoopDelay.disable();
     monitoring.flushRemaining();
+    await repository.waitForMonitoringClear();
     if (!options.repository) {
       repository.close();
     }

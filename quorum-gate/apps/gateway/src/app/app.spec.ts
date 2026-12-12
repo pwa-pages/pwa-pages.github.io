@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { GatewayRepository } from './repository';
 import { createApp } from './app';
 import type { UpstreamEndpoint } from '@quorum-gate/shared-types';
+import { BSC_PLAYGROUND_METHOD_ALLOWLIST } from '@quorum-gate/blockchain-bsc';
 
 type UpstreamReply = (
   request: unknown,
@@ -54,6 +55,478 @@ describe('QuorumGate gateway', () => {
     expect(authorized.statusCode).toBe(200);
     expect(authorized.json()).toHaveLength(1);
     expect(authorized.json()[0].id).toBe('bsc');
+  });
+
+  it('does not register playground routes outside developer mode', async () => {
+    expect(
+      (await app.inject('/api/developer/playground/status')).statusCode,
+    ).toBe(401);
+    expect(BSC_PLAYGROUND_METHOD_ALLOWLIST.has('eth_sendRawTransaction')).toBe(
+      false,
+    );
+  });
+
+  it('registers authenticated playground status in developer mode', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+
+    expect(
+      (await app.inject('/api/developer/playground/status')).statusCode,
+    ).toBe(401);
+    const authorized = await app.inject({
+      url: '/api/developer/playground/status',
+      headers: {
+        authorization: 'Bearer test-secret-token-12345678901234567890',
+      },
+    });
+    expect(authorized.statusCode).toBe(200);
+    expect(authorized.json().developerMode).toBe(true);
+  });
+
+  it('discovers separate recent logs and compares exploratory methods without enabling them in production', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+
+    const historicalHash = `0x${'aa'.repeat(32)}`;
+    const recentHash = `0x${'bb'.repeat(32)}`;
+    const address = `0x${'cc'.repeat(20)}`;
+    const topic = `0x${'dd'.repeat(32)}`;
+    let height = 1000;
+    const provider = (gasPrice: string) => startUpstream((value) => {
+      const request = value as { id: string; method: string; params: unknown[] };
+      let result: unknown;
+      if (request.method === 'eth_blockNumber') {
+        result = `0x${height.toString(16)}`;
+      } else if (request.method === 'eth_getBlockByNumber' || request.method === 'eth_getBlockByHash') {
+        const isHistorical = request.method === 'eth_getBlockByHash' || request.params[0] === '0x2bc';
+        result = {
+          hash: isHistorical ? historicalHash : recentHash,
+          transactions: request.params[1] ? [{
+            hash: `0x${'ee'.repeat(32)}`,
+            from: address,
+            to: address,
+            transactionIndex: '0x0',
+          }] : [],
+        };
+      } else if (request.method === 'eth_getLogs') {
+        const filter = request.params[0] as { topics?: string[] };
+        result = filter.topics ? [] : [{ blockHash: recentHash, address, topics: [topic] }];
+      } else {
+        result = gasPrice;
+      }
+
+      return { body: JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) };
+    });
+    const providerA = await provider('0x1');
+    const providerB = await provider('0x2');
+    await saveListener(activeListener('beta-playground', [
+      endpoint('a', providerA),
+      endpoint('b', providerB),
+    ]));
+
+    const discover = () => app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/discover',
+      headers: managementHeaders,
+      payload: { listenerId: 'beta-playground', providerIds: ['a', 'b'], referenceHeight: 700 },
+    });
+    const first = await discover();
+    expect(first.statusCode).toBe(200);
+    expect(first.json().discovery).toEqual(expect.objectContaining({
+      referenceHeight: 700,
+      blockHash: historicalHash,
+      recentHeight: 990,
+      recentBlockHash: recentHash,
+      recentLogAddress: address,
+      recentLogTopic: topic,
+    }));
+    height = 1005;
+    const refreshed = await discover();
+    expect(refreshed.json().discovery).toEqual(expect.objectContaining({
+      referenceHeight: 700,
+      blockHash: historicalHash,
+      recentHeight: 995,
+    }));
+
+    const rpcRequest = { jsonrpc: '2.0', id: 1, method: 'eth_gasPrice', params: [] };
+    const production = await app.inject({ method: 'POST', url: '/rpc/beta-playground', payload: rpcRequest });
+    expect(production.json().error.code).toBe(-32601);
+    const comparison = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'beta-playground',
+        providerIds: ['a', 'b'],
+        testCases: [{ id: 'gas-price', request: rpcRequest }],
+      },
+    });
+    expect(comparison.statusCode).toBe(200);
+    expect(comparison.json().results[0]).toEqual(expect.objectContaining({
+      status: 'json-differences',
+      successfulResponseCount: 2,
+      comparedResponseCount: 2,
+    }));
+  });
+
+  it('compares successful playground responses and returns one outcome per selected provider', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+        maxConcurrentUpstreamRequests: 8,
+      },
+    });
+
+    const providerA = await startUpstream((request) => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: (request as { id: string | number }).id,
+        result: '0x38',
+      }),
+    }));
+    const providerB = await startUpstream((request) => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: (request as { id: string | number }).id,
+        result: '0x39',
+      }),
+    }));
+
+    await saveListener(
+      activeListener('playground', [
+        endpoint('a', providerA),
+        endpoint('b', providerB),
+      ]),
+    );
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'playground',
+        providerIds: ['a', 'b'],
+        timeoutMs: 1000,
+        testCases: [
+          {
+            id: 'chain-id',
+            request: {
+              jsonrpc: '2.0',
+              id: 'test',
+              method: 'eth_chainId',
+              params: [],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const result = response.json().results[0];
+    expect(result.providerOutcomes).toHaveLength(2);
+    expect(result.status).toBe('json-differences');
+    expect(result.successfulResponseCount).toBe(2);
+    expect(result.failedProviderCount).toBe(0);
+    expect(result.rawDifferences.differences).toEqual([
+      expect.objectContaining({ path: '$["result"]' }),
+    ]);
+  });
+
+  it('counts successful null results, preserves HTTP errors, continues after invalid requests and isolates monitoring', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+        maxConcurrentUpstreamRequests: 8,
+      },
+    });
+
+    const calls = new Map<string, number>();
+    const upstream = (id: string, result: unknown, status = 200) =>
+      startUpstream((request) => {
+        calls.set(id, (calls.get(id) ?? 0) + 1);
+        return {
+          status,
+          body: JSON.stringify(
+            status === 200
+              ? {
+                  jsonrpc: '2.0',
+                  id: (request as { id: string | number }).id,
+                  result,
+                }
+              : { error: 'upstream unavailable' },
+          ),
+        };
+      });
+
+    const [nullProvider, providerB, providerC, failingProvider] =
+      await Promise.all([
+        upstream('null-result', null),
+        upstream('b', '0x38'),
+        upstream('c', '0x39'),
+        upstream('http-400', undefined, 400),
+      ]);
+    await saveListener({
+      ...activeListener('playground-accounting', [
+        endpoint('a', nullProvider),
+        endpoint('b', providerB),
+        endpoint('c', providerC),
+        endpoint('http-400', failingProvider),
+      ]),
+      quorum: 3,
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'playground-accounting',
+        providerIds: ['a', 'b', 'c', 'http-400'],
+        timeoutMs: 1000,
+        testCases: [
+          {
+            id: 'chain-id',
+            request: {
+              jsonrpc: '2.0',
+              id: 'test',
+              method: 'eth_chainId',
+              params: [],
+            },
+          },
+          {
+            id: 'unsupported',
+            request: {
+              jsonrpc: '2.0',
+              id: 'unsupported',
+              method: 'eth_sendRawTransaction',
+              params: [],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const [comparison, invalid] = response.json().results;
+    expect(comparison.selectedProviderCount).toBe(4);
+    expect(comparison.providerOutcomes).toHaveLength(4);
+    expect(comparison.successfulResponseCount).toBe(3);
+    expect(comparison.failedProviderCount).toBe(1);
+    expect(
+      comparison.providerOutcomes.map(
+        (item: { status: string }) => item.status,
+      ),
+    ).toContain('null-result');
+    expect(comparison.providerOutcomes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          providerId: 'http-400',
+          status: 'http-error',
+          httpStatus: 400,
+          contacted: true,
+        }),
+      ]),
+    );
+    expect(invalid.status).toBe('unsupported-rpc-method');
+    expect(invalid.providerOutcomes).toHaveLength(4);
+    expect(
+      invalid.providerOutcomes.every(
+        (item: { contacted: boolean }) => !item.contacted,
+      ),
+    ).toBe(true);
+    expect([...calls.values()].every((count) => count === 1)).toBe(true);
+
+    const monitoring = await app.inject({
+      url: '/api/listeners/playground-accounting/monitoring',
+      headers: managementHeaders,
+    });
+    expect(monitoring.json().history).toHaveLength(0);
+    expect(monitoring.json().statistics.successfulVerifications).toBe(0);
+  });
+
+  it('excludes JSON-RPC errors and HTTP 429 responses from comparison', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    const jsonRpcError = await startUpstream((request) => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: (request as { id: string | number }).id,
+        error: { code: -32000, message: 'unavailable' },
+      }),
+    }));
+    const rateLimited = await startUpstream(() => ({
+      status: 429,
+      body: '{"error":"rate limited"}',
+    }));
+    await saveListener(
+      activeListener('playground-failures', [
+        endpoint('json-rpc-error', jsonRpcError),
+        endpoint('rate-limited', rateLimited),
+      ]),
+    );
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'playground-failures',
+        providerIds: ['json-rpc-error', 'rate-limited'],
+        testCases: [
+          {
+            id: 'chain-id',
+            request: {
+              jsonrpc: '2.0',
+              id: 'test',
+              method: 'eth_chainId',
+              params: [],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const result = response.json().results[0];
+    expect(result.status).toBe('no-successful-responses');
+    expect(result.successfulResponseCount).toBe(0);
+    expect(result.failedProviderCount).toBe(2);
+    expect(result.providerOutcomes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'json-rpc-error',
+          contacted: true,
+        }),
+        expect.objectContaining({
+          status: 'rate-limited',
+          httpStatus: 429,
+          contacted: true,
+        }),
+      ]),
+    );
+    expect(result.rawDifferences.differences).toEqual([]);
+  });
+
+  it('distinguishes raw differences resolved by production normalization', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    const block = (size: string) => ({
+      number: '0x1b4',
+      hash: '0xblockhash',
+      parentHash: '0xparenthash',
+      stateRoot: '0xstateroot',
+      timestamp: '0x5f5e100',
+      transactions: ['0xtx1'],
+      size,
+    });
+    const [providerA, providerB] = await Promise.all([
+      startUpstream((request) => ({
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: (request as { id: string | number }).id,
+          result: block('0x1'),
+        }),
+      })),
+      startUpstream((request) => ({
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: (request as { id: string | number }).id,
+          result: block('0x30450'),
+        }),
+      })),
+    ]);
+    await saveListener(
+      activeListener('playground-normalization', [
+        endpoint('a', providerA),
+        endpoint('b', providerB),
+      ]),
+    );
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'playground-normalization',
+        providerIds: ['a', 'b'],
+        testCases: [
+          {
+            id: 'block',
+            request: {
+              jsonrpc: '2.0',
+              id: 'test',
+              method: 'eth_getBlockByNumber',
+              params: ['0x1b4', false],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const result = response.json().results[0];
+    expect(result.status).toBe('identical-after-normalization');
+    expect(result.rawDifferences.differences).toEqual([
+      expect.objectContaining({ path: '$["result"]["size"]' }),
+    ]);
+    expect(result.normalizedDifferences.differences).toEqual([]);
+    expect(result.resolvedDifferences).toEqual([
+      expect.objectContaining({ path: '$["result"]["size"]' }),
+    ]);
   });
 
   it('reports authenticated event loop and completed RPC HTTP metrics', async () => {
@@ -309,8 +782,10 @@ describe('QuorumGate gateway', () => {
         .sort(),
     ).toEqual([-32602, -32601, -32600].sort());
     const diagnostic = repository.getDiagnostics('batch', rejected.id);
-    expect(diagnostic?.incomingRequest).toBeDefined();
-    expect(diagnostic?.outgoingResponse).toBeDefined();
+    expect(diagnostic).toMatchObject({
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+    });
     const monitoring = await app.inject({
       url: '/api/listeners/batch/monitoring',
       headers: managementHeaders,
@@ -358,7 +833,7 @@ describe('QuorumGate gateway', () => {
     ).toHaveLength(3);
   });
 
-  it('omits sensitive incoming diagnostic payloads and records body-limit rejections', async () => {
+  it('omits failure diagnostics for successful requests and body-limit rejections', async () => {
     const url = await startUpstream((value) => ({
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -382,14 +857,12 @@ describe('QuorumGate gateway', () => {
       },
     });
     await new Promise((resolve) => setImmediate(resolve));
-    const record = repository.getHistory('protected-history', 1)[0];
-    const diagnostic = repository.getDiagnostics(
-      'protected-history',
-      record.id,
-    );
-    expect(diagnostic?.incomingRequest).toBeUndefined();
-    expect(diagnostic?.requestOmitted).toContain('omitted');
-    expect(JSON.stringify(diagnostic)).not.toContain('sensitive');
+    expect(
+      repository.getDiagnostics(
+        'protected-history',
+        repository.getHistory('protected-history', 1)[0].id,
+      ),
+    ).toBeNull();
 
     await app.close();
     app = createApp({
@@ -511,12 +984,7 @@ describe('QuorumGate gateway', () => {
       throw new Error('Missing height request');
     }
     expect(height.details?.groups).toHaveLength(2);
-    const diagnostics = repository.getDiagnostics('batch-quorum', height.id);
-    expect(diagnostics?.incomingRequest).toContain('eth_blockNumber');
-    expect(diagnostics?.outgoingResponse).toContain('0x1');
-    expect(
-      diagnostics?.endpoints.every((item) => item.original && item.normalized),
-    ).toBe(true);
+    expect(repository.getDiagnostics('batch-quorum', height.id)).toBeNull();
   });
 
   it('reaches quorum on BSC blocks despite provider `size` discrepancies, for both tx-hash and full-tx modes', async () => {
@@ -566,19 +1034,7 @@ describe('QuorumGate gateway', () => {
       const record = repository.getHistory('block-size', 1)[0];
       expect(record.agreeingProviders).toBe(3);
       expect(record.disagreements).toBe(0);
-      const diagnostics = repository.getDiagnostics('block-size', record.id);
-      expect(diagnostics?.excludedPaths).toEqual(['result.size']);
-      // Each endpoint's preserved original response still reports its own size.
-      expect(
-        diagnostics?.endpoints.map(
-          (item) => JSON.parse(item.original ?? '{}').result.size,
-        ),
-      ).toEqual(expect.arrayContaining(sizes));
-      expect(
-        diagnostics?.endpoints.every(
-          (item) => !(item.normalized ?? '').includes('"size"'),
-        ),
-      ).toBe(true);
+      expect(repository.getDiagnostics('block-size', record.id)).toBeNull();
     }
   });
 
@@ -671,14 +1127,7 @@ describe('QuorumGate gateway', () => {
     expect(
       record.details?.outcomes.every((item) => item.status === 'response'),
     ).toBe(true);
-    expect(
-      repository
-        .getDiagnostics('height', record.id)
-        ?.endpoints.every((item) => item.original && item.normalized),
-    ).toBe(true);
-    expect(repository.getDiagnostics('height', record.id)?.consensus).toEqual(
-      record.details?.consensus,
-    );
+    expect(repository.getDiagnostics('height', record.id)).toBeNull();
   });
 
   it('uses completed height votes at the deadline and excludes errors and malformed results', async () => {
@@ -833,6 +1282,7 @@ describe('QuorumGate gateway', () => {
     await new Promise((resolve) => setImmediate(resolve));
     const history = repository.getHistory('primary-down', 1)[0];
     expect(repository.getDiagnostics('primary-down', history.id)).toBeNull();
+    expect(repository.getDiagnosticsStatus('primary-down', history.id)).toBe('disabled');
   });
 
   it('stores bounded opt-in diagnostics for failed responses without credentials', async () => {
@@ -868,26 +1318,41 @@ describe('QuorumGate gateway', () => {
       url: path,
       headers: managementHeaders,
     });
-    expect(response.json().diagnostics.endpoints).toEqual([
-      expect.objectContaining({
-        endpointId: '0',
-        state: 'completed',
-        httpStatus: 200,
-        group: 1,
-        original: bodyA,
-        normalized: expect.any(String),
-        latencyMs: expect.any(Number),
-      }),
-      expect.objectContaining({
-        endpointId: '1',
-        state: 'completed',
-        httpStatus: 200,
-        group: 2,
-        original: bodyB,
-        normalized: expect.any(String),
-        latencyMs: expect.any(Number),
-      }),
-    ]);
+    expect(response.json().diagnostics).toMatchObject({
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+      endpoints: [
+        expect.objectContaining({
+          endpointId: '0',
+          state: 'completed',
+          httpStatus: 200,
+          group: 1,
+          latencyMs: expect.any(Number),
+        }),
+        expect.objectContaining({
+          endpointId: '1',
+          state: 'completed',
+          httpStatus: 200,
+          group: 2,
+          latencyMs: expect.any(Number),
+        }),
+      ],
+      differences: expect.arrayContaining([
+        expect.objectContaining({
+          group: 2,
+          baseline: '2',
+          value: '3',
+        }),
+      ]),
+    });
+    expect(JSON.stringify(response.json().diagnostics)).not.toContain(bodyA);
+    expect(JSON.stringify(response.json().diagnostics)).not.toContain(bodyB);
+    expect(JSON.stringify(response.json().diagnostics)).not.toContain(
+      '"original"',
+    );
+    expect(JSON.stringify(response.json().diagnostics)).not.toContain(
+      '"normalized"',
+    );
     expect(
       (
         await app.inject({
@@ -917,9 +1382,13 @@ describe('QuorumGate gateway', () => {
       ...endpoint('a', secretUrl),
       authentication: { type: 'bearer', token: secret },
     };
-    await saveListener(
-      activeListener('sensitive', [secretEndpoint, endpoint('b', invalidUrl)]),
-    );
+    await saveListener({
+      ...activeListener('sensitive', [
+        secretEndpoint,
+        endpoint('b', invalidUrl),
+      ]),
+      quorum: 2,
+    });
     await rpc('sensitive');
     await new Promise((resolve) => setImmediate(resolve));
     const sensitive = repository.getDiagnostics(
@@ -933,19 +1402,16 @@ describe('QuorumGate gateway', () => {
       httpStatus: 200,
       error: expect.stringContaining('invalid JSON-RPC'),
     });
-    expect(sensitive?.endpoints[1]).toMatchObject({
-      original: '{"jsonrpc":"2.0","id":12,"result":0}',
-      normalized: expect.any(String),
-    });
     const headerUrl = await startUpstream(() => ({
       body: '{"jsonrpc":"2.0","id":11,"result":{"Authorization":"some-value"}}',
     }));
-    await saveListener(
-      activeListener('header', [
+    await saveListener({
+      ...activeListener('header', [
         endpoint('a', headerUrl),
         endpoint('b', invalidUrl),
       ]),
-    );
+      quorum: 2,
+    });
     await rpc('header');
     await new Promise((resolve) => setImmediate(resolve));
     const headerDiagnostics = repository.getDiagnostics(
@@ -956,7 +1422,7 @@ describe('QuorumGate gateway', () => {
     expect(headerDiagnostics?.endpoints[0].responseOmitted).toBeDefined();
   });
 
-  it('persists per-listener diagnostics and retrieves real responses and names through the API', async () => {
+  it('persists compact per-listener failure diagnostics without full responses', async () => {
     const bodyA = '{ "jsonrpc":"2.0", "id":11, "result":{"value":1} }';
     const bodyB = '{"id":11,"jsonrpc":"2.0","result":{"value":2}}';
     const urls = await Promise.all([
@@ -1007,15 +1473,42 @@ describe('QuorumGate gateway', () => {
       headers: managementHeaders,
     });
     expect(result.json().status).toBe('available');
-    const responses = result.json().diagnostics.endpoints;
-    expect(
-      responses.map((item: { original: string }) => item.original),
-    ).toEqual([bodyA, bodyA, bodyB]);
-    expect(
-      responses.map((item: { normalized: string }) =>
-        JSON.parse(item.normalized),
-      ),
-    ).toEqual([JSON.parse(bodyA), JSON.parse(bodyA), JSON.parse(bodyB)]);
+    expect(result.json().diagnostics).toMatchObject({
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+      endpoints: [
+        expect.objectContaining({
+          endpointId: '0',
+          state: 'completed',
+          group: 1,
+        }),
+        expect.objectContaining({
+          endpointId: '1',
+          state: 'completed',
+          group: 1,
+        }),
+        expect.objectContaining({
+          endpointId: '2',
+          state: 'completed',
+          group: 2,
+        }),
+      ],
+      differences: expect.arrayContaining([
+        expect.objectContaining({
+          group: 2,
+          baseline: '1',
+          value: '2',
+        }),
+      ]),
+    });
+    expect(JSON.stringify(result.json().diagnostics)).not.toContain(bodyA);
+    expect(JSON.stringify(result.json().diagnostics)).not.toContain(bodyB);
+    expect(JSON.stringify(result.json().diagnostics)).not.toContain(
+      '"original"',
+    );
+    expect(JSON.stringify(result.json().diagnostics)).not.toContain(
+      '"normalized"',
+    );
 
     await saveListener({
       ...activeListener('successful-diagnostics', [endpoint('only', urls[0])]),
@@ -1030,11 +1523,9 @@ describe('QuorumGate gateway', () => {
       url: `/api/listeners/successful-diagnostics/history/${success.id}/diagnostics`,
       headers: managementHeaders,
     });
-    expect(successDiagnostics.json()).toMatchObject({
-      status: 'available',
-      diagnostics: {
-        endpoints: [{ original: bodyA, normalized: expect.any(String) }],
-      },
+    expect(successDiagnostics.json()).toEqual({
+      diagnostics: null,
+      status: 'disabled',
     });
 
     await saveListener({ ...configured, diagnosticResponses: false });
@@ -1051,7 +1542,7 @@ describe('QuorumGate gateway', () => {
     });
   });
 
-  it('retrieves diagnostic payloads from SQLite after a gateway restart', async () => {
+  it('retrieves compact failure diagnostics from SQLite after a gateway restart', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'quorumgate-diagnostics-'));
     const databasePath = join(directory, 'gateway.sqlite');
     const settings = {
@@ -1109,20 +1600,24 @@ describe('QuorumGate gateway', () => {
         headers: managementHeaders,
       });
       expect(result.json().status).toBe('available');
-      expect(
-        result
-          .json()
-          .diagnostics.endpoints.map(
-            (item: { original: string }) => item.original,
-          ),
-      ).toEqual(bodies);
-      expect(
-        result
-          .json()
-          .diagnostics.endpoints.map((item: { normalized: string }) =>
-            JSON.parse(item.normalized),
-          ),
-      ).toEqual(bodies.map((body) => JSON.parse(body)));
+      expect(result.json().diagnostics).toMatchObject({
+        format: 'quorumgate-compact-v1',
+        payloadsOmitted: true,
+        differences: expect.arrayContaining([
+          expect.objectContaining({
+            group: 2,
+            path: '$["result"]["height"]',
+            baseline: '"0x1"',
+            value: '"0x2"',
+          }),
+        ]),
+      });
+      expect(JSON.stringify(result.json().diagnostics)).not.toContain(
+        bodies[0],
+      );
+      expect(JSON.stringify(result.json().diagnostics)).not.toContain(
+        bodies[1],
+      );
     } finally {
       await diskApp.close();
       diskRepository.close();
@@ -1194,9 +1689,11 @@ describe('QuorumGate gateway', () => {
     const limitedRecord = repository.getHistory('rate-limited', 1)[0];
     expect(limitedRecord.details?.outcomes[0].status).toBe('rate-limited');
     expect(
-      repository.getDiagnostics('rate-limited', limitedRecord.id)?.endpoints[0]
-        .original,
-    ).toBe('{"error":"rate limited"}');
+      repository.getDiagnostics('rate-limited', limitedRecord.id),
+    ).toMatchObject({
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+    });
 
     await saveListener({
       ...activeListener('timeout-diagnostic', [endpoint('a', slow)]),
@@ -1208,11 +1705,17 @@ describe('QuorumGate gateway', () => {
       repository.getDiagnostics(
         'timeout-diagnostic',
         repository.getHistory('timeout-diagnostic', 1)[0].id,
-      )?.endpoints[0],
+      ),
     ).toMatchObject({
-      state: 'timed-out',
-      latencyMs: expect.any(Number),
-      error: expect.stringContaining('timed out'),
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+      endpoints: [
+        {
+          state: 'timed-out',
+          latencyMs: expect.any(Number),
+          error: expect.stringContaining('timed out'),
+        },
+      ],
     });
 
     const huge = await startUpstream(() => ({
@@ -1238,10 +1741,15 @@ describe('QuorumGate gateway', () => {
       repository.getHistory('large-diagnostic', 1)[0].id,
     );
     expect(Buffer.byteLength(JSON.stringify(diagnostic))).toBeLessThanOrEqual(
-      128 * 1024,
+      16 * 1024,
     );
-    expect(diagnostic?.endpoints[0].responseOmitted).toContain('storage limit');
-    expect(diagnostic?.endpoints[0].original).toBeUndefined();
+    expect(diagnostic).toMatchObject({
+      format: 'quorumgate-compact-v1',
+      payloadsOmitted: true,
+      truncated: true,
+    });
+    expect(JSON.stringify(diagnostic)).not.toContain('"original"');
+    expect(JSON.stringify(diagnostic)).not.toContain('"normalized"');
   });
 
   it('distinguishes cancelled in-flight endpoints from work never dispatched', async () => {
@@ -1319,7 +1827,6 @@ describe('QuorumGate gateway', () => {
       totalProviders: 5,
       disagreements: 2,
       details: {
-        agreedResponse: bodyA,
         groups: [
           { endpointIds: ['a', 'b', 'c'], count: 3 },
           { endpointIds: ['d', 'e'], count: 2 },
@@ -1337,7 +1844,7 @@ describe('QuorumGate gateway', () => {
       url: '/api/listeners/majority/monitoring',
       headers: managementHeaders,
     });
-    expect(monitoring.json().history[0].details.agreedResponse).toBe(bodyA);
+    expect(monitoring.json().history[0].details.agreedResponse).toBeUndefined();
     await saveListener({ ...activeListener('majority', endpoints), quorum: 4 });
     expect((await rpc('majority')).json().error.data.groups).toEqual([2, 2]);
     await new Promise((resolve) => setImmediate(resolve));

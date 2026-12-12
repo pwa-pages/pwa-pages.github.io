@@ -26,4 +26,27 @@ describe('response group differences', () => {
     expect(result.differences).toHaveLength(100);
     expect(result.truncated).toBe(true);
   });
+
+  it('displays precomputed compact differences without requiring legacy payloads', () => {
+    const result = responseDifferences({
+      format: 'quorumgate-compact-v1',
+      endpoints: [
+        { endpointId: 'a', state: 'completed', group: 1 },
+        { endpointId: 'b', state: 'completed', group: 2 },
+      ],
+      differences: [
+        { group: 2, path: '$["result"]', baseline: '1', value: '2' },
+      ],
+      payloadsOmitted: true,
+      truncated: true,
+    });
+
+    expect(result).toEqual({
+      differences: [
+        { group: 2, path: '$["result"]', baseline: '1', value: '2' },
+      ],
+      truncated: true,
+      unavailableGroups: [],
+    });
+  });
 });
