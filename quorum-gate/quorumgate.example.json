@@ -9,7 +9,11 @@
     "allowPrivateUpstreams": false
   },
   "maxRequestBytes": 1048576,
+  "maxBatchSize": 100,
   "maxResponseBytes": 4194304,
   "maxConcurrentUpstreamRequests": 32,
-  "monitoringQueueSize": 1000
+  "monitoringQueueSize": 1000,
+  "diagnosticResponses": false,
+  "diagnosticRetentionDays": 7,
+  "diagnosticMaxRecords": 100
 }

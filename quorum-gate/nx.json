@@ -48,5 +48,6 @@
       "style": "scss",
       "unitTestRunner": "jest"
     }
-  }
+  },
+  "useDaemonProcess": false
 }

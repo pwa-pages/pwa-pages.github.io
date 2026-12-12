@@ -1,4 +1,7 @@
-import type { JsonNormalizationRule } from '@quorum-gate/core';
+import type {
+  ConsensusStrategy,
+  JsonNormalizationRule,
+} from '@quorum-gate/core';
 
 export interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -20,8 +23,17 @@ export interface BlockchainRpcHandler {
   supportedMethods(): string[];
   identifyMethod(request: JsonRpcRequest): string;
   validateRequest(text: string): JsonRpcRequest;
+  /** The caller must first validate the original text with parseStrictJson. */
+  validateParsedRequest?(value: unknown): JsonRpcRequest;
   validateResponse(text: string, request: JsonRpcRequest): JsonRpcResponse;
   normalizationRules(request: JsonRpcRequest): JsonNormalizationRule[];
+  normalizeResponse?(
+    text: string,
+    validated: JsonRpcResponse,
+    rules: JsonNormalizationRule[],
+  ): string;
+  normalizeListenerChainId?(value: unknown): string | undefined;
+  consensusStrategy?(request: JsonRpcRequest): ConsensusStrategy | undefined;
   createErrorResponse(
     id: string | number | null,
     code: number,
@@ -56,6 +68,22 @@ export class BlockchainHandlerRegistry {
 
   get(chainId: string): BlockchainRpcHandler | undefined {
     return this.handlers.get(chainId);
+  }
+
+  normalizeListenerChainId(value: unknown): string | undefined {
+    for (const handler of this.handlers.values()) {
+      if (!handler.normalizeListenerChainId) {
+        continue;
+      }
+
+      const chainId = handler.normalizeListenerChainId(value);
+
+      if (chainId) {
+        return chainId;
+      }
+    }
+
+    return undefined;
   }
 
   list(): BlockchainRpcHandler[] {

@@ -15,7 +15,6 @@ import {
   LucideArrowLeft,
   LucidePencil,
   LucidePlus,
-  LucideStar,
   LucideTrash,
 } from '@lucide/angular';
 import type {
@@ -37,7 +36,6 @@ import { PageState, errorMessage } from '../page-state';
     LucideArrowLeft,
     LucidePencil,
     LucidePlus,
-    LucideStar,
     LucideTrash,
   ],
   templateUrl: './listener-detail.html',
@@ -54,6 +52,7 @@ export class ListenerDetail extends PageState {
   protected readonly endpointResults = signal<
     Record<string, EndpointTestResult>
   >({});
+  protected readonly selectedFailureReason = signal('');
   protected readonly endpointHealth = signal<
     Record<
       string,
@@ -128,23 +127,29 @@ export class ListenerDetail extends PageState {
   protected enabledEndpointCount(listener: ListenerSummary): number {
     return listener.endpoints.filter((endpoint) => endpoint.enabled).length;
   }
+  protected healthFailureReason(endpointId: string): string {
+    const testError = this.endpointResults()[endpointId]?.error;
+    const lastError = this.endpointHealth()[endpointId]?.lastError;
+    return [
+      testError ? `Test: ${testError}` : '',
+      lastError && lastError !== testError ? `Last request: ${lastError}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  protected showFailureDetails(
+    dialog: HTMLDialogElement,
+    reason: string,
+  ): void {
+    this.selectedFailureReason.set(reason);
+    if (!dialog.open) dialog.showModal();
+  }
   protected async deleteEndpoint(endpoint: UpstreamEndpoint): Promise<void> {
     const listener = this.selectedListener();
     if (!listener || !confirm(`Delete endpoint “${endpoint.name}”?`)) return;
     const context = this.currentContext();
     try {
       await firstValueFrom(this.api.deleteEndpoint(listener.id, endpoint.id));
-      if (this.isCurrent(context)) this.refresh();
-    } catch (error) {
-      if (this.isCurrent(context)) this.error.set(errorMessage(error));
-    }
-  }
-  protected async setPrimary(endpoint: UpstreamEndpoint): Promise<void> {
-    const listener = this.selectedListener();
-    if (!listener) return;
-    const context = this.currentContext();
-    try {
-      await firstValueFrom(this.api.makePrimary(listener.id, endpoint.id));
       if (this.isCurrent(context)) this.refresh();
     } catch (error) {
       if (this.isCurrent(context)) this.error.set(errorMessage(error));

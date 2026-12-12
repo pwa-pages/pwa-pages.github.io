@@ -18,12 +18,17 @@
   >
     <svg lucideDownload aria-hidden="true"></svg> Export configuration
   </button>
+  <p class="hint">
+    Version 1 imports discard legacy endpoint roles. Exports omit credentials;
+    imports preserve credentials for matching listener and endpoint IDs, and
+    require missing credentials to be configured.
+  </p>
   <label for="import-json">Configuration JSON</label>
   <textarea
     id="import-json"
     rows="7"
     [formControl]="importText"
-    placeholder='{"version":1,"listeners":[]}'
+    placeholder='{"version":2,"listeners":[]}'
   ></textarea>
   <button
     type="button"

@@ -7,6 +7,16 @@ import type { UpstreamEndpoint } from '@quorum-gate/shared-types';
 export interface UpstreamResult {
   body: string;
   latencyMs: number;
+  statusCode: number;
+}
+
+export class UpstreamHttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly body: string,
+  ) {
+    super(`Upstream returned HTTP ${statusCode}`);
+  }
 }
 
 export function validateEndpointUrl(value: string): URL {
@@ -38,6 +48,7 @@ export async function postUpstream(
     maxResponseBytes: number;
     allowPrivate: boolean;
     signal?: AbortSignal;
+    onStatus?: (statusCode: number) => void;
   },
 ): Promise<UpstreamResult> {
   const start = performance.now();
@@ -52,20 +63,28 @@ export async function postUpstream(
       }
       const next = new URL(response.location, url);
       validateEndpointUrl(next.href);
-      if (next.origin !== url.origin) auth = undefined;
+      if (next.origin !== url.origin) {
+        auth = undefined;
+      }
       url = next;
       continue;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw new Error(`Upstream returned HTTP ${response.statusCode}`);
+      throw new UpstreamHttpError(response.statusCode, response.body);
     }
-    return { body: response.body, latencyMs: performance.now() - start };
+    return {
+      body: response.body,
+      latencyMs: performance.now() - start,
+      statusCode: response.statusCode,
+    };
   }
 }
 
 function authorizationHeader(endpoint: UpstreamEndpoint): string | undefined {
   const authentication = endpoint.authentication;
-  if (!authentication) return undefined;
+  if (!authentication) {
+    return undefined;
+  }
   if (authentication.type === 'bearer' && authentication.token) {
     return `Bearer ${authentication.token}`;
   }
@@ -94,6 +113,7 @@ async function requestOnce(
     maxResponseBytes: number;
     allowPrivate: boolean;
     signal?: AbortSignal;
+    onStatus?: (statusCode: number) => void;
   },
 ): Promise<ResponseData> {
   const resolution = resolvedPublicAddresses(
@@ -126,6 +146,7 @@ async function requestOnce(
       },
       (response) => {
         const statusCode = response.statusCode ?? 0;
+        options.onStatus?.(statusCode);
         if (statusCode >= 300 && statusCode < 400) {
           response.resume();
           resolve({
@@ -201,7 +222,9 @@ async function resolvedPublicAddresses(
   const addresses = isIP(host)
     ? [{ address: host, family: isIP(host) }]
     : await lookup(host, { all: true, verbatim: true });
-  if (addresses.length === 0) throw new Error('Endpoint host did not resolve');
+  if (addresses.length === 0) {
+    throw new Error('Endpoint host did not resolve');
+  }
   if (
     !allowPrivate &&
     addresses.some(({ address }) => isPrivateAddress(address))
@@ -253,7 +276,9 @@ function isPrivateAddress(address: string): boolean {
 }
 
 function expandIpv6(address: string): number[] | undefined {
-  if (isIP(address) !== 6) return undefined;
+  if (isIP(address) !== 6) {
+    return undefined;
+  }
   const ipv4Separator = address.lastIndexOf(':');
   let source = address;
   if (source.includes('.')) {
@@ -261,7 +286,9 @@ function expandIpv6(address: string): number[] | undefined {
       .slice(ipv4Separator + 1)
       .split('.')
       .map(Number);
-    if (ipv4.length !== 4) return undefined;
+    if (ipv4.length !== 4) {
+      return undefined;
+    }
     source = `${source.slice(0, ipv4Separator)}:${
       ((ipv4[0] << 8) | ipv4[1]).toString(16) +
       ':' +
@@ -269,12 +296,18 @@ function expandIpv6(address: string): number[] | undefined {
     }`;
   }
   const halves = source.split('::');
-  if (halves.length > 2) return undefined;
+  if (halves.length > 2) {
+    return undefined;
+  }
   const left = halves[0] ? halves[0].split(':') : [];
   const right = halves[1] ? halves[1].split(':') : [];
   const missing = 8 - left.length - right.length;
-  if (missing < 0 || (halves.length === 1 && missing !== 0)) return undefined;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) {
+    return undefined;
+  }
   const parts = [...left, ...Array(missing).fill('0'), ...right];
-  if (parts.length !== 8) return undefined;
+  if (parts.length !== 8) {
+    return undefined;
+  }
   return parts.map((part) => Number.parseInt(part, 16));
 }

@@ -1,10 +1,19 @@
-import { parseStrictJson, type JsonNormalizationRule } from '@quorum-gate/core';
+import {
+  canonicalJson,
+  canonicalValidatedJson,
+  parseStrictJson,
+  type JsonNormalizationRule,
+} from '@quorum-gate/core';
 import {
   JsonRpcError,
   type BlockchainRpcHandler,
   type JsonRpcRequest,
   type JsonRpcResponse,
 } from '@quorum-gate/blockchain';
+import {
+  BscBlockHeightConsensusStrategy,
+  isBlockHeight,
+} from './bsc-block-height-consensus';
 
 const APPROVED_READ_METHODS = new Set([
   'eth_blockNumber',
@@ -30,9 +39,17 @@ const APPROVED_READ_METHODS = new Set([
   'eth_getUncleByBlockNumberAndIndex',
   'eth_getUncleCountByBlockHash',
   'eth_getUncleCountByBlockNumber',
+  'eth_syncing',
   'net_listening',
   'net_version',
   'web3_clientVersion',
+]);
+
+// Methods whose result includes a provider-computed `size` field that is
+// excluded from quorum comparison; see `normalizationRules` below.
+const BLOCK_SIZE_EXCLUDED_METHODS = new Set([
+  'eth_getBlockByHash',
+  'eth_getBlockByNumber',
 ]);
 
 export class BscRpcHandler implements BlockchainRpcHandler {
@@ -58,6 +75,10 @@ export class BscRpcHandler implements BlockchainRpcHandler {
       );
     }
 
+    return this.validateParsedRequest(value);
+  }
+
+  validateParsedRequest(value: unknown): JsonRpcRequest {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
       throw new JsonRpcError(-32600, 'Invalid Request');
     }
@@ -78,6 +99,18 @@ export class BscRpcHandler implements BlockchainRpcHandler {
       throw new JsonRpcError(
         -32601,
         'Method not supported',
+        undefined,
+        request['id'] as string | number | null,
+      );
+    }
+    if (
+      request['method'] === 'eth_syncing' &&
+      Array.isArray(request['params']) &&
+      request['params'].length > 0
+    ) {
+      throw new JsonRpcError(
+        -32602,
+        'eth_syncing does not accept parameters',
         undefined,
         request['id'] as string | number | null,
       );
@@ -119,10 +152,70 @@ export class BscRpcHandler implements BlockchainRpcHandler {
         throw new Error('Upstream returned an invalid JSON-RPC error');
       }
     }
+    if (
+      request.method === 'eth_syncing' &&
+      hasResult &&
+      !isValidSyncingResult(response['result'])
+    ) {
+      throw new Error('Upstream returned an invalid eth_syncing result');
+    }
+    if (
+      request.method === 'eth_blockNumber' &&
+      (!hasResult || !isBlockHeight(response['result']))
+    ) {
+      throw new Error('Upstream returned an invalid eth_blockNumber result');
+    }
     return response as unknown as JsonRpcResponse;
   }
 
-  normalizationRules(_request: JsonRpcRequest): JsonNormalizationRule[] {
+  normalizeListenerChainId(value: unknown): string | undefined {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      return undefined;
+    }
+
+    const listener = value as Record<string, unknown>;
+
+    if (listener['nodeType'] === 'evm' && listener['network'] === 'bsc') {
+      return 'bsc';
+    }
+
+    return undefined;
+  }
+
+  consensusStrategy(
+    request: JsonRpcRequest,
+  ): BscBlockHeightConsensusStrategy | undefined {
+    return request.method === 'eth_blockNumber'
+      ? new BscBlockHeightConsensusStrategy()
+      : undefined;
+  }
+
+  normalizeResponse(
+    text: string,
+    validated: JsonRpcResponse,
+    rules: JsonNormalizationRule[],
+  ): string {
+    return rules.every(
+      (rule) =>
+        rule.replacement === undefined &&
+        rule.path.length > 0 &&
+        rule.path.every((part) => typeof part === 'string'),
+    )
+      ? canonicalValidatedJson(validated, rules)
+      : canonicalJson(text, rules);
+  }
+
+  normalizationRules(request: JsonRpcRequest): JsonNormalizationRule[] {
+    // BSC providers have been observed to report different `result.size`
+    // values (from a single byte to hundreds of thousands) for the same
+    // historical block, independent of whether full transactions or only
+    // transaction hashes were requested. Size is provider-reported metadata
+    // derived from re-encoding the block, not part of its canonical
+    // identity, so it is excluded from quorum comparison while every other
+    // property remains subject to strict equality.
+    if (BLOCK_SIZE_EXCLUDED_METHODS.has(request.method)) {
+      return [{ path: ['result', 'size'], replacement: undefined }];
+    }
     return [];
   }
 
@@ -145,6 +238,22 @@ function isValidId(value: unknown): value is string | number | null {
     value === null ||
     typeof value === 'string' ||
     (typeof value === 'number' && Number.isSafeInteger(value))
+  );
+}
+
+const HEX_QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/i;
+
+function isValidSyncingResult(value: unknown): boolean {
+  if (value === false) {
+    return true;
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const status = value as Record<string, unknown>;
+  return ['startingBlock', 'currentBlock', 'highestBlock'].every(
+    (field) =>
+      typeof status[field] === 'string' && HEX_QUANTITY.test(status[field]),
   );
 }
 

@@ -56,18 +56,18 @@
         <dd>{{ listener.timeoutMs | number }} ms</dd>
       </div>
     </dl>
-    @if (enabledEndpointCount(listener) < listener.quorum) {
+    @if (!listener.quorumValid) {
     <p class="quorum-warning" role="status">
-      Insufficient enabled endpoints: {{ enabledEndpointCount(listener) }}
-      enabled, but quorum requires {{ listener.quorum }}.
+      Invalid quorum: {{ listener.quorum }} must be a strict majority of the {{
+      enabledEndpointCount(listener) }} enabled endpoints and cannot exceed
+      their number. An enabled listener cannot serve requests until corrected.
     </p>
     }
     <div class="section-heading endpoint-heading">
       <div>
         <h3>Upstream RPC endpoints</h3>
         <p class="muted section-description">
-          The primary endpoint serves responses; validators independently verify
-          them for quorum.
+          All enabled endpoints participate equally in quorum verification.
         </p>
       </div>
       <button
@@ -88,8 +88,9 @@
       <table class="data-table endpoint-table">
         <thead>
           <tr>
-            <th scope="col">Endpoint / URL</th>
-            <th scope="col">Role</th>
+            <th scope="col">Endpoint</th>
+            <th scope="col">URL</th>
+            <th scope="col">Auth type</th>
             <th scope="col">Administrative status</th>
             <th scope="col">Provider health</th>
             <th scope="col">Actions</th>
@@ -98,20 +99,12 @@
         <tbody>
           @for (endpoint of listener.endpoints; track endpoint.id) {
           <tr>
+            <td><strong>{{ endpoint.name }}</strong></td>
+            <td class="endpoint-url">{{ endpoint.url }}</td>
             <td>
-              <strong>{{ endpoint.name }}</strong>
-              <span class="cell-detail endpoint-url">{{ endpoint.url }}</span>
-              @if (endpoint.authenticationConfigured) {
-              <span class="auth-badge">Auth configured</span>
-              }
-            </td>
-            <td>
-              <span
-                class="endpoint-role"
-                [class.primary-role]="endpoint.role === 'primary'"
-                >{{ endpoint.role === 'primary' ? 'Primary' : 'Validator'
-                }}</span
-              >
+              {{ endpoint.authenticationType === 'bearer' ? 'Bearer' :
+              endpoint.authenticationType === 'basic' ? 'Basic' :
+              endpoint.authenticationConfigured ? 'Configured' : 'None' }}
             </td>
             <td>
               <span class="status">
@@ -128,7 +121,7 @@
               >
               @if (result.success && result.latencyMs !== null &&
               result.latencyMs !== undefined) {
-              <span class="cell-detail"
+              <span class="health-meta"
                 >{{ result.latencyMs | number: '1.0-0' }} ms</span
               >
               } } @else if (endpointHealth()[endpoint.id]; as health) {
@@ -143,38 +136,25 @@
               </span>
               @if (!health.lastError && health.lastSuccessAt &&
               health.lastLatencyMs !== null) {
-              <span class="cell-detail"
+              <span class="health-meta"
                 >{{ health.lastLatencyMs | number: '1.0-0' }} ms · {{
                 health.lastSuccessAt | date: 'short' }}</span
               >
               } } @else { <span class="status">Not tested</span> } @if
-              (endpointResults()[endpoint.id]?.error ||
-              endpointHealth()[endpoint.id]?.lastError) {
-              <details class="health-details">
-                <summary>Failure details</summary>
-                @if (endpointResults()[endpoint.id]?.error; as testError) {
-                <p>Test: {{ testError }}</p>
-                } @if (endpointHealth()[endpoint.id]?.lastError; as lastError) {
-                @if (lastError !== endpointResults()[endpoint.id]?.error) {
-                <p>Last request: {{ lastError }}</p>
-                } }
-              </details>
+              (healthFailureReason(endpoint.id); as reason) {
+              <button
+                type="button"
+                class="health-reason"
+                [title]="reason"
+                [attr.aria-label]="'Failure details: ' + reason"
+                (click)="showFailureDetails(failureDialog, reason)"
+              >
+                Failure details
+              </button>
               }
             </td>
             <td>
               <div class="row-actions">
-                @if (endpoint.enabled && endpoint.role !== 'primary') {
-                <button
-                  class="button secondary action-button"
-                  type="button"
-                  (click)="setPrimary(endpoint)"
-                  title="Make this endpoint primary"
-                  [attr.aria-label]="'Make ' + endpoint.name + ' primary'"
-                >
-                  <svg lucideStar aria-hidden="true"></svg>
-                  Make primary
-                </button>
-                }
                 <button
                   class="button secondary action-button"
                   type="button"
@@ -210,12 +190,28 @@
           </tr>
           } @empty {
           <tr>
-            <td colspan="5" class="empty">No upstream endpoints configured.</td>
+            <td colspan="6" class="empty">No upstream endpoints configured.</td>
           </tr>
           }
         </tbody>
       </table>
     </div>
+    <dialog
+      #failureDialog
+      class="failure-dialog"
+      aria-labelledby="failure-dialog-title"
+    >
+      <h3 id="failure-dialog-title">Failure details</h3>
+      <p>{{ selectedFailureReason() }}</p>
+      <button
+        type="button"
+        class="button secondary"
+        autofocus
+        (click)="failureDialog.close()"
+      >
+        Close
+      </button>
+    </dialog>
   </section>
 </section>
 } @else if (error()) { <a routerLink="/">Back to listeners</a> }

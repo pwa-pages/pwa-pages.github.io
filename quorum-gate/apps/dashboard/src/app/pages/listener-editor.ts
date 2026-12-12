@@ -33,6 +33,7 @@ export class ListenerEditor extends PageState {
     enabled: new FormControl(false, { nonNullable: true }),
     quorum: new FormControl<number | null>(1),
     timeoutMs: new FormControl<number | null>(10000),
+    diagnosticResponses: new FormControl(false, { nonNullable: true }),
   });
 
   constructor() {
@@ -61,6 +62,7 @@ export class ListenerEditor extends PageState {
                 enabled: this.current.enabled,
                 quorum: this.current.quorum,
                 timeoutMs: this.current.timeoutMs,
+                diagnosticResponses: this.current.diagnosticResponses ?? false,
               }
             : {
                 name: '',
@@ -69,6 +71,7 @@ export class ListenerEditor extends PageState {
                 enabled: false,
                 quorum: 1,
                 timeoutMs: 10000,
+                diagnosticResponses: false,
               },
         );
         this.ready.set(true);

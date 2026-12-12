@@ -68,7 +68,16 @@
           <input name="enabled" type="checkbox" formControlName="enabled" />
           Enable after saving
         </label>
+        <label class="checkbox-label">
+          <input name="diagnosticResponses" type="checkbox" formControlName="diagnosticResponses" />
+          Save response diagnostics for this listener
+        </label>
       </div>
+      <p class="hint">Stores upstream JSON responses for successful and failed verifications. Responses may contain sensitive data.</p>
+      <p class="hint">
+        For an enabled listener, quorum must be greater than half of all enabled
+        endpoints and no greater than their total.
+      </p>
       <div class="form-actions">
         <button
           class="button"

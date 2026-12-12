@@ -38,8 +38,7 @@ function assertValidJson(text: string): JsonNode {
 function validateNode(node: JsonNode, text: string): void {
   if (node.type === 'number') {
     const token = text.slice(node.offset, node.offset + node.length);
-    const value = Number(token);
-    if (!Number.isSafeInteger(value)) {
+    if (!isExactSafeInteger(token)) {
       throw new RangeError(
         `JSON number at offset ${node.offset} is not a safe integer`,
       );
@@ -68,6 +67,23 @@ function validateNode(node: JsonNode, text: string): void {
   }
 
   for (const child of node.children ?? []) validateNode(child, text);
+}
+
+function isExactSafeInteger(token: string): boolean {
+  const [mantissa, exponent = '0'] = token
+    .toLowerCase()
+    .replace(/^-/, '')
+    .split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  let digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return true;
+  const trailingZeros = digits.match(/0+$/)?.[0].length ?? 0;
+  if (trailingZeros) digits = digits.slice(0, -trailingZeros);
+  const power = Number(exponent) - fraction.length + trailingZeros;
+  if (!Number.isSafeInteger(power) || power < 0 || digits.length + power > 16)
+    return false;
+  const integer = digits.padEnd(digits.length + power, '0');
+  return integer.length < 16 || integer <= '9007199254740991';
 }
 
 export function parseStrictJson(text: string): unknown {
@@ -130,12 +146,26 @@ export function readJsonPath(value: unknown, path: JsonPath): unknown {
   return current;
 }
 
+function isModifiableLocation(parsed: unknown, path: JsonPath): boolean {
+  if (path.length === 0) return false;
+  const parent = readJsonPath(parsed, path.slice(0, -1));
+  const lastSegment = path[path.length - 1];
+  if (Array.isArray(parent)) return typeof lastSegment === 'number';
+  return parent !== null && typeof parent === 'object' && typeof lastSegment === 'string';
+}
+
 export function modifyJsonPath(
   text: string,
   path: JsonPath,
   value: unknown,
 ): string {
   assertValidJson(text);
+  // A rule's path may not resolve for every document (for example a null
+  // block result or a JSON-RPC error response without a "result"). Leave the
+  // document unchanged rather than failing to apply an unrelated edit.
+  if (!isModifiableLocation(parseStrictJson(text), path)) {
+    return text;
+  }
   const updated = applyEdits(
     text,
     modify(text, path, value, {
@@ -181,6 +211,33 @@ export function canonicalJson(
   return JSON.stringify(normalizeJson(text, rules));
 }
 
+/**
+ * Canonicalize a value returned by parseStrictJson without reparsing it.
+ * Only object-property removal rules are supported; other rules must use
+ * canonicalJson so their text-edit semantics remain unchanged.
+ */
+export function canonicalValidatedJson(
+  value: unknown,
+  rules: JsonNormalizationRule[] = [],
+): string {
+  if (rules.some((rule) =>
+    rule.replacement !== undefined ||
+    rule.path.length === 0 ||
+    rule.path.some((segment) => typeof segment !== 'string')
+  )) {
+    throw new Error('Unsupported normalization rule for validated JSON');
+  }
+  const normalized = sortObjectKeys(value);
+  for (const rule of rules) {
+    const parent = readJsonPath(normalized, rule.path.slice(0, -1));
+    const key = rule.path[rule.path.length - 1];
+    if (parent !== null && typeof parent === 'object' && !Array.isArray(parent) && typeof key === 'string') {
+      delete (parent as Record<string, unknown>)[key];
+    }
+  }
+  return JSON.stringify(normalized);
+}
+
 export function jsonStructurallyEqual(
   left: string,
   right: string,
@@ -191,40 +248,68 @@ export function jsonStructurallyEqual(
 
 export interface QuorumResponse<T> {
   endpointId: string;
-  role: 'primary' | 'validator';
-  value: T;
+  normalized: string;
+  original: T;
 }
 
 export interface QuorumDecision<T> {
   accepted: boolean;
-  primary?: T;
+  original?: T;
   agreeingProviders: number;
+  groups: Array<{ endpointIds: string[] }>;
+}
+
+export function isValidQuorum(quorum: number, enabledCount: number): boolean {
+  return (
+    Number.isSafeInteger(enabledCount) &&
+    enabledCount > 0 &&
+    Number.isSafeInteger(quorum) &&
+    quorum > enabledCount / 2 &&
+    quorum <= enabledCount
+  );
 }
 
 export function verifyQuorum<T>(
   responses: QuorumResponse<T>[],
   quorum: number,
-  equals: (left: T, right: T) => boolean,
+  enabledCount: number,
 ): QuorumDecision<T> {
-  const primaryResponses = responses.filter(
-    (response) => response.role === 'primary',
-  );
   const endpointIds = new Set(responses.map((response) => response.endpointId));
   if (
-    primaryResponses.length !== 1 ||
+    !isValidQuorum(quorum, enabledCount) ||
     endpointIds.size !== responses.length ||
-    !Number.isSafeInteger(quorum) ||
-    quorum < 1
+    responses.length > enabledCount
   ) {
-    return { accepted: false, agreeingProviders: 0 };
+    return { accepted: false, agreeingProviders: 0, groups: [] };
   }
-  const primary = primaryResponses[0];
-  const agreeingProviders = responses.filter((response) =>
-    equals(primary.value, response.value),
-  ).length;
+  const grouped = new Map<string, QuorumResponse<T>[]>();
+  for (const response of responses) {
+    const group = grouped.get(response.normalized) ?? [];
+    group.push(response);
+    grouped.set(response.normalized, group);
+  }
+  const groups = [...grouped.values()]
+    .map((group) =>
+      group.sort((a, b) =>
+        a.endpointId < b.endpointId ? -1 : a.endpointId > b.endpointId ? 1 : 0,
+      ),
+    )
+    .sort(
+      (a, b) =>
+        b.length - a.length ||
+        (a[0].endpointId < b[0].endpointId
+          ? -1
+          : a[0].endpointId > b[0].endpointId
+            ? 1
+            : 0),
+    );
+  const winning = groups.find((group) => group.length >= quorum);
   return {
-    accepted: agreeingProviders >= quorum,
-    primary: primary.value,
-    agreeingProviders,
+    accepted: winning !== undefined,
+    ...(winning ? { original: winning[0].original } : {}),
+    agreeingProviders: groups[0]?.length ?? 0,
+    groups: groups.map((group) => ({
+      endpointIds: group.map((response) => response.endpointId),
+    })),
   };
 }

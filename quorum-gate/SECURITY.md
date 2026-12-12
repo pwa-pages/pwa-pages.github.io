@@ -17,5 +17,14 @@ enables `managementApi.allowPrivateUpstreams`. The gateway binds to localhost
 by default and does not provide TLS; use trusted transport security before
 exposing it remotely.
 
+For BSC `eth_getBlockByNumber` and `eth_getBlockByHash`, the `result.size`
+field is excluded from quorum comparison because upstream providers return
+inconsistent, provider-computed values for it even for an otherwise identical
+block. Treat a returned block's `size` as unverified, provider-supplied
+metadata: it reflects only the single provider whose response was selected,
+not agreement across endpoints. Every other field of the response, including
+the block's hash, parent hash, state root, timestamp, and transactions, is
+still quorum-verified with strict equality.
+
 See [README.md](./README.md) for implemented safeguards, supported methods, and
 known limitations.

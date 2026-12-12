@@ -2,6 +2,7 @@ import {
   BlockchainHandlerRegistry,
   JsonRpcError,
 } from '@quorum-gate/blockchain';
+import { canonicalJson } from '@quorum-gate/core';
 import { BscRpcHandler, supportedBscMethods } from './bsc-rpc-handler';
 
 describe('BSC JSON-RPC handler', () => {
@@ -48,7 +49,7 @@ describe('BSC JSON-RPC handler', () => {
     }
   });
 
-  it('returns a valid primary response without normalizing its content', () => {
+  it('returns a valid response without normalizing its content', () => {
     const request = handler.validateRequest(
       '{"jsonrpc":"2.0","method":"eth_getTransactionReceipt","params":["0xabc"],"id":8}',
     );
@@ -57,6 +58,203 @@ describe('BSC JSON-RPC handler', () => {
     const response = handler.validateResponse(body, request);
     expect(response.result).toEqual({ status: '0x1', extra: true });
     expect(handler.normalizationRules(request)).toEqual([]);
+  });
+
+  it('supports eth_syncing with only an empty parameters array', () => {
+    expect(supportedBscMethods()).toContain('eth_syncing');
+    for (const body of [
+      '{"jsonrpc":"2.0","method":"eth_syncing","params":[],"id":1}',
+      '{"jsonrpc":"2.0","method":"eth_syncing","id":1}',
+    ]) {
+      expect(handler.validateRequest(body).method).toBe('eth_syncing');
+    }
+    for (const body of [
+      '{"jsonrpc":"2.0","method":"eth_syncing","params":["latest"],"id":1}',
+      '{"jsonrpc":"2.0","method":"eth_syncing","params":{},"id":1}',
+    ]) {
+      expect(() => handler.validateRequest(body)).toThrow(JsonRpcError);
+    }
+  });
+
+  it('accepts false and synchronization status objects for eth_syncing without altering them', () => {
+    const request = handler.validateRequest(
+      '{"jsonrpc":"2.0","method":"eth_syncing","params":[],"id":5}',
+    );
+    expect(
+      handler.validateResponse(
+        '{"jsonrpc":"2.0","id":5,"result":false}',
+        request,
+      ).result,
+    ).toBe(false);
+    const status =
+      '{"jsonrpc":"2.0","id":5,"result":{"startingBlock":"0x0","currentBlock":"0x10","highestBlock":"0x20","pulledStates":"0x1"}}';
+    expect(handler.validateResponse(status, request).result).toEqual({
+      startingBlock: '0x0',
+      currentBlock: '0x10',
+      highestBlock: '0x20',
+      pulledStates: '0x1',
+    });
+    expect(handler.normalizationRules(request)).toEqual([]);
+    expect(
+      canonicalJson(status) ===
+        canonicalJson(status.replace('"0x10"', '"0x11"')),
+    ).toBe(false);
+    expect(
+      canonicalJson('{"jsonrpc":"2.0","id":5,"result":false}') ===
+        canonicalJson(status),
+    ).toBe(false);
+  });
+
+  it('rejects invalid eth_syncing results', () => {
+    const request = handler.validateRequest(
+      '{"jsonrpc":"2.0","method":"eth_syncing","id":5}',
+    );
+    for (const result of [
+      'true',
+      'null',
+      '"0x0"',
+      '[]',
+      '{}',
+      '{"startingBlock":"0x0","currentBlock":"0x1"}',
+      '{"startingBlock":"0x0","currentBlock":"1","highestBlock":"0x2"}',
+      '{"startingBlock":"0x0","currentBlock":"0x01","highestBlock":"0x2"}',
+      '{"startingBlock":0,"currentBlock":1,"highestBlock":2}',
+    ]) {
+      expect(() =>
+        handler.validateResponse(
+          `{"jsonrpc":"2.0","id":5,"result":${result}}`,
+          request,
+        ),
+      ).toThrow('invalid eth_syncing result');
+    }
+  });
+
+  describe('BSC block `size` normalization', () => {
+    const requestFull = handler.validateRequest(
+      '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["0x1b4",true],"id":1}',
+    );
+    const requestHashesOnly = handler.validateRequest(
+      '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["0x1b4",false],"id":1}',
+    );
+    const requestByHash = handler.validateRequest(
+      '{"jsonrpc":"2.0","method":"eth_getBlockByHash","params":["0xblockhash",true],"id":1}',
+    );
+    const unrelatedRequest = handler.validateRequest(
+      '{"jsonrpc":"2.0","method":"eth_getTransactionReceipt","params":["0xabc"],"id":1}',
+    );
+
+    const baseBlock = {
+      number: '0x1b4',
+      hash: '0xblockhash',
+      parentHash: '0xparenthash',
+      stateRoot: '0xstateroot',
+      timestamp: '0x5f5e100',
+      transactions: ['0xtx1', '0xtx2'],
+    };
+
+    function blockResponse(size: string, overrides: Record<string, unknown> = {}) {
+      return JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { ...baseBlock, ...overrides, size },
+      });
+    }
+
+    it('declares an exact result.size exclusion rule for both block methods', () => {
+      for (const request of [requestFull, requestHashesOnly, requestByHash]) {
+        expect(handler.normalizationRules(request)).toEqual([
+          { path: ['result', 'size'], replacement: undefined },
+        ]);
+      }
+    });
+
+    it('leaves unrelated RPC methods unaffected', () => {
+      expect(handler.normalizationRules(unrelatedRequest)).toEqual([]);
+    });
+
+    it('reaches agreement regardless of transaction representation and size magnitude (regression fixtures)', () => {
+      // Observed provider discrepancies ranged from a single byte to hundreds
+      // of thousands of bytes, for both full transactions and hash-only
+      // requests of the same historical block.
+      for (const request of [requestFull, requestHashesOnly]) {
+        const rules = handler.normalizationRules(request);
+        const oneByte = blockResponse('0x1');
+        const anotherByte = blockResponse('0x2');
+        const hugeDifference = blockResponse('0x30450');
+        expect(canonicalJson(oneByte, rules)).toBe(canonicalJson(anotherByte, rules));
+        expect(canonicalJson(oneByte, rules)).toBe(canonicalJson(hugeDifference, rules));
+      }
+    });
+
+    it('preserves strict equality for every other block property', () => {
+      const rules = handler.normalizationRules(requestFull);
+      const base = blockResponse('0x1');
+      const variants = [
+        blockResponse('0x1', { hash: '0xdifferenthash' }),
+        blockResponse('0x1', { parentHash: '0xdifferentparent' }),
+        blockResponse('0x1', { stateRoot: '0xdifferentstateroot' }),
+        blockResponse('0x1', { timestamp: '0x5f5e101' }),
+        blockResponse('0x1', { transactions: ['0xtx2', '0xtx1'] }),
+        blockResponse('0x1', { transactions: ['0xtx1', '0xtx3'] }),
+      ];
+      for (const variant of variants) {
+        expect(canonicalJson(base, rules)).not.toBe(canonicalJson(variant, rules));
+      }
+    });
+
+    it('does not recursively exclude nested properties named size', () => {
+      const rules = handler.normalizationRules(requestFull);
+      const nested = (transactionSize: string) =>
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          result: {
+            ...baseBlock,
+            size: '0x1',
+            transactions: [{ hash: '0xtx1', size: transactionSize }],
+          },
+        });
+      expect(canonicalJson(nested('0xaa'), rules)).not.toBe(
+        canonicalJson(nested('0xbb'), rules),
+      );
+    });
+
+    it('handles null block results and JSON-RPC error responses safely', () => {
+      const rules = handler.normalizationRules(requestFull);
+      const nullResult = '{"jsonrpc":"2.0","id":1,"result":null}';
+      const errorResponse =
+        '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"block not found"}}';
+      const otherError =
+        '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"different"}}';
+      expect(() => canonicalJson(nullResult, rules)).not.toThrow();
+      expect(() => canonicalJson(errorResponse, rules)).not.toThrow();
+      expect(canonicalJson(errorResponse, rules)).not.toBe(canonicalJson(otherError, rules));
+    });
+
+    it('preserves the original response, including its size value, while normalizing deterministically and idempotently', () => {
+      const rules = handler.normalizationRules(requestFull);
+      const original = blockResponse('0x1');
+      const snapshot = JSON.parse(original);
+      const validated = handler.validateResponse(original, requestFull);
+      expect((validated.result as Record<string, unknown>)['size']).toBe('0x1');
+      expect(JSON.parse(original)).toEqual(snapshot);
+      const normalizedOnce = canonicalJson(original, rules);
+      expect(JSON.parse(original)).toEqual(snapshot);
+      const normalizedTwice = canonicalJson(
+        JSON.stringify(JSON.parse(normalizedOnce)),
+        rules,
+      );
+      expect(normalizedOnce).toBe(normalizedTwice);
+      expect(normalizedOnce).not.toContain('"size"');
+    });
+
+    it('enforces the configured quorum threshold is unaffected by this rule', () => {
+      const rules = handler.normalizationRules(requestFull);
+      expect(canonicalJson(blockResponse('0x1'), rules)).toBe(
+        canonicalJson(blockResponse('0x30450'), rules),
+      );
+      expect(handler.consensusStrategy?.(requestFull)).toBeUndefined();
+    });
   });
 
   it('registers handlers by chain identifier and generates protocol-compatible errors', () => {

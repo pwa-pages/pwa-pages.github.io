@@ -6,6 +6,8 @@ import type {
   ListenerStatistics,
   ListenerSummary,
   VerificationRecord,
+  VerificationDiagnostics,
+  DiagnosticStatus,
 } from '@quorum-gate/shared-types';
 
 @Injectable({ providedIn: 'root' })
@@ -78,14 +80,6 @@ export class GatewayApi {
     );
   }
 
-  makePrimary(listenerId: string, endpointId: string) {
-    return this.http.post<ListenerSummary[]>(
-      `/api/listeners/${listenerId}/primary`,
-      { endpointId },
-      { headers: this.headers },
-    );
-  }
-
   testEndpoint(listenerId: string, endpointId: string) {
     return this.http.post<EndpointTestResult>(
       `/api/listeners/${listenerId}/endpoints/${endpointId}/test`,
@@ -100,6 +94,13 @@ export class GatewayApi {
       statistics: ListenerStatistics;
       droppedMonitoringEvents: number;
     }>(`/api/listeners/${listenerId}/monitoring`, { headers: this.headers });
+  }
+
+  diagnostics(listenerId: string, recordId: number) {
+    return this.http.get<{ diagnostics: VerificationDiagnostics | null; status: DiagnosticStatus }>(
+      `/api/listeners/${listenerId}/history/${recordId}/diagnostics`,
+      { headers: this.headers },
+    );
   }
 
   health(listenerId: string) {
@@ -119,7 +120,7 @@ export class GatewayApi {
     });
   }
 
-  importConfiguration(value: ConfigurationExport) {
+  importConfiguration(value: unknown) {
     return this.http.post<ListenerSummary[]>('/api/listeners/import', value, {
       headers: this.headers,
     });

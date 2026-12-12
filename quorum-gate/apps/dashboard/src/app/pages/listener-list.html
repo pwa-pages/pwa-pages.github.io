@@ -7,7 +7,7 @@
   <div>
     <h2>RPC listeners</h2>
     <p class="muted section-description">
-      Manage a listener or view its verification history.
+      Manage a listener or view its request history.
     </p>
   </div>
   <div class="actions">
@@ -63,7 +63,10 @@
           >
         </td>
         <td>{{ listener.blockchain | uppercase }}</td>
-        <td>{{ listener.quorum }}</td>
+        <td>
+          {{ listener.quorum }} @if (listener.enabled && !listener.quorumValid)
+          { <span class="status failed">Invalid quorum</span> }
+        </td>
         <td>{{ listener.providerAvailability }}</td>
         <td>{{ listener.successfulVerifications }}</td>
         <td>{{ listener.failedVerifications }}</td>
@@ -123,8 +126,7 @@
       } @empty {
       <tr>
         <td colspan="8" class="empty">
-          No RPC listeners configured. Create a listener, then add a primary
-          endpoint and validators.
+          No RPC listeners configured. Create a listener, then add endpoints.
         </td>
       </tr>
       }

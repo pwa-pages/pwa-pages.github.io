@@ -10,9 +10,13 @@ export interface GatewayConfig {
   monitoringRetention: number;
   managementApi: { bearerToken: string; allowPrivateUpstreams: boolean };
   maxRequestBytes: number;
+  maxBatchSize: number;
   maxResponseBytes: number;
   maxConcurrentUpstreamRequests: number;
   monitoringQueueSize: number;
+  diagnosticResponses: boolean;
+  diagnosticRetentionDays: number;
+  diagnosticMaxRecords: number;
 }
 
 export const DEFAULT_CONFIG: GatewayConfig = {
@@ -26,9 +30,13 @@ export const DEFAULT_CONFIG: GatewayConfig = {
     allowPrivateUpstreams: false,
   },
   maxRequestBytes: 1024 * 1024,
+  maxBatchSize: 100,
   maxResponseBytes: 4 * 1024 * 1024,
   maxConcurrentUpstreamRequests: 32,
   monitoringQueueSize: 1000,
+  diagnosticResponses: false,
+  diagnosticRetentionDays: 7,
+  diagnosticMaxRecords: 100,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,7 +58,9 @@ export function loadConfig(configPath?: string): GatewayConfig {
       );
     }
   }
-  if (!isRecord(input)) throw new Error('Configuration must be a JSON object');
+  if (!isRecord(input)) {
+    throw new Error('Configuration must be a JSON object');
+  }
   const allowedKeys = new Set([
     'host',
     'port',
@@ -59,9 +69,13 @@ export function loadConfig(configPath?: string): GatewayConfig {
     'monitoringRetention',
     'managementApi',
     'maxRequestBytes',
+    'maxBatchSize',
     'maxResponseBytes',
     'maxConcurrentUpstreamRequests',
     'monitoringQueueSize',
+    'diagnosticResponses',
+    'diagnosticRetentionDays',
+    'diagnosticMaxRecords',
   ]);
   if (Object.keys(input).some((key) => !allowedKeys.has(key))) {
     throw new Error('Configuration contains an unknown setting');
@@ -138,6 +152,9 @@ export function loadConfig(configPath?: string): GatewayConfig {
   if (!positiveInteger(config.maxRequestBytes)) {
     invalidSettings.push('maxRequestBytes must be a positive safe integer');
   }
+  if (!positiveInteger(config.maxBatchSize)) {
+    invalidSettings.push('maxBatchSize must be a positive safe integer');
+  }
   if (!positiveInteger(config.maxResponseBytes)) {
     invalidSettings.push('maxResponseBytes must be a positive safe integer');
   }
@@ -148,6 +165,19 @@ export function loadConfig(configPath?: string): GatewayConfig {
   }
   if (!positiveInteger(config.monitoringQueueSize)) {
     invalidSettings.push('monitoringQueueSize must be a positive safe integer');
+  }
+  if (typeof config.diagnosticResponses !== 'boolean') {
+    invalidSettings.push('diagnosticResponses must be a boolean');
+  }
+  if (!positiveInteger(config.diagnosticRetentionDays)) {
+    invalidSettings.push(
+      'diagnosticRetentionDays must be a positive safe integer',
+    );
+  }
+  if (!positiveInteger(config.diagnosticMaxRecords)) {
+    invalidSettings.push(
+      'diagnosticMaxRecords must be a positive safe integer',
+    );
   }
   if (invalidSettings.length > 0) {
     throw new Error(
@@ -164,7 +194,9 @@ function positiveInteger(value: unknown): value is number {
 
 export function configPathFromArgs(args: string[]): string | undefined {
   const index = args.indexOf('--config');
-  if (index < 0) return undefined;
+  if (index < 0) {
+    return undefined;
+  }
   const path = args[index + 1];
   if (!path || path.startsWith('--')) {
     throw new Error('--config requires a file path');

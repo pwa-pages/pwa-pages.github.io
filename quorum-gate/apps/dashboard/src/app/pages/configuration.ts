@@ -3,7 +3,6 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { LucideArrowLeft, LucideDownload, LucideUpload } from '@lucide/angular';
-import type { ConfigurationExport } from '@quorum-gate/shared-types';
 import { GatewayApi } from '../gateway-api';
 import { errorMessage } from '../page-state';
 
@@ -57,7 +56,7 @@ export class Configuration {
     this.error.set('');
     this.success.set('');
     try {
-      const value: ConfigurationExport = JSON.parse(this.importText.value);
+      const value: unknown = JSON.parse(this.importText.value);
       await firstValueFrom(this.api.importConfiguration(value));
       this.importText.reset();
       this.success.set('Configuration imported.');

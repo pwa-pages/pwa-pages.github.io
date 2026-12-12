@@ -5,7 +5,6 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { LucideArrowLeft, LucideSave } from '@lucide/angular';
 import type {
-  EndpointRole,
   ListenerSummary,
   UpstreamEndpoint,
 } from '@quorum-gate/shared-types';
@@ -36,7 +35,6 @@ export class EndpointEditor extends PageState {
   protected readonly endpointForm = new FormGroup({
     name: new FormControl('', { nonNullable: true }),
     url: new FormControl('', { nonNullable: true }),
-    role: new FormControl<EndpointRole>('validator', { nonNullable: true }),
     enabled: new FormControl(false, { nonNullable: true }),
     authType: new FormControl<AuthType>('none', { nonNullable: true }),
     token: new FormControl('', { nonNullable: true }),
@@ -68,7 +66,6 @@ export class EndpointEditor extends PageState {
         this.endpointForm.reset({
           name: this.original?.name ?? '',
           url: this.original?.url ?? '',
-          role: this.original?.role ?? 'validator',
           enabled: this.original?.enabled ?? false,
           authType: this.original?.authenticationType ?? 'none',
           token: '',
@@ -96,7 +93,7 @@ export class EndpointEditor extends PageState {
     if (this.savingEndpoint()) return;
     const listener = this.selectedListener();
     if (!listener || this.routeEndpointMissing()) return;
-    const { name, url, role, enabled, authType, token, username, password } =
+    const { name, url, enabled, authType, token, username, password } =
       this.endpointForm.getRawValue();
     const id = this.endpointId();
     const payload: UpstreamEndpoint & { clearAuthentication?: boolean } = {
@@ -104,7 +101,6 @@ export class EndpointEditor extends PageState {
       id: id || crypto.randomUUID(),
       name,
       url,
-      role,
       enabled,
     };
     if (authType === 'bearer') {

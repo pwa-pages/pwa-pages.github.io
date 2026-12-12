@@ -18,6 +18,7 @@ const listener = (id: string): ListenerSummary => ({
   blockchain: 'bsc',
   enabled: false,
   quorum: 1,
+  quorumValid: true,
   timeoutMs: 10000,
   providerAvailability: 1,
   successfulVerifications: 0,
@@ -28,7 +29,6 @@ const listener = (id: string): ListenerSummary => ({
       name: 'Node',
       url: 'https://node.example',
       enabled: true,
-      role: 'primary',
       authenticationConfigured: true,
       authenticationType: 'bearer',
     },
@@ -42,10 +42,12 @@ describe('routed dashboard', () => {
     blockchains: jest.Mock;
     health: jest.Mock;
     monitoring: jest.Mock;
+    diagnostics: jest.Mock;
     updateListener: jest.Mock;
     createListener: jest.Mock;
     updateEndpoint: jest.Mock;
     addEndpoint: jest.Mock;
+    testEndpoint: jest.Mock;
     importConfiguration: jest.Mock;
     exportConfiguration: jest.Mock;
   };
@@ -70,12 +72,14 @@ describe('routed dashboard', () => {
           },
         }),
       ),
+      diagnostics: jest.fn(() => of({ diagnostics: null })),
       updateListener: jest.fn(() => of(listener('one'))),
       createListener: jest.fn(() => of(listener('new'))),
       updateEndpoint: jest.fn(() => of([])),
       addEndpoint: jest.fn(() => of([])),
+      testEndpoint: jest.fn(() => of({ endpointId: 'node', success: true })),
       importConfiguration: jest.fn(() => of([])),
-      exportConfiguration: jest.fn(() => of({ version: 1, listeners: [] })),
+      exportConfiguration: jest.fn(() => of({ version: 2, listeners: [] })),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -151,6 +155,27 @@ describe('routed dashboard', () => {
     harness.fixture.destroy();
   }));
 
+  it('provides persistent navigation for listeners and configuration', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    const element = start('/');
+    const navigation = element.querySelector<HTMLElement>(
+      '[aria-label="Main navigation"]',
+    );
+    expect(navigation).not.toBeNull();
+    const links = navigation?.querySelectorAll<HTMLAnchorElement>('a');
+    expect(links?.[0].textContent).toContain('RPC listeners');
+    expect(links?.[0].getAttribute('aria-current')).toBe('page');
+    links?.[1].click();
+    flushMicrotasks();
+    tick(0);
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/configuration');
+    expect(links?.[1].getAttribute('aria-current')).toBe('page');
+    navigate('/listeners/one');
+    expect(links?.[0].classList.contains('section-active')).toBe(true);
+    harness.fixture.destroy();
+  }));
+
   it('routes management, history and listener editing without refetching definitions', fakeAsync(() => {
     sessionStorage.setItem('quorumgate-api-token', 'test-token');
     const element = start('/');
@@ -166,11 +191,16 @@ describe('routed dashboard', () => {
     expect(api.monitoring).toHaveBeenCalledWith('two');
     navigate('/listeners/one/edit');
     setInput(element, 'name', 'Updated');
+    const diagnosticsToggle = element.querySelector<HTMLInputElement>('input[name="diagnosticResponses"]');
+    expect(diagnosticsToggle).not.toBeNull();
+    diagnosticsToggle?.click();
+    harness.detectChanges();
     click(element, 'Save listener');
     expect(api.updateListener).toHaveBeenCalledWith(
       'one',
       expect.objectContaining({
         name: 'Updated',
+        diagnosticResponses: true,
         endpoints: expect.arrayContaining([
           expect.objectContaining({ id: 'node' }),
         ]),
@@ -179,6 +209,102 @@ describe('routed dashboard', () => {
     navigate('/listeners/new');
     expect(api.blockchains).toHaveBeenCalledTimes(1);
     expect(element.querySelector('.listener-editor')).not.toBeNull();
+    harness.fixture.destroy();
+  }));
+
+  it('shows endpoint columns and health failure reasons without expanding rows', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    const item = listener('one');
+    item.endpoints.push(
+      {
+        id: 'basic',
+        name: 'Basic node',
+        url: 'https://basic.example',
+        enabled: true,
+        authenticationType: 'basic',
+        authenticationConfigured: true,
+      },
+      {
+        id: 'none',
+        name: 'Public node',
+        url: 'https://public.example',
+        enabled: false,
+      },
+      {
+        id: 'unknown',
+        name: 'Unknown node',
+        url: 'https://unknown.example',
+        enabled: false,
+        authenticationConfigured: true,
+      },
+    );
+    api.listeners.mockReturnValue(of([item]));
+    api.health.mockReturnValue(
+      of([
+        {
+          endpointId: 'node',
+          lastSuccessAt: null,
+          lastError: 'Request failed',
+          lastLatencyMs: null,
+        },
+        {
+          endpointId: 'basic',
+          lastSuccessAt: '2026-01-01T00:00:00Z',
+          lastError: null,
+          lastLatencyMs: 42,
+        },
+      ]),
+    );
+    api.testEndpoint.mockReturnValue(
+      of({ endpointId: 'node', success: false, error: 'Test failed' }),
+    );
+    const element = start('/listeners/one');
+    const headers = Array.from(
+      element.querySelectorAll('.endpoint-table th'),
+      (th) => th.textContent?.trim(),
+    );
+    expect(headers).toEqual([
+      'Endpoint',
+      'URL',
+      'Auth type',
+      'Administrative status',
+      'Provider health',
+      'Actions',
+    ]);
+    const rows = element.querySelectorAll<HTMLTableRowElement>(
+      '.endpoint-table tbody tr',
+    );
+    expect(
+      Array.from(rows[0].cells, (cell) => cell.textContent?.trim()).slice(0, 3),
+    ).toEqual(['Node', 'https://node.example', 'Bearer']);
+    expect(rows[1].cells[2].textContent?.trim()).toBe('Basic');
+    expect(rows[2].cells[2].textContent?.trim()).toBe('None');
+    expect(rows[3].cells[2].textContent?.trim()).toBe('Configured');
+    expect(rows[1].cells[4].textContent).toContain('42 ms');
+    expect(rows[2].cells[4].textContent).toContain('Not tested');
+    expect(rows[0].querySelector('.health-reason')?.getAttribute('title')).toBe(
+      'Last request: Request failed',
+    );
+    click(rows[0], 'Test');
+    const reason = rows[0].querySelector('.health-reason');
+    expect(reason?.getAttribute('title')).toBe(
+      'Test: Test failed\nLast request: Request failed',
+    );
+    expect(reason?.getAttribute('aria-label')).toContain('Test: Test failed');
+    const dialog = element.querySelector<HTMLDialogElement>('.failure-dialog');
+    expect(dialog).not.toBeNull();
+    if (!dialog) throw new Error('Failure details dialog missing');
+    dialog.showModal = jest.fn(() => dialog.setAttribute('open', ''));
+    dialog.close = jest.fn(() => dialog.removeAttribute('open'));
+    click(rows[0], 'Failure details');
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain(
+      'Test: Test failed\nLast request: Request failed',
+    );
+    click(dialog, 'Close');
+    expect(dialog.open).toBe(false);
+    click(rows[0], 'Failure details');
+    expect(dialog.open).toBe(true);
     harness.fixture.destroy();
   }));
 
@@ -324,6 +450,229 @@ describe('routed dashboard', () => {
     expect(element.querySelector('.monitoring')?.textContent).not.toContain(
       'Listener one',
     );
+    harness.fixture.destroy();
+  }));
+
+  it('flags invalid active quorums and displays response groups and outcomes', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    api.listeners.mockReturnValue(
+      of([{ ...listener('one'), enabled: true, quorumValid: false }]),
+    );
+    api.monitoring.mockReturnValue(
+      of({
+        history: [
+          {
+            id: 1,
+            listenerId: 'one',
+            timestamp: '2026-01-01T00:00:00Z',
+            success: false,
+            agreeingProviders: 2,
+            totalProviders: 5,
+            durationMs: 10,
+            timedOutProviders: 1,
+            disagreements: 0,
+            details: {
+              groups: [{ endpointIds: ['a', 'b'], count: 2 }],
+              outcomes: [
+                { endpointId: 'a', status: 'unresolved' },
+                { endpointId: 'c', status: 'invalid' },
+                { endpointId: 'd', status: 'timed-out' },
+                { endpointId: 'e', status: 'unavailable' },
+              ],
+            },
+          },
+        ],
+        statistics: {
+          successfulVerifications: 0,
+          failedVerifications: 1,
+          disagreements: 0,
+          timeouts: 1,
+          averageLatencyMs: 10,
+        },
+      }),
+    );
+    const element = start('/');
+    expect(element.querySelector('.listener-table')?.textContent).toContain(
+      'Invalid quorum',
+    );
+    navigate('/listeners/one');
+    expect(element.querySelector('.quorum-warning')?.textContent).toContain(
+      'strict majority',
+    );
+    navigate('/listeners/one/history');
+    click(element, 'View details');
+    for (const text of [
+      'Group 1: 2',
+      'Successful response',
+      'Invalid response',
+      'Timeout',
+      'Transport failure',
+    ]) {
+      expect(element.querySelector('.monitoring')?.textContent).toContain(text);
+    }
+    harness.fixture.destroy();
+  }));
+
+  it('distinguishes height support from identical response groups', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    api.listeners.mockReturnValue(of([listener('one')]));
+    api.monitoring.mockReturnValue(of({
+      history: [{
+        id: 9, listenerId: 'one', timestamp: '2026-01-01T00:00:00Z',
+        success: true, agreeingProviders: 4, totalProviders: 5, durationMs: 10,
+        timedOutProviders: 0, disagreements: 0,
+        details: {
+          groups: [{ endpointIds: ['a', 'b'], count: 2 }],
+          outcomes: [],
+          consensus: {
+            strategy: 'bsc-block-height', agreement: 'support', requiredQuorum: 3,
+            validResponses: 5, decision: 'accepted', selectedEndpoint: 'a',
+            diagnostics: { selectedHeight: '0x10', supportingEndpoints: 4 },
+          },
+        },
+      }],
+      statistics: null,
+    }));
+    const element = start('/listeners/one/history');
+    expect(element.textContent).toContain('4 / 5 providers support the selected height');
+    click(element, 'View details');
+    expect(element.textContent).toContain('4 endpoints support the selected height');
+    expect(element.textContent).toContain('Group 1: 2');
+    expect(element.textContent).not.toContain('Group 1 (quorum)');
+    expect(element.textContent).toContain('"selectedHeight": "0x10"');
+    harness.fixture.destroy();
+  }));
+
+  it('shows provider names and reveals the agreed JSON only on request', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    api.listeners.mockReturnValue(of([listener('one')]));
+    const record = {
+      id: 1,
+      listenerId: 'one',
+      timestamp: '2026-01-01T00:00:00Z',
+      success: true,
+      agreeingProviders: 2,
+      totalProviders: 3,
+      durationMs: 10,
+      timedOutProviders: 0,
+      disagreements: 1,
+      details: {
+        groups: [{ endpointIds: ['node', 'removed'], count: 2 }],
+        outcomes: [
+          { endpointId: 'node', endpointName: 'Original Node', status: 'matching' },
+          { endpointId: 'removed', status: 'matching' },
+          { endpointId: 'missing', status: 'disagreeing' },
+        ],
+        agreedResponse: '{"result":{"value":"0x1","number":1e3},"id":11}',
+      },
+    };
+    api.monitoring.mockReturnValue(
+      of({
+        history: [
+          record,
+          { ...record, id: 2, details: { groups: [], outcomes: [{ endpointId: 'node', status: 'matching' }] } },
+          { ...record, id: 3, details: null },
+        ],
+        statistics: null,
+      }),
+    );
+    const element = start('/listeners/one/history');
+    const rows = element.querySelectorAll<HTMLTableRowElement>('tbody tr');
+    expect(rows[0].textContent).not.toContain('Original Node');
+    click(rows[0], 'View details');
+    expect(element.textContent).toContain('Group 1 (quorum): 2 (Original Node, Unknown endpoint)');
+    expect(element.textContent).toContain('Unknown endpoint: Successful response (different from quorum)');
+    expect(element.querySelector('pre')).toBeNull();
+    click(element, 'Show agreed JSON');
+    expect(element.querySelector('pre')?.textContent).toContain('  "result": {');
+    expect(element.querySelector('pre')?.textContent).toContain('"number": 1e3');
+    tick(8000);
+    harness.detectChanges();
+    expect(element.querySelector('pre')).not.toBeNull();
+    click(element, 'Hide agreed JSON');
+    click(element, 'Back to history');
+    click(element.querySelectorAll<HTMLTableRowElement>('tbody tr')[1], 'View details');
+    expect(element.textContent).toContain('Node: Successful response (matching quorum)');
+    expect(element.textContent).toContain('Agreed JSON unavailable');
+    click(element, 'Back to history');
+    click(element.querySelectorAll<HTMLTableRowElement>('tbody tr')[2], 'View details');
+    expect(element.textContent).toContain('Historical details unavailable');
+    harness.fixture.destroy();
+  }));
+
+  it('loads failure diagnostics only on demand and displays group differences', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    api.listeners.mockReturnValue(of([listener('one')]));
+    api.monitoring.mockReturnValue(of({
+      history: [{
+        id: 8, listenerId: 'one', timestamp: '2026-01-01T00:00:00Z',
+        success: false, agreeingProviders: 1, totalProviders: 2, durationMs: 10,
+        timedOutProviders: 0, disagreements: 0,
+        details: { groups: [{ endpointIds: ['a'], count: 1 }, { endpointIds: ['b'], count: 1 }],
+          outcomes: [{ endpointId: 'a', endpointName: 'First node', status: 'unresolved' }, { endpointId: 'b', endpointName: 'Second node', status: 'unresolved' }] },
+      }], statistics: null,
+    }));
+    api.diagnostics.mockReturnValue(of({ diagnostics: { endpoints: [
+      { endpointId: 'a', state: 'completed', group: 1, httpStatus: 200, latencyMs: 5, original: '{"result":1}', normalized: '{"result":1}' },
+      { endpointId: 'b', state: 'completed', group: 2, httpStatus: 200, latencyMs: 6, original: '{"result":2}', normalized: '{"result":2}' },
+    ] } }));
+    const element = start('/listeners/one/history');
+    expect(api.diagnostics).not.toHaveBeenCalled();
+    expect(element.textContent).not.toContain('result');
+    click(element, 'View details');
+    expect(api.diagnostics).toHaveBeenCalledWith('one', 8);
+    const box = element.querySelector<HTMLDetailsElement>('.response-diagnostics details');
+    expect(box?.open).toBe(false);
+    expect(box?.querySelector('summary')?.textContent).toContain('Diagnostics JSON');
+    expect(element.querySelectorAll('.response-diagnostics details')).toHaveLength(1);
+    const json = JSON.parse(box?.querySelector('pre')?.textContent ?? '');
+    expect(json.endpoints).toHaveLength(2);
+    expect(json.endpoints[0]).toMatchObject({
+      endpoint: 'First node', state: 'completed', group: 1, httpStatus: 200,
+      latencyMs: 5, original: { result: 1 }, normalized: { result: 1 },
+    });
+    expect(json.differencesFromGroup1).toEqual([
+      { group: 2, path: '$["result"]', baseline: '1', value: '2' },
+    ]);
+    box?.querySelector('summary')?.click();
+    expect(box?.open).toBe(true);
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      click(element, 'Copy JSON');
+      expect(writeText).toHaveBeenCalledWith(box?.querySelector('pre')?.textContent);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+    harness.fixture.destroy();
+  }));
+
+  it('distinguishes disabled, expired, missing and failed diagnostic loads, including on success', fakeAsync(() => {
+    sessionStorage.setItem('quorumgate-api-token', 'test-token');
+    api.listeners.mockReturnValue(of([listener('one')]));
+    api.monitoring.mockReturnValue(of({
+      history: [{
+        id: 8, listenerId: 'one', timestamp: '2026-01-01T00:00:00Z',
+        success: true, agreeingProviders: 1, totalProviders: 1, durationMs: 1,
+        timedOutProviders: 0, disagreements: 0, details: null,
+      }], statistics: null,
+    }));
+    const element = start('/listeners/one/history');
+    for (const [status, message] of [
+      ['disabled', 'were disabled'],
+      ['expired', 'have expired'],
+      ['missing', 'are missing'],
+    ]) {
+      api.diagnostics.mockReturnValueOnce(of({ diagnostics: null, status }));
+      click(element, 'View details');
+      expect(element.textContent).toContain(message);
+      click(element, 'Back to history');
+    }
+    api.diagnostics.mockReturnValueOnce(throwError(() => new Error('network error')));
+    click(element, 'View details');
+    expect(element.textContent).toContain('Failed to load diagnostics');
     harness.fixture.destroy();
   }));
 

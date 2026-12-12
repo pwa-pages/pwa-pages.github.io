@@ -16,20 +16,18 @@ describe('shared management models', () => {
           name: 'Primary',
           url: 'https://primary.example/rpc',
           enabled: true,
-          role: 'primary',
         },
         {
           id: 'validator',
           name: 'Validator',
           url: 'https://validator.example/rpc',
           enabled: true,
-          role: 'validator',
           authentication: { type: 'bearer', token: 'secret' },
         },
       ],
     };
-    const exported: ConfigurationExport = { version: 1, listeners: [listener] };
+    const exported: ConfigurationExport = { version: 2, listeners: [listener] };
     expect(exported.listeners[0].endpoints).toHaveLength(2);
-    expect(exported.version).toBe(1);
+    expect(exported.version).toBe(2);
   });
 });

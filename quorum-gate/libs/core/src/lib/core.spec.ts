@@ -1,6 +1,7 @@
 import { parseTree } from 'jsonc-parser';
 import {
   canonicalJson,
+  canonicalValidatedJson,
   findJsonTreeNodes,
   jsonStructurallyEqual,
   modifyJsonPath,
@@ -9,6 +10,7 @@ import {
   readJsonPath,
   traverseJsonTree,
   verifyQuorum,
+  isValidQuorum,
 } from './core';
 
 describe('strict JSON utilities', () => {
@@ -86,9 +88,17 @@ describe('strict JSON utilities', () => {
       '{"amount":1 /* comment */}',
       '{"amount":9007199254740992}',
       '{"amount":1.5}',
+      '{"amount":9007199254740991.1}',
+      '{"amount":1e-9999}',
     ]) {
       expect(() => parseStrictJson(invalid)).toThrow();
     }
+  });
+
+  it('accepts only exactly representable safe integer JSON numbers', () => {
+    expect(parseStrictJson('1.000e2')).toBe(100);
+    expect(parseStrictJson('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseStrictJson('0e9999')).toBe(0);
   });
 
   it('normalizes deterministically, idempotently, and only by explicit rules', () => {
@@ -103,86 +113,106 @@ describe('strict JSON utilities', () => {
     ).toBe('{"result":{"time":0}}');
     expect(() => parseStrictJson('')).toThrow();
   });
+
+  it('leaves the document unchanged when a removal rule targets a path that does not resolve', () => {
+    const rules = [{ path: ['result', 'size'], replacement: undefined }];
+    expect(modifyJsonPath('{"result":null}', ['result', 'size'], undefined)).toBe(
+      '{"result":null}',
+    );
+    expect(
+      modifyJsonPath(
+        '{"error":{"code":-1,"message":"bad"}}',
+        ['result', 'size'],
+        undefined,
+      ),
+    ).toBe('{"error":{"code":-1,"message":"bad"}}');
+    expect(() => canonicalJson('{"result":null}', rules)).not.toThrow();
+    expect(() =>
+      canonicalJson('{"error":{"code":-1,"message":"bad"}}', rules),
+    ).not.toThrow();
+    expect(canonicalJson('{"result":{"size":"0x1","hash":"0xabc"}}', rules)).toBe(
+      canonicalJson('{"result":{"size":"0x2","hash":"0xabc"}}', rules),
+    );
+  });
+
+  it('canonicalizes validated values identically to text normalization without mutating them', () => {
+    const cases = [
+      '{"result":{"size":"0x1","hash":"0xabc","transactions":[{"size":"0x2"}]}}',
+      '{"result":{"hash":"0xabc"}}',
+      '{"result":null}',
+      '{"error":{"code":-1,"message":"bad"}}',
+      '{"result":{"size":null,"__proto__":{"size":1},"2":"two","1":"one"}}',
+      '{"result":[{"size":"0x1"}]}',
+    ];
+    for (const text of cases) {
+      for (const rules of [
+        [],
+        [{ path: ['result', 'size'], replacement: undefined }],
+        [{ path: ['result', '__proto__', 'size'], replacement: undefined }],
+      ]) {
+        const parsed = parseStrictJson(text);
+        const before = JSON.stringify(parsed);
+        expect(canonicalValidatedJson(parsed, rules)).toBe(canonicalJson(text, rules));
+        expect(JSON.stringify(parsed)).toBe(before);
+      }
+    }
+    expect(() => canonicalValidatedJson({}, [{ path: ['a'], replacement: 1 }])).toThrow();
+    expect(() => canonicalValidatedJson([], [{ path: [0], replacement: undefined }])).toThrow();
+  });
 });
 
 describe('quorum decision', () => {
-  const equals = (left: string, right: string) => left === right;
+  const responses = [
+    { endpointId: 'c', normalized: 'same', original: 'original c' },
+    { endpointId: 'a', normalized: 'same', original: 'original a' },
+    { endpointId: 'b', normalized: 'same', original: 'original b' },
+    { endpointId: 'd', normalized: 'other', original: 'original d' },
+    { endpointId: 'e', normalized: 'other', original: 'original e' },
+  ];
 
-  it('requires the primary response and the configured number of matching providers', () => {
-    expect(
-      verifyQuorum(
-        [
-          { endpointId: 'v1', role: 'validator', value: 'same' },
-          { endpointId: 'v2', role: 'validator', value: 'same' },
-        ],
-        2,
-        equals,
-      ).accepted,
-    ).toBe(false);
-    expect(
-      verifyQuorum(
-        [
-          { endpointId: 'p', role: 'primary', value: 'same' },
-          { endpointId: 'v1', role: 'validator', value: 'same' },
-          { endpointId: 'v2', role: 'validator', value: 'other' },
-        ],
-        2,
-        equals,
-      ),
-    ).toMatchObject({ accepted: true, primary: 'same', agreeingProviders: 2 });
+  it('groups all votes and selects the stable first original for a majority', () => {
+    for (const votes of [responses, [...responses].reverse()]) {
+      expect(verifyQuorum(votes, 3, 5)).toEqual({
+        accepted: true,
+        original: 'original a',
+        agreeingProviders: 3,
+        groups: [{ endpointIds: ['a', 'b', 'c'] }, { endpointIds: ['d', 'e'] }],
+      });
+    }
+    expect(verifyQuorum(responses, 4, 5).accepted).toBe(false);
+    expect(verifyQuorum(responses.slice(0, 3), 4, 5).accepted).toBe(false);
+    expect(verifyQuorum(responses.slice(0, 3), 3, 3).accepted).toBe(true);
   });
 
-  it('does not replace the primary result with a validator majority', () => {
-    const decision = verifyQuorum(
-      [
-        { endpointId: 'p', role: 'primary', value: 'primary' },
-        { endpointId: 'v1', role: 'validator', value: 'validator' },
-        { endpointId: 'v2', role: 'validator', value: 'validator' },
-      ],
-      2,
-      equals,
+  it('rejects duplicate votes and invalid thresholds against all enabled endpoints', () => {
+    expect(verifyQuorum([responses[0], responses[0]], 2, 3).accepted).toBe(
+      false,
     );
-    expect(decision.accepted).toBe(false);
-    expect(decision.primary).toBe('primary');
+    for (const [quorum, count] of [
+      [2, 5],
+      [0, 0],
+      [6, 5],
+      [1.5, 2],
+    ]) {
+      expect(isValidQuorum(quorum, count)).toBe(false);
+    }
+    for (const quorum of [3, 4, 5]) expect(isValidQuorum(quorum, 5)).toBe(true);
   });
 
-  it('counts the primary plus matching validators against the configured threshold', () => {
-    const responses = [
-      { endpointId: 'p', role: 'primary' as const, value: 'primary' },
-      { endpointId: 'v1', role: 'validator' as const, value: 'primary' },
-      { endpointId: 'v2', role: 'validator' as const, value: 'primary' },
-      { endpointId: 'v3', role: 'validator' as const, value: 'other' },
-      { endpointId: 'v4', role: 'validator' as const, value: 'other' },
+  it('accepts three identical, one differing and one missing response with quorum 3 of 5', () => {
+    const votes = [
+      { endpointId: '5', normalized: 'N', original: 'o5' },
+      { endpointId: '11', normalized: 'N', original: 'o11' },
+      { endpointId: '12', normalized: 'N', original: 'o12' },
+      { endpointId: '2', normalized: 'M', original: 'o2' },
     ];
-    expect(verifyQuorum(responses, 3, equals)).toMatchObject({
-      accepted: true,
-      agreeingProviders: 3,
-      primary: 'primary',
-    });
-    expect(verifyQuorum(responses, 4, equals).accepted).toBe(false);
-  });
-
-  it('rejects duplicate primaries and duplicate endpoint votes', () => {
-    expect(
-      verifyQuorum(
-        [
-          { endpointId: 'p1', role: 'primary', value: 'same' },
-          { endpointId: 'p2', role: 'primary', value: 'same' },
-        ],
-        2,
-        equals,
-      ).accepted,
-    ).toBe(false);
-    expect(
-      verifyQuorum(
-        [
-          { endpointId: 'p', role: 'primary', value: 'same' },
-          { endpointId: 'v', role: 'validator', value: 'same' },
-          { endpointId: 'v', role: 'validator', value: 'same' },
-        ],
-        2,
-        equals,
-      ).accepted,
-    ).toBe(false);
+    const decision = verifyQuorum(votes, 3, 5);
+    expect(decision.accepted).toBe(true);
+    expect(decision.agreeingProviders).toBe(3);
+    expect(decision.groups).toEqual([
+      { endpointIds: ['11', '12', '5'] },
+      { endpointIds: ['2'] },
+    ]);
+    expect(verifyQuorum(votes, 5, 5).accepted).toBe(false);
   });
 });

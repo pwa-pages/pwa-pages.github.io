@@ -9,6 +9,7 @@ import type { UpstreamEndpoint } from '@quorum-gate/shared-types';
 type UpstreamReply = (
   request: unknown,
   headers: IncomingHttpHeaders,
+  body: string,
 ) => { status?: number; body: string };
 
 describe('QuorumGate gateway', () => {
@@ -53,6 +54,25 @@ describe('QuorumGate gateway', () => {
     expect(authorized.statusCode).toBe(200);
     expect(authorized.json()).toHaveLength(1);
     expect(authorized.json()[0].id).toBe('bsc');
+  });
+
+  it('reports authenticated event loop and completed RPC HTTP metrics', async () => {
+    expect((await app.inject('/api/metrics')).statusCode).toBe(401);
+    await app.inject({ method: 'POST', url: '/rpc/missing', payload: '{}' });
+    const response = await app.inject({
+      url: '/api/metrics',
+      headers: {
+        authorization: 'Bearer test-secret-token-12345678901234567890',
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    const metrics = response.json();
+    expect(metrics.rpcHttpRequests.count).toBe(1);
+    expect(metrics.rpcHttpRequests.averageDurationMs).toBeGreaterThanOrEqual(0);
+    expect(metrics.rpcHttpRequests.maxDurationMs).toBeGreaterThanOrEqual(0);
+    expect(metrics.eventLoop.utilization).toBeGreaterThanOrEqual(0);
+    expect(metrics.eventLoop.utilization).toBeLessThanOrEqual(1);
+    expect(metrics.monitoring.dropped).toBe(0);
   });
 
   it('keeps API and RPC 404s distinct from production dashboard fallbacks', async () => {
@@ -114,20 +134,23 @@ describe('QuorumGate gateway', () => {
       enabled: false,
       quorum: 1,
       endpoints: [
-        endpoint('a', 'http://localhost:9000/rpc', 'primary'),
-        endpoint('b', 'http://localhost:9000/rpc', 'validator'),
+        endpoint('a', 'http://localhost:9000/rpc'),
+        endpoint('b', 'http://localhost:9000/rpc'),
       ],
     });
     expect(duplicate.statusCode).toBe(400);
 
-    const noPrimary = await createListener({
-      id: 'no-primary',
-      slug: 'no-primary',
+    const invalidMajority = await createListener({
+      id: 'invalid-majority',
+      slug: 'invalid-majority',
       enabled: true,
       quorum: 1,
-      endpoints: [endpoint('a', 'http://localhost:9001/rpc', 'validator')],
+      endpoints: [
+        endpoint('a', 'http://localhost:9001/rpc'),
+        endpoint('b', 'http://localhost:9002/rpc'),
+      ],
     });
-    expect(noPrimary.statusCode).toBe(400);
+    expect(invalidMajority.statusCode).toBe(400);
   });
 
   it('allows incomplete disabled listeners and rejects unsupported blockchains', async () => {
@@ -176,7 +199,7 @@ describe('QuorumGate gateway', () => {
     expect(saved).not.toHaveProperty('network');
   });
 
-  it('preserves primary response bytes and requires validators to match the primary', async () => {
+  it('preserves original response bytes and requires a matching quorum', async () => {
     const primaryBody =
       '{ "jsonrpc" : "2.0", "id": 11, "result": {"b":2,"a":1} }\n';
     const primary = await startUpstream(() => ({ body: primaryBody }));
@@ -188,9 +211,9 @@ describe('QuorumGate gateway', () => {
     }));
     await saveListener(
       activeListener('strict', [
-        endpoint('p', primary, 'primary'),
-        endpoint('v1', validator, 'validator'),
-        endpoint('v2', disagreement, 'validator'),
+        endpoint('p', primary),
+        endpoint('v1', validator),
+        endpoint('v2', disagreement),
       ]),
     );
 
@@ -200,8 +223,8 @@ describe('QuorumGate gateway', () => {
 
     await saveListener(
       activeListener('strict', [
-        endpoint('p', primary, 'primary'),
-        endpoint('v1', disagreement, 'validator'),
+        endpoint('p', primary),
+        endpoint('v1', disagreement),
       ]),
     );
     const failure = await rpc('strict');
@@ -209,7 +232,588 @@ describe('QuorumGate gateway', () => {
     expect(failure.json().error.data.agreeing).toBe(1);
   });
 
-  it('treats the primary as mandatory and rejects malformed response IDs', async () => {
+  it('handles individual and mixed batch requests over HTTP and records each outcome', async () => {
+    const url = await startUpstream((value) => {
+      const request = value as { id: string | number | null };
+      return {
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: request.id,
+          result: '0x38',
+        }),
+      };
+    });
+    await saveListener({
+      ...activeListener('batch', [endpoint('a', url)]),
+      diagnosticResponses: true,
+    });
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    const post = (body: string) =>
+      fetch(`${address}/rpc/batch`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      });
+    const single = await post(
+      '{"jsonrpc":"2.0","method":"eth_chainId","id":"one"}',
+    );
+    expect(await single.json()).toEqual({
+      jsonrpc: '2.0',
+      id: 'one',
+      result: '0x38',
+    });
+    const one = await post('[{"jsonrpc":"2.0","method":"eth_chainId","id":0}]');
+    expect(await one.json()).toEqual([
+      { jsonrpc: '2.0', id: 0, result: '0x38' },
+    ]);
+    const mixed = await post(
+      JSON.stringify([
+        { jsonrpc: '2.0', method: 'eth_chainId', id: 'ok' },
+        { jsonrpc: '2.0', method: 'not_allowed', id: 42 },
+        { jsonrpc: '2.0', method: 'eth_syncing', params: [1], id: null },
+        42,
+        { jsonrpc: '2.0', method: 'eth_chainId' },
+      ]),
+    );
+    const responses = (await mixed.json()) as Array<{
+      id: unknown;
+      error?: { code: number };
+    }>;
+    expect(responses.map((response) => response.id)).toEqual([
+      'ok',
+      42,
+      null,
+      null,
+    ]);
+    expect(responses.slice(1).map((response) => response.error?.code)).toEqual([
+      -32601, -32602, -32600,
+    ]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const history = repository.getHistory('batch', 20);
+    expect(history).toHaveLength(7);
+    const entries = history.filter(
+      (record) => record.batchId === history[0].batchId,
+    );
+    expect(entries).toHaveLength(5);
+    expect(
+      entries.filter((record) => record.outcome === 'rejected'),
+    ).toHaveLength(3);
+    const rejected = entries.find((record) => record.outcome === 'rejected');
+    if (!rejected) {
+      throw new Error('Missing rejected request');
+    }
+    expect(
+      entries
+        .filter((record) => record.outcome === 'rejected')
+        .map((record) => record.errorCode)
+        .sort(),
+    ).toEqual([-32602, -32601, -32600].sort());
+    const diagnostic = repository.getDiagnostics('batch', rejected.id);
+    expect(diagnostic?.incomingRequest).toBeDefined();
+    expect(diagnostic?.outgoingResponse).toBeDefined();
+    const monitoring = await app.inject({
+      url: '/api/listeners/batch/monitoring',
+      headers: managementHeaders,
+    });
+    expect(monitoring.json().statistics).toMatchObject({
+      successfulVerifications: 4,
+      rejectedRequests: 3,
+      failedVerifications: 0,
+    });
+  });
+
+  it('records malformed JSON, empty batches and invalid entries without suppressing valid entries', async () => {
+    const url = await startUpstream((value) => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: (value as { id: number }).id,
+        result: '0x38',
+      }),
+    }));
+    await saveListener(activeListener('invalid-batch', [endpoint('a', url)]));
+    const post = (payload: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/rpc/invalid-batch',
+        headers: { 'content-type': 'application/json' },
+        payload,
+      });
+    expect((await post('{')).json().error.code).toBe(-32700);
+    expect((await post('[]')).json().error.code).toBe(-32600);
+    const result = (
+      await post(
+        '[{"jsonrpc":"2.0","method":"eth_chainId","id":9007199254740992},{"jsonrpc":"2.0","method":"eth_chainId","id":7}]',
+      )
+    ).json();
+    expect(result[0].error.code).toBe(-32600);
+    expect(result[1].id).toBe(7);
+    expect(
+      (await post('[{"jsonrpc":"2.0","method":"eth_chainId"}]')).statusCode,
+    ).toBe(204);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(
+      repository
+        .getHistory('invalid-batch', 20)
+        .filter((record) => record.outcome === 'rejected'),
+    ).toHaveLength(3);
+  });
+
+  it('omits sensitive incoming diagnostic payloads and records body-limit rejections', async () => {
+    const url = await startUpstream((value) => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: (value as { id: number }).id,
+        result: '0x38',
+      }),
+    }));
+    await saveListener({
+      ...activeListener('protected-history', [endpoint('a', url)]),
+      diagnosticResponses: true,
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/rpc/protected-history',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        jsonrpc: '2.0',
+        method: 'eth_chainId',
+        id: 1,
+        params: [{ authorization: 'sensitive' }],
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('protected-history', 1)[0];
+    const diagnostic = repository.getDiagnostics(
+      'protected-history',
+      record.id,
+    );
+    expect(diagnostic?.incomingRequest).toBeUndefined();
+    expect(diagnostic?.requestOmitted).toContain('omitted');
+    expect(JSON.stringify(diagnostic)).not.toContain('sensitive');
+
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        maxRequestBytes: 64,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    const rejected = await app.inject({
+      method: 'POST',
+      url: '/rpc/protected-history',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'eth_chainId',
+        id: 2,
+        params: ['x'.repeat(100)],
+      }),
+    });
+    expect(rejected.statusCode).toBe(413);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(repository.getHistory('protected-history', 1)[0].outcome).toBe(
+      'rejected',
+    );
+  });
+  it('limits batch size and shares upstream concurrency across entries', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        maxBatchSize: 4,
+        maxConcurrentUpstreamRequests: 2,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    let active = 0;
+    let maximum = 0;
+    const url = await startUpstream(
+      (value) => ({
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: (value as { id: number }).id,
+          result: '0x38',
+        }),
+      }),
+      30,
+      (event) => {
+        active += event === 'start' ? 1 : -1;
+        maximum = Math.max(maximum, active);
+      },
+    );
+    await saveListener(activeListener('limited-batch', [endpoint('a', url)]));
+    const post = (count: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/rpc/limited-batch',
+        headers: { 'content-type': 'application/json' },
+        payload: Array.from({ length: count }, (_, id) => ({
+          jsonrpc: '2.0',
+          method: 'eth_chainId',
+          id,
+        })),
+      });
+    expect((await post(5)).json().error.code).toBe(-32600);
+    const responses = (await post(4)).json();
+    expect(responses.map((response: { id: number }) => response.id)).toEqual([
+      0, 1, 2, 3,
+    ]);
+    expect(maximum).toBeLessThanOrEqual(2);
+    expect(maximum).toBeGreaterThan(1);
+  });
+
+  it('records batch consensus decisions and diagnostics independently', async () => {
+    const makeReply = (result: string) => (value: unknown) => {
+      const request = value as { id: number; method: string };
+      return {
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: request.id,
+          result: request.method === 'eth_chainId' ? '0x38' : result,
+        }),
+      };
+    };
+    const first = await startUpstream(makeReply('0x1'));
+    const second = await startUpstream(makeReply('0x2'));
+    await saveListener({
+      ...activeListener('batch-quorum', [
+        endpoint('a', first),
+        endpoint('b', second),
+      ]),
+      diagnosticResponses: true,
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/rpc/batch-quorum',
+      headers: { 'content-type': 'application/json' },
+      payload: [
+        { jsonrpc: '2.0', method: 'eth_chainId', id: 1 },
+        { jsonrpc: '2.0', method: 'eth_blockNumber', id: 2 },
+      ],
+    });
+    expect(response.json()[0].result).toBe('0x38');
+    expect(response.json()[1]).toMatchObject({ id: 2, result: '0x1' });
+    await new Promise((resolve) => setImmediate(resolve));
+    const records = repository.getHistory('batch-quorum', 10);
+    const height = records.find(
+      (record) => record.method === 'eth_blockNumber',
+    );
+    if (!height) {
+      throw new Error('Missing height request');
+    }
+    expect(height.details?.groups).toHaveLength(2);
+    const diagnostics = repository.getDiagnostics('batch-quorum', height.id);
+    expect(diagnostics?.incomingRequest).toContain('eth_blockNumber');
+    expect(diagnostics?.outgoingResponse).toContain('0x1');
+    expect(
+      diagnostics?.endpoints.every((item) => item.original && item.normalized),
+    ).toBe(true);
+  });
+
+  it('reaches quorum on BSC blocks despite provider `size` discrepancies, for both tx-hash and full-tx modes', async () => {
+    const block = (overrides: Record<string, unknown> = {}) => ({
+      number: '0x1b4',
+      hash: '0xblockhash',
+      parentHash: '0xparenthash',
+      stateRoot: '0xstateroot',
+      timestamp: '0x5f5e100',
+      transactions: ['0xtx1', '0xtx2'],
+      ...overrides,
+    });
+    const makeReply = (size: string) => () => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 11,
+        result: block({ size }),
+      }),
+    });
+    // Regression fixtures: observed discrepancies ranged from a single byte
+    // to hundreds of thousands of bytes for the same historical block.
+    const sizes = ['0x1', '0x2', '0x30450'];
+    const urls = await Promise.all(
+      sizes.map((size) => startUpstream(makeReply(size))),
+    );
+    await saveListener({
+      ...activeListener(
+        'block-size',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+      diagnosticResponses: true,
+    });
+    for (const [method, params] of [
+      ['eth_getBlockByNumber', ['0x1b4', true]],
+      ['eth_getBlockByNumber', ['0x1b4', false]],
+      ['eth_getBlockByHash', ['0xblockhash', true]],
+    ] as const) {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/rpc/block-size',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({ jsonrpc: '2.0', method, params, id: 11 }),
+      });
+      expect(result.json().result.hash).toBe('0xblockhash');
+      await new Promise((resolve) => setImmediate(resolve));
+      const record = repository.getHistory('block-size', 1)[0];
+      expect(record.agreeingProviders).toBe(3);
+      expect(record.disagreements).toBe(0);
+      const diagnostics = repository.getDiagnostics('block-size', record.id);
+      expect(diagnostics?.excludedPaths).toEqual(['result.size']);
+      // Each endpoint's preserved original response still reports its own size.
+      expect(
+        diagnostics?.endpoints.map(
+          (item) => JSON.parse(item.original ?? '{}').result.size,
+        ),
+      ).toEqual(expect.arrayContaining(sizes));
+      expect(
+        diagnostics?.endpoints.every(
+          (item) => !(item.normalized ?? '').includes('"size"'),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it('still rejects BSC block quorum when properties other than `size` disagree', async () => {
+    const urls = await Promise.all(
+      ['0xhashone', '0xhashone', '0xhashtwo'].map((hash) =>
+        startUpstream(() => ({
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 11,
+            result: { number: '0x1b4', hash, size: '0x1', transactions: [] },
+          }),
+        })),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'block-disagree',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+    });
+    const result = await app.inject({
+      method: 'POST',
+      url: '/rpc/block-disagree',
+      headers: { 'content-type': 'application/json' },
+      payload:
+        '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["0x1b4",true],"id":11}',
+    });
+    expect(result.json().error).toBeDefined();
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('block-disagree', 1)[0];
+    expect(record.agreeingProviders).toBe(2);
+    expect(record.disagreements).toBe(1);
+  });
+
+  it('waits for BSC height votes, returns the original selected response, and records height support', async () => {
+    const values = [
+      '0x844e7ed',
+      '0x844e7ed',
+      '0x844e7ec',
+      '0x844e7ec',
+      '0x844e7eb',
+    ];
+    const bodies = values.map(
+      (value) => `{ "jsonrpc": "2.0", "id": 11, "result": "${value}" }\n`,
+    );
+    const urls = await Promise.all(
+      bodies.map((body, index) =>
+        startUpstream(() => ({ body }), index === 4 ? 120 : 0),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'height',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+      diagnosticResponses: true,
+    });
+    const started = Date.now();
+    const result = await app.inject({
+      method: 'POST',
+      url: '/rpc/height',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"jsonrpc":"2.0","method":"eth_blockNumber","id":11}',
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+    expect(result.body).toBe(bodies[2]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('height', 1)[0];
+    expect(record.agreeingProviders).toBe(4);
+    expect(record.disagreements).toBe(0);
+    expect(record.details?.consensus).toMatchObject({
+      strategy: 'bsc-block-height',
+      decision: 'accepted',
+      selectedEndpoint: '2',
+      requiredQuorum: 3,
+      validResponses: 5,
+      diagnostics: {
+        selectedHeight: '0x844e7ec',
+        supportingEndpoints: 4,
+        minimumHeight: '0x844e7eb',
+        maximumHeight: '0x844e7ed',
+      },
+    });
+    expect(record.details?.groups.map((group) => group.count)).toEqual([
+      2, 2, 1,
+    ]);
+    expect(
+      record.details?.outcomes.every((item) => item.status === 'response'),
+    ).toBe(true);
+    expect(
+      repository
+        .getDiagnostics('height', record.id)
+        ?.endpoints.every((item) => item.original && item.normalized),
+    ).toBe(true);
+    expect(repository.getDiagnostics('height', record.id)?.consensus).toEqual(
+      record.details?.consensus,
+    );
+  });
+
+  it('uses completed height votes at the deadline and excludes errors and malformed results', async () => {
+    const replies = [
+      '{"jsonrpc":"2.0","id":11,"result":"0x10"}',
+      '{"jsonrpc":"2.0","id":11,"result":"0xf"}',
+      '{"jsonrpc":"2.0","id":11,"result":"0x9"}',
+      '{"jsonrpc":"2.0","id":11,"error":{"code":-1,"message":"bad"}}',
+      '{"jsonrpc":"2.0","id":11,"result":"0x01"}',
+    ];
+    const urls = await Promise.all(
+      replies.map((body, index) =>
+        startUpstream(() => ({ body }), index === 4 ? 500 : 0),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'height-deadline',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+      timeoutMs: 180,
+    });
+    const result = await app.inject({
+      method: 'POST',
+      url: '/rpc/height-deadline',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"jsonrpc":"2.0","method":"eth_blockNumber","id":11}',
+    });
+    expect(result.body).toBe(replies[2]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('height-deadline', 1)[0];
+    expect(record.details?.consensus).toMatchObject({
+      validResponses: 3,
+      decision: 'accepted',
+    });
+    expect(
+      record.details?.outcomes.find((item) => item.endpointId === '3')?.status,
+    ).toBe('invalid');
+    expect(record.timedOutProviders).toBe(1);
+  });
+
+  it('does not reduce height quorum for failed, invalid, or JSON-RPC error responses', async () => {
+    const replies = [
+      { body: '{"jsonrpc":"2.0","id":11,"result":"0x10"}' },
+      { body: '{"jsonrpc":"2.0","id":11,"result":"0xf"}' },
+      { body: '{"jsonrpc":"2.0","id":11,"result":"0x01"}' },
+      { body: '{"jsonrpc":"2.0","id":11,"error":{"code":-1,"message":"bad"}}' },
+      { status: 503, body: 'unavailable' },
+    ];
+    const urls = await Promise.all(
+      replies.map((reply, index) =>
+        startUpstream(() => reply, index < 2 ? 0 : 50),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'height-invalid',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+    });
+    const result = await app.inject({
+      method: 'POST',
+      url: '/rpc/height-invalid',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"jsonrpc":"2.0","method":"eth_blockNumber","id":11}',
+    });
+    expect(result.json().error.code).toBe(-32001);
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('height-invalid', 1)[0];
+    expect(record.details?.consensus).toMatchObject({
+      decision: 'rejected',
+      requiredQuorum: 3,
+      validResponses: 2,
+      rejectionReason: 'Insufficient valid height responses',
+    });
+  });
+
+  it('enforces one deadline for queued batch entries', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        maxConcurrentUpstreamRequests: 1,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    let dispatched = 0;
+    const url = await startUpstream(
+      (value) => ({
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: (value as { id: number }).id,
+          result: '0x38',
+        }),
+      }),
+      350,
+      (event) => {
+        if (event === 'start') {
+          dispatched++;
+        }
+      },
+    );
+    await saveListener({
+      ...activeListener('batch-deadline', [endpoint('a', url)]),
+      timeoutMs: 120,
+    });
+    const started = Date.now();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/rpc/batch-deadline',
+      headers: { 'content-type': 'application/json' },
+      payload: Array.from({ length: 4 }, (_, id) => ({
+        jsonrpc: '2.0',
+        method: 'eth_chainId',
+        id,
+      })),
+    });
+    expect(response.json()).toHaveLength(4);
+    expect(
+      response
+        .json()
+        .every(
+          (item: { error: { code: number } }) => item.error.code === -32001,
+        ),
+    ).toBe(true);
+    expect(Date.now() - started).toBeLessThan(600);
+    expect(dispatched).toBe(1);
+  });
+  it('excludes unavailable providers and malformed response IDs', async () => {
     const badPrimary = await startUpstream(() => ({
       status: 500,
       body: 'unavailable',
@@ -219,13 +823,969 @@ describe('QuorumGate gateway', () => {
     }));
     await saveListener(
       activeListener('primary-down', [
-        endpoint('p', badPrimary, 'primary'),
-        endpoint('v', validator, 'validator'),
+        endpoint('p', badPrimary),
+        endpoint('v', validator),
       ]),
     );
     const response = await rpc('primary-down');
     expect(response.json().error.code).toBe(-32001);
-    expect(response.json().error.data.primaryAvailable).toBe(false);
+    expect(response.json().error.data.agreeing).toBe(0);
+    await new Promise((resolve) => setImmediate(resolve));
+    const history = repository.getHistory('primary-down', 1)[0];
+    expect(repository.getDiagnostics('primary-down', history.id)).toBeNull();
+  });
+
+  it('stores bounded opt-in diagnostics for failed responses without credentials', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        diagnosticResponses: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    const bodyA = '{"jsonrpc":"2.0","id":11,"result":{"a":[1,2]}}';
+    const bodyB = '{"id":11,"result":{"a":[1,3]},"jsonrpc":"2.0"}';
+    const urls = await Promise.all(
+      [bodyA, bodyB].map((body) => startUpstream(() => ({ body }))),
+    );
+    await saveListener(
+      activeListener(
+        'diagnostics',
+        urls.map((url, i) => endpoint(String(i), url)),
+      ),
+    );
+    expect((await rpc('diagnostics')).json().error.code).toBe(-32001);
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('diagnostics', 1)[0];
+    const path = `/api/listeners/diagnostics/history/${record.id}/diagnostics`;
+    expect((await app.inject(path)).statusCode).toBe(401);
+    const response = await app.inject({
+      url: path,
+      headers: managementHeaders,
+    });
+    expect(response.json().diagnostics.endpoints).toEqual([
+      expect.objectContaining({
+        endpointId: '0',
+        state: 'completed',
+        httpStatus: 200,
+        group: 1,
+        original: bodyA,
+        normalized: expect.any(String),
+        latencyMs: expect.any(Number),
+      }),
+      expect.objectContaining({
+        endpointId: '1',
+        state: 'completed',
+        httpStatus: 200,
+        group: 2,
+        original: bodyB,
+        normalized: expect.any(String),
+        latencyMs: expect.any(Number),
+      }),
+    ]);
+    expect(
+      (
+        await app.inject({
+          url: `/api/listeners/other/history/${record.id}/diagnostics`,
+          headers: managementHeaders,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          url: '/api/listeners/diagnostics/monitoring',
+          headers: managementHeaders,
+        })
+      ).body,
+    ).not.toContain('normalized');
+
+    const secret = 'unique-upstream-secret';
+    const secretUrl = await startUpstream(() => ({
+      body: `{"jsonrpc":"2.0","id":11,"result":"${secret}"}`,
+    }));
+    const invalidUrl = await startUpstream(
+      () => ({ body: '{"jsonrpc":"2.0","id":12,"result":0}' }),
+      80,
+    );
+    const secretEndpoint: UpstreamEndpoint = {
+      ...endpoint('a', secretUrl),
+      authentication: { type: 'bearer', token: secret },
+    };
+    await saveListener(
+      activeListener('sensitive', [secretEndpoint, endpoint('b', invalidUrl)]),
+    );
+    await rpc('sensitive');
+    await new Promise((resolve) => setImmediate(resolve));
+    const sensitive = repository.getDiagnostics(
+      'sensitive',
+      repository.getHistory('sensitive', 1)[0].id,
+    );
+    expect(JSON.stringify(sensitive)).not.toContain(secret);
+    expect(sensitive?.endpoints[0].responseOmitted).toContain('credentials');
+    expect(sensitive?.endpoints[1]).toMatchObject({
+      state: 'completed',
+      httpStatus: 200,
+      error: expect.stringContaining('invalid JSON-RPC'),
+    });
+    expect(sensitive?.endpoints[1]).toMatchObject({
+      original: '{"jsonrpc":"2.0","id":12,"result":0}',
+      normalized: expect.any(String),
+    });
+    const headerUrl = await startUpstream(() => ({
+      body: '{"jsonrpc":"2.0","id":11,"result":{"Authorization":"some-value"}}',
+    }));
+    await saveListener(
+      activeListener('header', [
+        endpoint('a', headerUrl),
+        endpoint('b', invalidUrl),
+      ]),
+    );
+    await rpc('header');
+    await new Promise((resolve) => setImmediate(resolve));
+    const headerDiagnostics = repository.getDiagnostics(
+      'header',
+      repository.getHistory('header', 1)[0].id,
+    );
+    expect(JSON.stringify(headerDiagnostics)).not.toContain('some-value');
+    expect(headerDiagnostics?.endpoints[0].responseOmitted).toBeDefined();
+  });
+
+  it('persists per-listener diagnostics and retrieves real responses and names through the API', async () => {
+    const bodyA = '{ "jsonrpc":"2.0", "id":11, "result":{"value":1} }';
+    const bodyB = '{"id":11,"jsonrpc":"2.0","result":{"value":2}}';
+    const urls = await Promise.all([
+      startUpstream(() => ({ body: bodyA }), 0),
+      startUpstream(() => ({ body: bodyA }), 10),
+      startUpstream(() => ({ body: bodyB }), 50),
+    ]);
+    const configured = {
+      ...activeListener(
+        'per-listener',
+        urls.map((url, i) => ({
+          ...endpoint(String(i), `${url}?id=endpoint-key`),
+          name: `Provider ${i + 1}`,
+        })),
+      ),
+      quorum: 3,
+      diagnosticResponses: true,
+    };
+    await saveListener(configured);
+    expect((await rpc('per-listener')).json().error.code).toBe(-32001);
+    await new Promise((resolve) => setImmediate(resolve));
+    const monitoring = (
+      await app.inject({
+        url: '/api/listeners/per-listener/monitoring',
+        headers: managementHeaders,
+      })
+    ).json();
+    const record = monitoring.history[0];
+    expect(record.disagreements).toBe(1);
+    expect(monitoring.statistics.disagreements).toBe(1);
+    expect(
+      record.details.groups.map((group: { count: number }) => group.count),
+    ).toEqual([2, 1]);
+    expect(
+      record.details.outcomes.map(
+        (item: { endpointName: string; status: string }) => [
+          item.endpointName,
+          item.status,
+        ],
+      ),
+    ).toEqual([
+      ['Provider 1', 'response'],
+      ['Provider 2', 'response'],
+      ['Provider 3', 'response'],
+    ]);
+    const result = await app.inject({
+      url: `/api/listeners/per-listener/history/${record.id}/diagnostics`,
+      headers: managementHeaders,
+    });
+    expect(result.json().status).toBe('available');
+    const responses = result.json().diagnostics.endpoints;
+    expect(
+      responses.map((item: { original: string }) => item.original),
+    ).toEqual([bodyA, bodyA, bodyB]);
+    expect(
+      responses.map((item: { normalized: string }) =>
+        JSON.parse(item.normalized),
+      ),
+    ).toEqual([JSON.parse(bodyA), JSON.parse(bodyA), JSON.parse(bodyB)]);
+
+    await saveListener({
+      ...activeListener('successful-diagnostics', [endpoint('only', urls[0])]),
+      diagnosticResponses: true,
+    });
+    expect((await rpc('successful-diagnostics')).json()).toEqual(
+      JSON.parse(bodyA),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    const success = repository.getHistory('successful-diagnostics', 1)[0];
+    const successDiagnostics = await app.inject({
+      url: `/api/listeners/successful-diagnostics/history/${success.id}/diagnostics`,
+      headers: managementHeaders,
+    });
+    expect(successDiagnostics.json()).toMatchObject({
+      status: 'available',
+      diagnostics: {
+        endpoints: [{ original: bodyA, normalized: expect.any(String) }],
+      },
+    });
+
+    await saveListener({ ...configured, diagnosticResponses: false });
+    await rpc('per-listener');
+    await new Promise((resolve) => setImmediate(resolve));
+    const disabled = repository.getHistory('per-listener', 1)[0];
+    const disabledDiagnostics = await app.inject({
+      url: `/api/listeners/per-listener/history/${disabled.id}/diagnostics`,
+      headers: managementHeaders,
+    });
+    expect(disabledDiagnostics.json()).toEqual({
+      diagnostics: null,
+      status: 'disabled',
+    });
+  });
+
+  it('retrieves diagnostic payloads from SQLite after a gateway restart', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'quorumgate-diagnostics-'));
+    const databasePath = join(directory, 'gateway.sqlite');
+    const settings = {
+      logLevel: 'silent' as const,
+      managementApi: {
+        bearerToken: 'test-secret-token-12345678901234567890',
+        allowPrivateUpstreams: true,
+      },
+    };
+    const bodies = [
+      '{"jsonrpc":"2.0","id":11,"result":{"height":"0x1"}}',
+      '{"jsonrpc":"2.0","id":11,"result":{"height":"0x2"}}',
+    ];
+    const urls = await Promise.all(
+      bodies.map((body) => startUpstream(() => ({ body }))),
+    );
+    let diskRepository = new GatewayRepository(databasePath);
+    let diskApp = createApp({ repository: diskRepository, config: settings });
+    try {
+      const saved = await diskApp.inject({
+        method: 'POST',
+        url: '/api/listeners',
+        headers: managementHeaders,
+        payload: {
+          ...activeListener(
+            'disk',
+            urls.map((url, index) => endpoint(String(index), url)),
+          ),
+          diagnosticResponses: true,
+        },
+      });
+      expect(saved.statusCode).toBe(200);
+      expect(
+        (
+          await diskApp.inject({
+            method: 'POST',
+            url: '/rpc/disk',
+            headers: { 'content-type': 'application/json' },
+            payload: rpcRequest(),
+          })
+        ).json().error.code,
+      ).toBe(-32001);
+      await diskApp.close();
+      diskRepository.close();
+      diskRepository = new GatewayRepository(databasePath);
+      diskApp = createApp({ repository: diskRepository, config: settings });
+      const history = (
+        await diskApp.inject({
+          url: '/api/listeners/disk/monitoring',
+          headers: managementHeaders,
+        })
+      ).json().history;
+      const result = await diskApp.inject({
+        url: `/api/listeners/disk/history/${history[0].id}/diagnostics`,
+        headers: managementHeaders,
+      });
+      expect(result.json().status).toBe('available');
+      expect(
+        result
+          .json()
+          .diagnostics.endpoints.map(
+            (item: { original: string }) => item.original,
+          ),
+      ).toEqual(bodies);
+      expect(
+        result
+          .json()
+          .diagnostics.endpoints.map((item: { normalized: string }) =>
+            JSON.parse(item.normalized),
+          ),
+      ).toEqual(bodies.map((body) => JSON.parse(body)));
+    } finally {
+      await diskApp.close();
+      diskRepository.close();
+      rmSync(directory, { recursive: true });
+    }
+  });
+
+  it('records HTTP errors, timeouts, undispatched work and oversized response omissions', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        diagnosticResponses: true,
+        maxConcurrentUpstreamRequests: 1,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    const unavailable = await startUpstream(() => ({
+      status: 503,
+      body: 'unavailable',
+    }));
+    const slow = await startUpstream(
+      () => ({ body: '{"jsonrpc":"2.0","id":11,"result":0}' }),
+      300,
+    );
+    await saveListener({
+      ...activeListener('undispatched', [
+        endpoint('a', unavailable),
+        endpoint('b', slow),
+        endpoint('c', slow + '?other'),
+      ]),
+      quorum: 3,
+    });
+    await rpc('undispatched');
+    await new Promise((resolve) => setImmediate(resolve));
+    const outcomes = repository.getDiagnostics(
+      'undispatched',
+      repository.getHistory('undispatched', 1)[0].id,
+    )?.endpoints;
+    expect(outcomes?.[0]).toMatchObject({
+      state: 'completed',
+      httpStatus: 503,
+      latencyMs: expect.any(Number),
+      error: 'Upstream returned HTTP 503',
+    });
+    expect(outcomes?.slice(1).map((item) => item.state)).toEqual([
+      'never-dispatched',
+      'never-dispatched',
+    ]);
+    expect(
+      repository
+        .getHistory('undispatched', 1)[0]
+        .details?.outcomes.map((item) => item.status),
+    ).toEqual(['http-error', 'not-dispatched', 'not-dispatched']);
+
+    const limited = await startUpstream(() => ({
+      status: 429,
+      body: '{"error":"rate limited"}',
+    }));
+    await saveListener(
+      activeListener('rate-limited', [endpoint('a', limited)]),
+    );
+    await rpc('rate-limited');
+    await new Promise((resolve) => setImmediate(resolve));
+    const limitedRecord = repository.getHistory('rate-limited', 1)[0];
+    expect(limitedRecord.details?.outcomes[0].status).toBe('rate-limited');
+    expect(
+      repository.getDiagnostics('rate-limited', limitedRecord.id)?.endpoints[0]
+        .original,
+    ).toBe('{"error":"rate limited"}');
+
+    await saveListener({
+      ...activeListener('timeout-diagnostic', [endpoint('a', slow)]),
+      timeoutMs: 100,
+    });
+    await rpc('timeout-diagnostic');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(
+      repository.getDiagnostics(
+        'timeout-diagnostic',
+        repository.getHistory('timeout-diagnostic', 1)[0].id,
+      )?.endpoints[0],
+    ).toMatchObject({
+      state: 'timed-out',
+      latencyMs: expect.any(Number),
+      error: expect.stringContaining('timed out'),
+    });
+
+    const huge = await startUpstream(() => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 11,
+        result: 'x'.repeat(140000),
+      }),
+    }));
+    const invalid = await startUpstream(() => ({
+      body: '{"jsonrpc":"2.0","id":12,"result":0}',
+    }));
+    await saveListener(
+      activeListener('large-diagnostic', [
+        endpoint('a', huge),
+        endpoint('b', invalid),
+      ]),
+    );
+    await rpc('large-diagnostic');
+    await new Promise((resolve) => setImmediate(resolve));
+    const diagnostic = repository.getDiagnostics(
+      'large-diagnostic',
+      repository.getHistory('large-diagnostic', 1)[0].id,
+    );
+    expect(Buffer.byteLength(JSON.stringify(diagnostic))).toBeLessThanOrEqual(
+      128 * 1024,
+    );
+    expect(diagnostic?.endpoints[0].responseOmitted).toContain('storage limit');
+    expect(diagnostic?.endpoints[0].original).toBeUndefined();
+  });
+
+  it('distinguishes cancelled in-flight endpoints from work never dispatched', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        diagnosticResponses: true,
+        maxConcurrentUpstreamRequests: 3,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    const invalid = await startUpstream(
+      () => ({ body: '{"jsonrpc":"2.0","id":12,"result":0}' }),
+      80,
+    );
+    const slow1 = await startUpstream(
+      () => ({ body: '{"jsonrpc":"2.0","id":11,"result":0}' }),
+      500,
+    );
+    const slow2 = await startUpstream(
+      () => ({ body: '{"jsonrpc":"2.0","id":11,"result":0}' }),
+      500,
+    );
+    await saveListener({
+      ...activeListener('cancelled-diagnostic', [
+        endpoint('a', invalid),
+        endpoint('b', slow1),
+        endpoint('c', slow2),
+      ]),
+      quorum: 3,
+    });
+    await rpc('cancelled-diagnostic');
+    await new Promise((resolve) => setImmediate(resolve));
+    const endpoints = repository.getDiagnostics(
+      'cancelled-diagnostic',
+      repository.getHistory('cancelled-diagnostic', 1)[0].id,
+    )?.endpoints;
+    expect(endpoints?.map((item) => item.state)).toEqual([
+      'completed',
+      'cancelled',
+      'cancelled',
+    ]);
+    expect(endpoints?.[1].latencyMs).toEqual(expect.any(Number));
+  });
+
+  it('counts equal endpoints into multiple groups and selects stable original bytes regardless of arrival order', async () => {
+    const bodyA = '{ "result": {"b":2,"a":1}, "id":11, "jsonrpc":"2.0" }\n';
+    const bodies = [
+      bodyA,
+      '{"jsonrpc":"2.0","id":11,"result":{"a":1,"b":2}}',
+      '{"id":11,"result":{"b":2,"a":1},"jsonrpc":"2.0"}',
+      '{"jsonrpc":"2.0","id":11,"result":{"a":1,"b":3}}',
+      '{"id":11,"jsonrpc":"2.0","result":{"b":3,"a":1}}',
+    ];
+    const urls = await Promise.all(
+      bodies.map((body, index) =>
+        startUpstream(() => ({ body }), index === 0 ? 80 : 0),
+      ),
+    );
+    const endpoints = urls.map((url, index) =>
+      endpoint(String.fromCharCode(97 + index), url),
+    );
+    await saveListener({ ...activeListener('majority', endpoints), quorum: 3 });
+    expect((await rpc('majority')).body).toBe(bodyA);
+    await new Promise((resolve) => setImmediate(resolve));
+    const record = repository.getHistory('majority', 1)[0];
+    expect(record).toMatchObject({
+      success: true,
+      agreeingProviders: 3,
+      totalProviders: 5,
+      disagreements: 2,
+      details: {
+        agreedResponse: bodyA,
+        groups: [
+          { endpointIds: ['a', 'b', 'c'], count: 3 },
+          { endpointIds: ['d', 'e'], count: 2 },
+        ],
+        outcomes: [
+          { endpointId: 'a', endpointName: 'a', status: 'matching' },
+          { endpointId: 'b', status: 'matching' },
+          { endpointId: 'c', status: 'matching' },
+          { endpointId: 'd', status: 'disagreeing' },
+          { endpointId: 'e', status: 'disagreeing' },
+        ],
+      },
+    });
+    const monitoring = await app.inject({
+      url: '/api/listeners/majority/monitoring',
+      headers: managementHeaders,
+    });
+    expect(monitoring.json().history[0].details.agreedResponse).toBe(bodyA);
+    await saveListener({ ...activeListener('majority', endpoints), quorum: 4 });
+    expect((await rpc('majority')).json().error.data.groups).toEqual([2, 2]);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(repository.getHistory('majority', 1)[0].details).not.toHaveProperty(
+      'agreedResponse',
+    );
+    expect(
+      repository
+        .getHistory('majority', 1)[0]
+        .details?.outcomes.map((outcome) => outcome.status),
+    ).toContain('cancelled');
+    const four = await startUpstream(() => ({ body: bodies[1] }));
+    await saveListener({
+      ...activeListener('majority', [
+        ...endpoints.slice(0, 3),
+        endpoint('d', four),
+        endpoints[4],
+      ]),
+      quorum: 4,
+    });
+    expect((await rpc('majority')).body).toBe(bodyA);
+  });
+
+  it('waits for lower-ID potential winners after quorum before selecting the original', async () => {
+    const firstBody = '{ "id":11, "result":"same", "jsonrpc":"2.0" }\n';
+    const otherBody = '{"jsonrpc":"2.0","id":11,"result":"same"}';
+    const urls = await Promise.all(
+      [0, 1, 2, 3, 4].map((index) => {
+        let delayMs = 0;
+
+        if (index === 0) {
+          delayMs = 80;
+        } else if (index === 4) {
+          delayMs = 800;
+        }
+
+        return startUpstream(
+          () => ({ body: index === 0 ? firstBody : otherBody }),
+          delayMs,
+        );
+      }),
+    );
+    await saveListener({
+      ...activeListener(
+        'ordered',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+    });
+    const start = Date.now();
+    expect((await rpc('ordered')).body).toBe(firstBody);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(60);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(
+      repository
+        .getHistory('ordered', 1)[0]
+        .details?.outcomes.find((item) => item.endpointId === '4')?.status,
+    ).toBe('cancelled');
+  });
+
+  it('rejects duplicate keys in requests and upstream responses', async () => {
+    let calls = 0;
+    const url = await startUpstream(() => {
+      calls++;
+      return { body: '{"jsonrpc":"2.0","id":11,"result":"a","result":"b"}' };
+    });
+    await saveListener(
+      activeListener('strict-duplicates', [endpoint('a', url)]),
+    );
+    const invoke = (payload: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/rpc/strict-duplicates',
+        headers: { 'content-type': 'application/json' },
+        payload,
+      });
+    expect(
+      (
+        await invoke(
+          '{"jsonrpc":"2.0","id":11,"method":"eth_chainId","method":"eth_chainId"}',
+        )
+      ).json().error.code,
+    ).toBe(-32700);
+    expect(
+      (
+        await invoke(
+          '[{"jsonrpc":"2.0","id":11,"method":"eth_chainId","method":"eth_chainId"}]',
+        )
+      ).json()[0].error.code,
+    ).toBe(-32600);
+    expect(calls).toBe(0);
+    expect((await invoke(rpcRequest())).json().error.code).toBe(-32001);
+    expect(calls).toBe(1);
+  });
+
+  it('keeps the configured threshold with malformed, unavailable and timed-out responses', async () => {
+    const good = await Promise.all(
+      [0, 1].map(() =>
+        startUpstream(() => ({
+          body: '{"jsonrpc":"2.0","id":11,"result":"0x38"}',
+        })),
+      ),
+    );
+    const malformed = await startUpstream(() => ({
+      body: '{"jsonrpc":"2.0","id":11,"result":9007199254740991.1}',
+    }));
+    const unavailable = await startUpstream(() => ({
+      status: 503,
+      body: 'unavailable',
+    }));
+    const timeout = await startUpstream(
+      () => ({ body: '{"jsonrpc":"2.0","id":11,"result":"0x38"}' }),
+      300,
+    );
+    await saveListener({
+      ...activeListener(
+        'failures',
+        [good[0], good[1], malformed, unavailable, timeout].map((url, index) =>
+          endpoint(String(index), url),
+        ),
+      ),
+      quorum: 3,
+      timeoutMs: 100,
+    });
+    const failure = await rpc('failures');
+    expect(failure.json().error.data).toMatchObject({
+      required: 3,
+      agreeing: 2,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(
+      repository
+        .getHistory('failures', 1)[0]
+        .details?.outcomes.map((item) => item.status),
+    ).toEqual(['response', 'response', 'invalid', 'http-error', 'timed-out']);
+  });
+
+  it('rejects invalid migrated active configurations at runtime while allowing correction', async () => {
+    const legacy = {
+      ...activeListener('legacy', [
+        endpoint('a', 'http://localhost:9001'),
+        endpoint('b', 'http://localhost:9002'),
+      ]),
+      blockchain: 'bsc' as const,
+      quorum: 1,
+    };
+    repository.saveListeners([legacy]);
+    const migratedApp = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    try {
+      const list = await migratedApp.inject({
+        url: '/api/listeners',
+        headers: managementHeaders,
+      });
+      expect(list.json()[0]).toMatchObject({
+        enabled: true,
+        quorum: 1,
+        quorumValid: false,
+      });
+      const result = await migratedApp.inject({
+        method: 'POST',
+        url: '/rpc/legacy',
+        headers: { 'content-type': 'application/json' },
+        payload: rpcRequest(),
+      });
+      expect(result.json().error).toMatchObject({
+        code: -32001,
+        message: 'Invalid quorum configuration',
+      });
+      const fixed = await migratedApp.inject({
+        method: 'PUT',
+        url: '/api/listeners/legacy',
+        headers: managementHeaders,
+        payload: { ...legacy, quorum: 2 },
+      });
+      expect(fixed.statusCode).toBe(200);
+      expect(fixed.json()[0].quorumValid).toBe(true);
+    } finally {
+      await migratedApp.close();
+    }
+  });
+
+  it('imports legacy roles explicitly, preserves matching credentials and rejects invalid imports', async () => {
+    const old = {
+      ...activeListener('imported', [endpoint('a', 'https://a.example')]),
+      endpoints: [
+        {
+          ...endpoint('a', 'https://a.example'),
+          authentication: { type: 'bearer', token: 'secret' },
+        },
+      ],
+    };
+    await saveListener(old);
+    const legacy = {
+      ...old,
+      endpoints: [
+        {
+          ...endpoint('a', 'https://a.example'),
+          role: 'primary',
+          authenticationConfigured: true,
+        },
+      ],
+    };
+    const imported = await app.inject({
+      method: 'POST',
+      url: '/api/listeners/import',
+      headers: managementHeaders,
+      payload: { version: 1, listeners: [legacy] },
+    });
+    expect(imported.statusCode).toBe(200);
+    expect(repository.listListeners()[0].endpoints[0]).toMatchObject({
+      authentication: { type: 'bearer', token: 'secret' },
+    });
+    expect(repository.listListeners()[0].endpoints[0]).not.toHaveProperty(
+      'role',
+    );
+    const invalid = {
+      ...legacy,
+      quorum: 1,
+      endpoints: [
+        legacy.endpoints[0],
+        { ...endpoint('b', 'https://b.example'), role: 'validator' },
+      ],
+    };
+    const rejected = await app.inject({
+      method: 'POST',
+      url: '/api/listeners/import',
+      headers: managementHeaders,
+      payload: { version: 1, listeners: [invalid] },
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json().error).toContain('strict majority');
+    const missing = await app.inject({
+      method: 'POST',
+      url: '/api/listeners/import',
+      headers: managementHeaders,
+      payload: {
+        version: 1,
+        listeners: [{ ...legacy, id: 'new', slug: 'new' }],
+      },
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error).toContain('Credentials');
+  });
+
+  it('limits concurrent upstreams, forwards identical request bytes, and cancels unnecessary work after quorum', async () => {
+    let active = 0;
+    let maximum = 0;
+    const seen: string[] = [];
+    const started: number[] = [];
+    const urls = await Promise.all(
+      [0, 1, 2, 3, 4].map((index) =>
+        startUpstream(
+          (_request, _headers, body) => {
+            started.push(index);
+            seen.push(body);
+            return { body: '{"jsonrpc":"2.0","id":11,"result":"ok"}' };
+          },
+          index < 3 ? 25 : 800,
+          (event) => {
+            active += event === 'start' ? 1 : -1;
+            maximum = Math.max(maximum, active);
+          },
+        ),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'bounded',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+    });
+    const limited = limitedApp(2);
+    try {
+      const requestBody =
+        '{ "method":"eth_chainId", "jsonrpc":"2.0", "id":11 }';
+      const start = Date.now();
+      const response = await limited.inject({
+        method: 'POST',
+        url: '/rpc/bounded',
+        headers: { 'content-type': 'application/json' },
+        payload: requestBody,
+      });
+      expect(response.json().result).toBe('ok');
+      expect(Date.now() - start).toBeLessThan(600);
+      expect(maximum).toBeLessThanOrEqual(2);
+      expect(started).toContain(2);
+      expect(started).not.toContain(4);
+      expect(seen.every((body) => body === requestBody)).toBe(true);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(
+        repository
+          .getHistory('bounded', 1)[0]
+          .details?.outcomes.map((outcome) => outcome.status),
+      ).toContain('cancelled');
+      expect(
+        (
+          await limited.inject({
+            method: 'POST',
+            url: '/rpc/bounded',
+            headers: { 'content-type': 'application/json' },
+            payload: requestBody,
+          })
+        ).json().result,
+      ).toBe('ok');
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('uses one deadline for queued and active endpoints and fails early when quorum becomes impossible', async () => {
+    const slow = await Promise.all(
+      [0, 1, 2, 3, 4].map(() =>
+        startUpstream(
+          () => ({ body: '{"jsonrpc":"2.0","id":11,"result":"ok"}' }),
+          70,
+        ),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'deadline',
+        slow.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 3,
+      timeoutMs: 120,
+    });
+    const calls: number[] = [];
+    const conflict = await Promise.all(
+      [0, 1, 2, 3, 4].map((index) =>
+        startUpstream(
+          () => {
+            calls.push(index);
+            return { body: `{"jsonrpc":"2.0","id":11,"result":"${index}"}` };
+          },
+          index < 3 ? 10 : 800,
+        ),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'impossible',
+        conflict.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 4,
+    });
+    const limited = limitedApp(1);
+    try {
+      const start = Date.now();
+      const result = await limited.inject({
+        method: 'POST',
+        url: '/rpc/deadline',
+        headers: { 'content-type': 'application/json' },
+        payload: rpcRequest(),
+      });
+      expect(result.json().error.code).toBe(-32001);
+      expect(result.json().error.data.required).toBe(3);
+      expect(Date.now() - start).toBeLessThan(350);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(
+        repository.getHistory('deadline', 1)[0].timedOutProviders,
+      ).toBeGreaterThan(0);
+      const failureStart = Date.now();
+      expect(
+        (
+          await limited.inject({
+            method: 'POST',
+            url: '/rpc/impossible',
+            headers: { 'content-type': 'application/json' },
+            payload: rpcRequest(),
+          })
+        ).json().error.code,
+      ).toBe(-32001);
+      expect(Date.now() - failureStart).toBeLessThan(600);
+      expect(calls).toEqual([0, 1, 2]);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('schedules concurrent verification requests fairly under the global limit', async () => {
+    const calls: number[] = [];
+    const urls = await Promise.all(
+      [0, 1, 2, 3, 4].map(() =>
+        startUpstream((request) => {
+          const id = (request as { id: number }).id;
+          calls.push(id);
+          return { body: JSON.stringify({ jsonrpc: '2.0', id, result: 'ok' }) };
+        }, 40),
+      ),
+    );
+    await saveListener({
+      ...activeListener(
+        'fair',
+        urls.map((url, index) => endpoint(String(index), url)),
+      ),
+      quorum: 5,
+    });
+    const limited = limitedApp(2);
+    const invoke = (id: number) =>
+      limited.inject({
+        method: 'POST',
+        url: '/rpc/fair',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', id }),
+      });
+    try {
+      const first = invoke(1);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const second = invoke(2);
+      const [one, two] = await Promise.all([first, second]);
+      expect(one.json().result).toBe('ok');
+      expect(two.json().result).toBe('ok');
+      expect(calls.slice(0, 4)).toContain(2);
+      expect(calls.filter((id) => id === 1)).toHaveLength(5);
+      expect(calls.filter((id) => id === 2)).toHaveLength(5);
+      const metrics = (
+        await limited.inject({
+          url: '/api/metrics',
+          headers: managementHeaders,
+        })
+      ).json().upstream;
+      expect(metrics).toMatchObject({
+        active: 0,
+        queued: 0,
+        limit: 2,
+        queueLimit: 8,
+        queueRejected: 0,
+      });
+      expect(metrics.queueWaitCount).toBeGreaterThan(0);
+      expect(metrics.queueWaitAverageMs).toBeGreaterThan(0);
+      expect(metrics.queueWaitMaxMs).toBeGreaterThanOrEqual(
+        metrics.queueWaitAverageMs,
+      );
+      expect(metrics.utilization).toBeGreaterThan(0);
+      expect(metrics.utilization).toBeLessThanOrEqual(1);
+    } finally {
+      await limited.close();
+    }
   });
 
   it('does not count timed-out providers toward quorum', async () => {
@@ -239,8 +1799,8 @@ describe('QuorumGate gateway', () => {
     );
     await saveListener({
       ...activeListener('timeouts', [
-        endpoint('p', primary, 'primary'),
-        endpoint('v', validator, 'validator'),
+        endpoint('p', primary),
+        endpoint('v', validator),
       ]),
       timeoutMs: 100,
     });
@@ -250,9 +1810,14 @@ describe('QuorumGate gateway', () => {
     const history = repository.getHistory('timeouts', 10);
     expect(history[0]).toMatchObject({
       success: false,
-      timedOutProviders: 2,
       agreeingProviders: 0,
     });
+    expect(history[0].timedOutProviders).toBeGreaterThanOrEqual(1);
+    expect(
+      history[0].details?.outcomes.every(
+        (item) => item.status === 'timed-out' || item.status === 'cancelled',
+      ),
+    ).toBe(true);
   });
 
   it('rejects unsupported methods without contacting any upstream', async () => {
@@ -261,9 +1826,7 @@ describe('QuorumGate gateway', () => {
       calls++;
       return { body: '{"jsonrpc":"2.0","id":11,"result":"0x38"}' };
     });
-    await saveListener(
-      activeListener('readonly', [endpoint('p', server, 'primary')]),
-    );
+    await saveListener(activeListener('readonly', [endpoint('p', server)]));
     const response = await app.inject({
       method: 'POST',
       url: '/rpc/readonly',
@@ -283,8 +1846,8 @@ describe('QuorumGate gateway', () => {
     const two = await startUpstream(() => ({
       body: '{"jsonrpc":"2.0","id":11,"result":"0x61"}',
     }));
-    await saveListener(activeListener('one', [endpoint('p1', one, 'primary')]));
-    await saveListener(activeListener('two', [endpoint('p2', two, 'primary')]));
+    await saveListener(activeListener('one', [endpoint('p1', one)]));
+    await saveListener(activeListener('two', [endpoint('p2', two)]));
     const first = await app.inject({
       method: 'POST',
       url: '/rpc/one',
@@ -318,8 +1881,8 @@ describe('QuorumGate gateway', () => {
     }));
     await saveListener(
       activeListener('snapshot', [
-        endpoint('p', primary, 'primary'),
-        endpoint('v', oldValidator, 'validator'),
+        endpoint('p', primary),
+        endpoint('v', oldValidator),
       ]),
     );
 
@@ -327,8 +1890,8 @@ describe('QuorumGate gateway', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     await saveListener(
       activeListener('snapshot', [
-        endpoint('p', primary, 'primary'),
-        endpoint('v', newValidator, 'validator'),
+        endpoint('p', primary),
+        endpoint('v', newValidator),
       ]),
     );
     expect((await request).json().result).toBe('0x38');
@@ -348,7 +1911,7 @@ describe('QuorumGate gateway', () => {
       payload: {
         ...activeListener('secret-listener', [
           {
-            ...endpoint('p', upstream, 'primary'),
+            ...endpoint('p', upstream),
             authentication: { type: 'bearer', token: 'upstream-secret' },
           } as UpstreamEndpoint,
         ]),
@@ -382,6 +1945,113 @@ describe('QuorumGate gateway', () => {
     expect(exported.body).toContain('"authenticationConfigured":true');
   });
 
+  describe('early termination accounting', () => {
+    const reply = (result: string) => ({
+      body: `{"jsonrpc":"2.0","id":11,"result":"${result}"}`,
+    });
+
+    async function verify(
+      slug: string,
+      votes: string[],
+      delays: number[],
+      limit: number,
+      quorum = 3,
+      timeoutMs = 2000,
+    ) {
+      const urls = await Promise.all(
+        votes.map((vote, index) =>
+          startUpstream(() => reply(vote), delays[index]),
+        ),
+      );
+      await saveListener({
+        ...activeListener(
+          slug,
+          urls.map((url, index) => endpoint(`e${index}`, url)),
+        ),
+        quorum,
+        timeoutMs,
+      });
+      const limited = limitedApp(limit);
+      try {
+        const response = await limited.inject({
+          method: 'POST',
+          url: `/rpc/${slug}`,
+          headers: { 'content-type': 'application/json' },
+          payload: rpcRequest(),
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+        const statuses = repository
+          .getHistory(slug, 1)[0]
+          .details?.outcomes.map((outcome) => outcome.status);
+        return { body: response.json(), statuses };
+      } finally {
+        await limited.close();
+      }
+    }
+
+    // Arrival orders for {X,X,Y,?,?}: the two agreeing endpoints and the
+    // disagreeing one reply first in every permutation.
+    const orders: Array<[string, number[]]> = [
+      ['agreeing pair, then outlier', [20, 60, 100, 600, 600]],
+      ['outlier between the pair', [20, 100, 60, 600, 600]],
+      ['outlier first', [100, 140, 20, 600, 600]],
+      ['outlier first by id order reversed', [140, 100, 20, 600, 600]],
+    ];
+
+    for (const limit of [8, 3]) {
+      for (const [label, delays] of orders) {
+        it(`does not fail quorum 3/5 after 2+1 split while 2 votes remain (${label}, limit ${limit})`, async () => {
+          const { body, statuses } = await verify(
+            `split-${limit}-${label.replace(/\W+/g, '-')}`,
+            ['X', 'X', 'Y', 'X', 'X'],
+            delays,
+            limit,
+          );
+          expect(body.result).toBe('X');
+          expect(statuses).not.toContain('cancelled-before-decision');
+          expect(statuses?.filter((s) => s === 'matching')).toHaveLength(3);
+        });
+      }
+    }
+
+    it('keeps waiting when a remaining endpoint could still complete a different group', async () => {
+      const { body } = await verify(
+        'split-flip',
+        ['X', 'Y', 'Y', 'X', 'X'],
+        [20, 60, 100, 300, 400],
+        8,
+      );
+      expect(body.result).toBe('X');
+    });
+
+    it('fails early only when the largest group plus remaining votes cannot reach quorum', async () => {
+      const { body, statuses } = await verify(
+        'impossible',
+        ['X', 'Y', 'Z', 'W', 'X'],
+        [20, 40, 60, 80, 700],
+        8,
+      );
+      expect(body.error.code).toBe(-32001);
+      expect(statuses).toEqual([
+        'response',
+        'response',
+        'response',
+        'response',
+        'cancelled',
+      ]);
+    });
+
+    it('counts queued endpoints as remaining votes', async () => {
+      const { body } = await verify(
+        'queued',
+        ['X', 'X', 'Y', 'X', 'X'],
+        [20, 20, 20, 20, 20],
+        2,
+      );
+      expect(body.result).toBe('X');
+    });
+  });
+
   async function createListener(value: unknown) {
     return app.inject({
       method: 'POST',
@@ -391,7 +2061,11 @@ describe('QuorumGate gateway', () => {
     });
   }
 
-  async function saveListener(listener: ReturnType<typeof activeListener>) {
+  async function saveListener(
+    listener: ReturnType<typeof activeListener> & {
+      diagnosticResponses?: boolean;
+    },
+  ) {
     const response = await app.inject({
       method: 'POST',
       url: '/api/listeners',
@@ -422,13 +2096,16 @@ describe('QuorumGate gateway', () => {
   async function startUpstream(
     respond: UpstreamReply,
     delayMs = 0,
+    onEvent?: (event: 'start' | 'close') => void,
   ): Promise<string> {
     const server = createServer((request, response) => {
       const chunks: Buffer[] = [];
       request.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
       request.on('end', () => {
         const body = Buffer.concat(chunks).toString('utf8');
-        const result = respond(JSON.parse(body), request.headers);
+        onEvent?.('start');
+        response.once('close', () => onEvent?.('close'));
+        const result = respond(JSON.parse(body), request.headers, body);
         setTimeout(() => {
           response.statusCode = result.status ?? 200;
           response.setHeader('content-type', 'application/json');
@@ -441,9 +2118,24 @@ describe('QuorumGate gateway', () => {
       server.listen(0, '127.0.0.1', resolve),
     );
     const address = server.address();
-    if (!address || typeof address === 'string')
+    if (!address || typeof address === 'string') {
       throw new Error('No test port');
+    }
     return `http://127.0.0.1:${address.port}/rpc`;
+  }
+
+  function limitedApp(limit: number) {
+    return createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        maxConcurrentUpstreamRequests: limit,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
   }
 });
 
@@ -456,8 +2148,8 @@ function rpcRequest(): string {
   return '{"jsonrpc":"2.0","method":"eth_chainId","id":11}';
 }
 
-function endpoint(id: string, url: string, role: 'primary' | 'validator') {
-  return { id, name: id, url, enabled: true, role };
+function endpoint(id: string, url: string) {
+  return { id, name: id, url, enabled: true };
 }
 
 function activeListener(

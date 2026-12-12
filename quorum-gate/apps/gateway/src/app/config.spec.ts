@@ -12,6 +12,10 @@ describe('application configuration', () => {
       const config = loadConfig(file);
       expect(config.host).toBe('localhost');
       expect(config.port).toBe(8080);
+      expect(config.maxBatchSize).toBe(100);
+      expect(config.diagnosticResponses).toBe(false);
+      expect(config.diagnosticRetentionDays).toBe(7);
+      expect(config.diagnosticMaxRecords).toBe(100);
       expect(config.databasePath).toBe(join(directory, 'state.sqlite'));
     } finally {
       rmSync(directory, { recursive: true });
@@ -32,6 +36,21 @@ describe('application configuration', () => {
       );
       writeFileSync(file, '{"unexpected":true}');
       expect(() => loadConfig(file)).toThrow('unknown setting');
+      writeFileSync(file, '{"diagnosticResponses":"true"}');
+      expect(() => loadConfig(file)).toThrow(
+        'diagnosticResponses must be a boolean',
+      );
+      writeFileSync(
+        file,
+        '{"diagnosticRetentionDays":0,"diagnosticMaxRecords":0}',
+      );
+      expect(() => loadConfig(file)).toThrow(
+        'diagnosticRetentionDays must be a positive safe integer',
+      );
+      writeFileSync(file, '{"maxBatchSize":0}');
+      expect(() => loadConfig(file)).toThrow(
+        'maxBatchSize must be a positive safe integer',
+      );
       writeFileSync(file, '{"port":1,}');
       expect(() => loadConfig(file)).toThrow(/Unable to load configuration/);
     } finally {
