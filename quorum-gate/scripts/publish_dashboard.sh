@@ -1,10 +1,12 @@
+./build-dashboard.sh
+
 npx nx package dashboard
 #!/usr/bin/env bash
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-cd "$ROOT_DIR/dist/apps/dashboard/"
+cd "$ROOT_DIR/../dist/apps/dashboard/"
 
 VERSION=$(node -p "require('./package.json').version")
 
