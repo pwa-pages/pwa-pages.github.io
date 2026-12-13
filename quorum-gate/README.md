@@ -380,6 +380,44 @@ npx nx run-many -t build -p gateway dashboard --parallel=1
 NODE_ENV=production node dist/apps/gateway/main.js --config ./quorumgate.json
 ```
 
+## npm packages
+
+The gateway and dashboard can also be distributed and run independently as
+`@pebblerye/quorum-gate` and `@pebblerye/quorum-gate-dashboard`. Build both
+publishable directories from the workspace:
+
+```sh
+npm ci
+npm run build:packages
+npm pack --dry-run ./dist/apps/gateway
+npm pack --dry-run ./dist/apps/dashboard
+npm publish ./dist/apps/gateway --access public
+npm publish ./dist/apps/dashboard --access public
+```
+
+Publishing requires access to the `@pebblerye` npm scope. Bump the versions in
+the two application package manifests before publishing a new release. These
+packages contain built output; do not publish the source directories directly.
+
+After installing the packages, run their commands in separate terminals:
+
+```sh
+npm install -g @pebblerye/quorum-gate @pebblerye/quorum-gate-dashboard
+export QUORUMGATE_API_TOKEN="<a high-entropy token of at least 32 characters>"
+quorum-gate --config ./quorumgate.json
+quorum-gate-dashboard
+```
+
+The gateway can also start without `--config`, using `./quorumgate.json` if
+present or its defaults otherwise. The standalone dashboard listens on
+`127.0.0.1:4200` and proxies `/api` to `http://localhost:8080`. Override these
+with `QUORUMGATE_DASHBOARD_HOST`, `QUORUMGATE_DASHBOARD_PORT`, and
+`QUORUMGATE_GATEWAY_URL` (an HTTP(S) origin), respectively. The dashboard
+does not provide TLS or its own authentication; protect it and the gateway
+with appropriate network controls and a TLS terminator when exposed remotely.
+The standalone gateway does not require the dashboard package and serves only
+its API when the workspace-built dashboard assets are absent.
+
 For an isolated synthetic large-block verification benchmark, run:
 
 ```sh

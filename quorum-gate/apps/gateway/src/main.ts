@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+
 import { createApp } from './app/app';
 import { configPathFromArgs, loadConfig } from './app/config';
 
@@ -7,12 +9,16 @@ const startupStartedAt = performance.now();
 const configStartedAt = performance.now();
 const config = loadConfig(configPathFromArgs(process.argv.slice(2)));
 const configDurationMs = performance.now() - configStartedAt;
+const builtDashboardPath = resolve(__dirname, '../dashboard/browser');
 const dashboardPath =
-  process.env.NODE_ENV === 'production'
-    ? resolve(__dirname, '../dashboard/browser')
+  process.env.NODE_ENV === 'production' && existsSync(builtDashboardPath)
+    ? builtDashboardPath
     : undefined;
 const appStartedAt = performance.now();
 const server = createApp({ dashboardPath, config });
+if (process.env.NODE_ENV === 'production' && !dashboardPath) {
+  server.log.warn('Dashboard assets not found; serving the gateway API only');
+}
 const appInitializationDurationMs = performance.now() - appStartedAt;
 
 server

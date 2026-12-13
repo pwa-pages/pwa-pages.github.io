@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "license": "MIT",
   "private": true,
-  "scripts": {},
+  "scripts": {
+    "build:packages": "nx build gateway && nx build dashboard && node scripts/prepare-packages.cjs",
+    "test:package-runtime": "node --test scripts/package-runtime.test.cjs"
+  },
   "dependencies": {
     "@angular/common": "22.1.8",
     "@angular/compiler": "22.1.8",

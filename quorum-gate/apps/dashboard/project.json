@@ -4,15 +4,34 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "apps/dashboard/src",
-  "tags": ["scope:dashboard"],
+  "tags": [
+    "scope:dashboard"
+  ],
   "targets": {
+    "package": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "options": {
+        "commands": [
+          "cp apps/dashboard/package.json dist/apps/dashboard/package.json",
+          "cp apps/dashboard/server.cjs dist/apps/dashboard/server.cjs"
+        ],
+        "parallel": false
+      }
+    },
     "build": {
       "executor": "@angular/build:application",
-      "outputs": ["{options.outputPath}"],
+      "outputs": [
+        "{options.outputPath}"
+      ],
       "options": {
         "outputPath": "dist/apps/dashboard",
         "browser": "apps/dashboard/src/main.ts",
-        "polyfills": ["zone.js"],
+        "polyfills": [
+          "zone.js"
+        ],
         "tsConfig": "apps/dashboard/tsconfig.app.json",
         "inlineStyleLanguage": "scss",
         "assets": [
@@ -21,7 +40,9 @@
             "input": "apps/dashboard/public"
           }
         ],
-        "styles": ["apps/dashboard/src/styles.scss"]
+        "styles": [
+          "apps/dashboard/src/styles.scss"
+        ]
       },
       "configurations": {
         "production": {
@@ -75,7 +96,9 @@
     },
     "test": {
       "executor": "@nx/jest:jest",
-      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "outputs": [
+        "{workspaceRoot}/coverage/{projectRoot}"
+      ],
       "options": {
         "jestConfig": "apps/dashboard/jest.config.cts",
         "tsConfig": "apps/dashboard/tsconfig.spec.json"

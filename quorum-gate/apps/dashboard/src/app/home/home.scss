@@ -134,7 +134,6 @@ textarea {
   padding: 20px 24px 32px;
 }
 
-.topbar,
 .section-heading,
 .actions,
 .form-actions,
@@ -142,19 +141,6 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.topbar {
-  justify-content: space-between;
-  min-height: 64px;
-  padding: 10px 24px;
-  border-bottom: 1px solid $border;
-  background: $surface;
-}
-
-.workspace-title {
-  color: $muted;
-  font-weight: 600;
 }
 
 h1,
@@ -712,16 +698,9 @@ code {
     padding: 16px 12px 24px;
   }
 
-  .topbar,
   .section-heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .topbar {
-    gap: 10px;
-    min-height: 0;
-    padding: 12px;
   }
 
   .sidebar-auth {

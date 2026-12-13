@@ -29,8 +29,6 @@ export class Playground implements OnInit {
   statusMessage = '';
   referenceHeightOffset = 300;
   readonly expandedTestCases = new Set<string>();
-  productionSupportFilter = 'all';
-  productionTestFilter = 'all';
 
   ngOnInit(): void {
     this.api.listeners().subscribe({
@@ -176,6 +174,7 @@ export class Playground implements OnInit {
             testCases: PlaygroundTestCase[];
           };
           this.session.discovery.set(response.discovery);
+          this.referenceHeightOverride = response.discovery.referenceHeight;
           this.session.testCases.set(
             response.testCases.map((testCase: PlaygroundTestCase) => ({
               ...testCase,
@@ -550,23 +549,9 @@ export class Playground implements OnInit {
   visibleTestCases(): PlaygroundTestCase[] {
     const search = this.session.search().toLowerCase();
     return this.session.testCases().filter((testCase) => {
-      const matchesSearch =
-        !search ||
-        `${testCase.method} ${testCase.name}`.toLowerCase().includes(search);
-      const result = this.latest(testCase.id);
-      const remainingOnly = this.session.showRemainingDifferencesOnly();
-      const supportMatches =
-        this.productionSupportFilter === 'all' ||
-        this.productionSupportStatus(testCase) === this.productionSupportFilter;
-      const testMatches =
-        this.productionTestFilter === 'all' ||
-        this.productionStatus(testCase.id) === this.productionTestFilter;
       return (
-        matchesSearch &&
-        supportMatches &&
-        testMatches &&
-        (!remainingOnly ||
-          (result?.normalizedDifferences.differences.length ?? 0) > 0)
+        !search ||
+        `${testCase.method} ${testCase.name}`.toLowerCase().includes(search)
       );
     });
   }

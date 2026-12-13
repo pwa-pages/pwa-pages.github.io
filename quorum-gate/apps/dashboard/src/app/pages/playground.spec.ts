@@ -9,7 +9,7 @@ import type {
 import { Playground } from './playground';
 
 describe('playground discovery controls', () => {
-  it('explains discovery and generates requests for the selected listener', () => {
+  it('explains discovery and generates requests for the selected listener', async () => {
     const discover = jest.fn(() =>
       of({ discovery: { referenceHeight: 123 }, testCases: [] }),
     );
@@ -86,6 +86,8 @@ describe('playground discovery controls', () => {
     fixture.detectChanges();
     button.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(discover).toHaveBeenCalledWith({
       listenerId: 'one',
@@ -94,11 +96,16 @@ describe('playground discovery controls', () => {
     expect(element.querySelector('.reference-hash')?.textContent).toContain(
       'Block 123',
     );
+    expect(
+      element.querySelector<HTMLInputElement>(
+        '.reference-control input[type="number"]',
+      )?.value,
+    ).toBe('123');
   });
 });
 
 describe('playground consensus evaluation', () => {
-  it('changes and exports the decision without executing RPCs or hiding differences', () => {
+  it('changes and exports the decision without executing RPCs', () => {
     const execute = jest.fn();
     const testCase: PlaygroundTestCase = {
       id: 'height',
@@ -153,9 +160,23 @@ describe('playground consensus evaluation', () => {
     const fixture = TestBed.createComponent(Playground);
     fixture.detectChanges();
     const component = fixture.componentInstance;
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'Show remaining differences only',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('Production support');
+    expect(fixture.nativeElement.textContent).not.toContain('Production test');
     component.selectListener('one');
     expect(component.session.evaluationQuorum()).toBe(3);
-    component.session.testCases.set([testCase]);
+    component.session.testCases.set([
+      testCase,
+      {
+        ...testCase,
+        id: 'chain-id',
+        method: 'eth_chainId',
+        name: 'Chain ID',
+        request: { jsonrpc: '2.0', id: 'chain-id', method: 'eth_chainId' },
+      },
+    ]);
     const result: ExecutionResult = {
       executionId: 'execution',
       testCaseId: 'height',
@@ -230,9 +251,8 @@ describe('playground consensus evaluation', () => {
       )?.dataset.status,
     ).toBe('rejected');
     component.session.evaluationQuorum.set(2);
-    component.session.showRemainingDifferencesOnly.set(true);
     fixture.detectChanges();
-    expect(component.visibleTestCases()).toHaveLength(1);
+    expect(component.visibleTestCases()).toHaveLength(2);
     expect(fixture.nativeElement.textContent).toContain('Selected provider: b');
     expect(fixture.nativeElement.textContent).toContain('response-b');
     comparison = fixture.nativeElement.querySelector(

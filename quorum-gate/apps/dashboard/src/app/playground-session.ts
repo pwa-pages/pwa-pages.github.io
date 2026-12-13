@@ -184,7 +184,6 @@ export class PlaygroundSession {
   readonly testCases = signal<PlaygroundTestCase[]>([]);
   readonly executionResults = signal<Record<string, ExecutionResult[]>>({});
   readonly search = signal('');
-  readonly showRemainingDifferencesOnly = signal(false);
   readonly requestDrafts = signal<Record<string, string>>({});
   readonly requestValidationErrors = signal<Record<string, string>>({});
   readonly failedExecutionTestCaseIds = signal<string[]>([]);
@@ -209,7 +208,6 @@ export class PlaygroundSession {
     this.testCases.set([]);
     this.executionResults.set({});
     this.search.set('');
-    this.showRemainingDifferencesOnly.set(false);
     this.requestDrafts.set({});
     this.requestValidationErrors.set({});
     this.failedExecutionTestCaseIds.set([]);

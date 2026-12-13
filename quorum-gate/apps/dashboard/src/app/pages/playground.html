@@ -121,36 +121,6 @@
         (ngModelChange)="session.search.set($event)"
         placeholder="Search RPC methods"
       />
-      <label class="remaining-filter">
-        <input
-          type="checkbox"
-          [checked]="session.showRemainingDifferencesOnly()"
-          (change)="session.showRemainingDifferencesOnly.set(!session.showRemainingDifferencesOnly())"
-        />
-        Show remaining differences only
-      </label>
-      <label class="remaining-filter">
-        Production support
-        <select [(ngModel)]="productionSupportFilter">
-          <option value="all">All</option>
-          <option value="supported">Supported</option>
-          <option value="partial">Partial</option>
-          <option value="unsupported">Unsupported</option>
-          <option value="unknown">Unknown</option>
-        </select>
-      </label>
-      <label class="remaining-filter">
-        Production test
-        <select [(ngModel)]="productionTestFilter">
-          <option value="all">All</option>
-          <option value="not-tested">Not tested</option>
-          <option value="running">Running</option>
-          <option value="accepted">Accepted</option>
-          <option value="rejected">Rejected</option>
-          <option value="failed">Failed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-      </label>
       <button
         type="button"
         class="button secondary"
