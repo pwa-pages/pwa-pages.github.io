@@ -305,13 +305,15 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           .send({ error: 'Blockchain handler unavailable' });
       }
       const result = await testEndpoint(endpoint, config, handler);
-      monitoring.enqueue(() =>
-        repository.recordProviderHealth(
-          endpoint.id,
-          listener.id,
-          result.latencyMs ?? null,
-          result.error ?? null,
-        ),
+      monitoring.enqueue(
+        () =>
+          repository.recordProviderHealth(
+            endpoint.id,
+            listener.id,
+            result.latencyMs ?? null,
+            result.error ?? null,
+          ),
+        endpoint.id,
       );
       return result;
     },

@@ -236,13 +236,15 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
               if (!provider.contacted || provider.status === 'cancelled') {
                 continue;
               }
-              monitoring.enqueue(() =>
-                repository.recordProviderHealth(
-                  provider.endpoint.id,
-                  snapshot.id,
-                  provider.latencyMs ?? null,
-                  provider.error ?? null,
-                ),
+              monitoring.enqueue(
+                () =>
+                  repository.recordProviderHealth(
+                    provider.endpoint.id,
+                    snapshot.id,
+                    provider.latencyMs ?? null,
+                    provider.error ?? null,
+                  ),
+                provider.endpoint.id,
               );
             }
             const valid = providerOutcomes.filter(

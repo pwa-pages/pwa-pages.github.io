@@ -1,13 +1,25 @@
 import { DecimalPipe, JsonPipe } from '@angular/common';
-import { Component, DestroyRef, ElementRef, inject, signal, viewChild, type OnDestroy } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+  type OnDestroy,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { LucideArrowLeft } from '@lucide/angular';
 import { Chart } from 'chart.js/auto';
-import { BehaviorSubject, combineLatest, timer, switchMap, catchError, of } from 'rxjs';
+import { BehaviorSubject, combineLatest, interval, merge, switchMap, catchError, of } from 'rxjs';
+
 import type { PerformanceAggregate } from '@quorum-gate/shared-types';
+
 import { GatewayApi } from '../gateway-api';
 import { errorMessage } from '../page-state';
-import { LucideArrowLeft } from '@lucide/angular';
 
 @Component({
   standalone: true,
@@ -19,6 +31,7 @@ export class Performance implements OnDestroy {
   private readonly router = inject(Router);
   private readonly api = inject(GatewayApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
   protected readonly data = signal<PerformanceAggregate | null>(null);
   protected readonly error = signal('');
@@ -34,7 +47,7 @@ export class Performance implements OnDestroy {
     const listenerId = this.route.snapshot.paramMap.get('listenerId') ?? '';
     combineLatest([this.granularityChanges, this.windowChanges]).pipe(
       switchMap(([granularity, days]) =>
-        timer(0, 10_000).pipe(
+        merge(of(0), interval(10_000)).pipe(
           switchMap(() =>
             this.api.performance(
               listenerId,
@@ -53,7 +66,14 @@ export class Performance implements OnDestroy {
       if (value) {
         this.data.set(value);
         this.error.set('');
-        queueMicrotask(() => this.renderCharts(value));
+        afterNextRender(
+          () => {
+            if (this.data() === value) {
+              this.renderCharts(value);
+            }
+          },
+          { injector: this.injector },
+        );
       }
     });
   }

@@ -1,22 +1,50 @@
 import { performance } from 'node:perf_hooks';
+
 import type { FastifyBaseLogger } from 'fastify';
 
+type MonitoringEvent = {
+  persist: () => void;
+  coalesceKey?: string;
+  barrier?: boolean;
+};
+
 export class MonitoringQueue {
-  private readonly queue: Array<() => void> = [];
+  private readonly queue: MonitoringEvent[] = [];
   private dropped = 0;
   private scheduled = false;
 
   constructor(
     private readonly size: number,
-    private readonly log: FastifyBaseLogger,
+    private readonly log: Pick<FastifyBaseLogger, 'error'>,
+    private readonly transaction: (persist: () => void) => void,
   ) {}
 
-  enqueue(persist: () => void): boolean {
+  enqueue(persist: () => void, coalesceKey?: string): boolean {
+    return this.add({ persist, coalesceKey });
+  }
+
+  enqueueBarrier(release: () => void): boolean {
+    return this.add({ persist: release, barrier: true });
+  }
+
+  private add(event: MonitoringEvent): boolean {
     if (this.queue.length >= this.size) {
       this.dropped++;
       return false;
     }
-    this.queue.push(persist);
+    if (event.coalesceKey !== undefined) {
+      for (let index = this.queue.length - 1; index >= 0; index--) {
+        const previous = this.queue[index];
+        if (previous.barrier) {
+          break;
+        }
+        if (previous.coalesceKey === event.coalesceKey) {
+          this.queue.splice(index, 1);
+          break;
+        }
+      }
+    }
+    this.queue.push(event);
     this.schedule();
     return true;
   }
@@ -31,40 +59,59 @@ export class MonitoringQueue {
 
   flushRemaining(): void {
     while (this.queue.length) {
-      const persist = this.queue.shift();
-      if (!persist) {
-        continue;
-      }
-      try {
-        persist();
-      } catch (error) {
-        this.log.error({ err: error }, 'Unable to persist monitoring record');
-      }
+      this.flushBatch();
     }
   }
 
   flush(): void {
     this.scheduled = false;
-    const deadline = performance.now() + 4;
-    let processed = 0;
-    while (
-      this.queue.length &&
-      processed < 50 &&
-      performance.now() < deadline
-    ) {
-      const persist = this.queue.shift();
-      if (!persist) {
-        break;
-      }
-      try {
-        persist();
-      } catch (error) {
-        this.log.error({ err: error }, 'Unable to persist monitoring record');
-      }
-      processed++;
-    }
+    this.flushBatch();
     if (this.queue.length) {
       this.schedule();
+    }
+  }
+
+  private flushBatch(): void {
+    if (this.queue.length === 0) {
+      return;
+    }
+    if (this.queue[0]?.barrier) {
+      this.queue.shift()?.persist();
+      return;
+    }
+
+    const deadline = performance.now() + 4;
+    let processed = 0;
+    try {
+      this.transaction(() => {
+        while (
+          this.queue.length &&
+          !this.queue[0].barrier &&
+          processed < 50 &&
+          (processed === 0 || performance.now() < deadline)
+        ) {
+          const event = this.queue.shift();
+          if (!event) {
+            break;
+          }
+          try {
+            event.persist();
+          } catch (error) {
+            this.log.error(
+              { err: error },
+              'Unable to persist monitoring record',
+            );
+          }
+          processed++;
+        }
+      });
+    } catch (error) {
+      if (processed === 0 && this.queue.length) {
+        this.queue.shift();
+        processed++;
+      }
+      this.dropped += processed;
+      this.log.error({ err: error }, 'Unable to commit monitoring batch');
     }
   }
 

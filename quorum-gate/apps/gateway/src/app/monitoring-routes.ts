@@ -11,7 +11,7 @@ export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
     const barrier = new Promise<void>((resolve) => {
       releaseBarrier = resolve;
     });
-    if (!monitoring.enqueue(releaseBarrier)) {
+    if (!monitoring.enqueueBarrier(releaseBarrier)) {
       return reply.code(503).send({
         error: 'Monitoring queue is full; retry clearing history',
       });

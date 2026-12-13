@@ -81,7 +81,11 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     config.maxConcurrentUpstreamRequests,
     config.maxConcurrentUpstreamRequests * 4,
   );
-  const monitoring = new MonitoringQueue(config.monitoringQueueSize, app.log);
+  const monitoring = new MonitoringQueue(
+    config.monitoringQueueSize,
+    app.log,
+    (persist) => repository.runMonitoringBatch(persist),
+  );
   const performanceMonitor = new PerformanceMonitor(
     config.performanceRetentionLimit,
     config.performanceMonitoringEnabled,

@@ -38,6 +38,7 @@ export class GatewayRepository {
   private budgetExhausted = false;
   private nextSupplementalCleanup = 0;
   private readonly pendingAggregations = new Set<number>();
+  private batchPendingAggregations?: Set<number>;
   private readonly migrations = [
     `CREATE TABLE listeners (
       id TEXT PRIMARY KEY,
@@ -196,6 +197,24 @@ export class GatewayRepository {
     }
   }
 
+  runMonitoringBatch(persist: () => void): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    const pending = new Set<number>();
+    this.batchPendingAggregations = pending;
+    try {
+      persist();
+      this.db.exec('COMMIT');
+      for (const id of pending) {
+        this.pendingAggregations.add(id);
+      }
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    } finally {
+      this.batchPendingAggregations = undefined;
+    }
+  }
+
   recordVerification(
     record: Omit<VerificationRecord, 'id'>,
     diagnostics?: VerificationDiagnostics,
@@ -207,7 +226,7 @@ export class GatewayRepository {
       record.details === null
         ? null
         : { ...record.details, agreedResponse: undefined };
-    this.db.exec('BEGIN IMMEDIATE');
+    this.db.exec('SAVEPOINT record_verification');
     try {
       const result = this.db
       .prepare(
@@ -247,12 +266,13 @@ export class GatewayRepository {
           this.diagnosticOptions(),
         );
       }
-      this.db.exec('COMMIT');
+      this.db.exec('RELEASE record_verification');
       if (!alreadyAggregated) {
-        this.pendingAggregations.add(Number(result.lastInsertRowid));
+        (this.batchPendingAggregations ?? this.pendingAggregations)
+          .add(Number(result.lastInsertRowid));
       }
     } catch (error) {
-      this.db.exec('ROLLBACK');
+      this.db.exec('ROLLBACK TO record_verification; RELEASE record_verification');
       throw error;
     }
   }

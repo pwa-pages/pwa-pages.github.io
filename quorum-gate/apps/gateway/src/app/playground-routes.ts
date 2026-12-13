@@ -23,6 +23,7 @@ import { postUpstream, UpstreamHttpError } from './upstream';
 import { callProvider } from './rpc-verification';
 import { UpstreamSemaphore } from './upstream-semaphore';
 import type { ProviderOutcome } from './diagnostics';
+import { evaluatePlaygroundConsensus } from './playground-consensus';
 
 interface ProviderExecution {
   providerId: string;
@@ -58,7 +59,10 @@ export interface PlaygroundRouteContext {
 
 export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
   const { app, config, listeners, blockchainHandlers, semaphore } = ctx;
-  const activeExecutions = new Map<string, AbortController>();
+  const activeExecutions = new Map<
+    string,
+    { controller: AbortController; results: Array<Record<string, unknown>> }
+  >();
   const playgroundSemaphore = new UpstreamSemaphore(
     config.playgroundMaxConcurrency,
     Math.min(Number.MAX_SAFE_INTEGER, config.playgroundMaxConcurrency * 4),
@@ -169,6 +173,7 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
     const heightHex = `0x${height.toString(16)}`;
     const data: PlaygroundDiscoveryData = {
       referenceHeight: height,
+      currentHeight,
       discoveryProviderId: discoveryProvider.id,
       discoveryProviderName: discoveryProvider.name,
     };
@@ -422,8 +427,11 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
     }
 
     const controller = new AbortController();
-    activeExecutions.set(executionId, controller);
     const results: Array<Record<string, unknown>> = [];
+    if (activeExecutions.has(executionId)) {
+      return reply.code(409).send({ error: 'Execution already in progress' });
+    }
+    activeExecutions.set(executionId, { controller, results });
     const group = Symbol(`playground-${executionId}`);
     const safeConfig = {
       ...config,
@@ -623,6 +631,11 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
             rawDifferences,
             normalizedDifferences,
             resolvedDifferences,
+            consensusEvaluations: evaluatePlaygroundConsensus(
+              handler,
+              validatedRequest,
+              providerOutcomes,
+            ),
           });
         } catch (error) {
           const errorCode = error instanceof JsonRpcError ? error.code : null;
@@ -683,14 +696,35 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
     }
   });
 
+  app.get<{ Params: { executionId: string }; Querystring: { after?: string } }>(
+    '/api/developer/playground/execute/:executionId/progress',
+    async (request, reply) => {
+      const execution = activeExecutions.get(request.params.executionId);
+      if (!execution) {
+        return reply.code(404).send({ error: 'Execution not found' });
+      }
+
+      const after = Number(request.query.after ?? 0);
+      if (!Number.isSafeInteger(after) || after < 0) {
+        return reply.code(400).send({ error: 'Invalid progress offset' });
+      }
+
+      reply.header('Cache-Control', 'no-store');
+      return {
+        results: execution.results.slice(after),
+        nextOffset: execution.results.length,
+      };
+    },
+  );
+
   app.post<{ Params: { executionId: string } }>(
     '/api/developer/playground/execute/:executionId/cancel',
     async (request, reply) => {
-      const controller = activeExecutions.get(request.params.executionId);
-      if (!controller) {
+      const execution = activeExecutions.get(request.params.executionId);
+      if (!execution) {
         return reply.code(404).send({ error: 'Execution not found' });
       }
-      controller.abort();
+      execution.controller.abort();
       return { executionId: request.params.executionId, cancelled: true };
     },
   );

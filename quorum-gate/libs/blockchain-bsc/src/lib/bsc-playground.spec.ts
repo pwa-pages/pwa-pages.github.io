@@ -142,6 +142,7 @@ describe('BSC playground discovery requests', () => {
   it('does not make data-dependent cases available without verified discovery', () => {
     const cases = bscPlaygroundTestCases({ referenceHeight: 123 });
     for (const id of [
+      'nonexistent-block-number',
       'recent-logs',
       'recent-logs-empty',
       'recent-logs-range',
@@ -154,6 +155,22 @@ describe('BSC playground discovery requests', () => {
       expect(
         cases.find((testCase) => testCase.id === id)?.unavailableReason,
       ).toBeTruthy();
+    }
+  });
+
+  it('uses the discovered current height for a stable, valid future block quantity', () => {
+    const generate = (currentHeight: number) =>
+      bscPlaygroundTestCases({ referenceHeight: 700, currentHeight }).find(
+        (testCase) => testCase.id === 'nonexistent-block-number',
+      );
+    const initial = generate(1_000);
+    expect(initial?.unavailableReason).toBeUndefined();
+    expect(initial?.request.params).toEqual(['0xf4628', false]);
+    expect(generate(1_005)?.request.params).toEqual(['0xf462d', false]);
+    expect(initial?.request.params).toEqual(['0xf4628', false]);
+    expect(generate(0)?.request.params).toEqual(['0xf4240', false]);
+    for (const height of [-1, 0.5, Number.MAX_SAFE_INTEGER, Infinity]) {
+      expect(generate(height)?.unavailableReason).toBeTruthy();
     }
   });
 });

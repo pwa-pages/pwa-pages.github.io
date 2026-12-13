@@ -138,13 +138,24 @@ sync status, latest account and contract state, a latest WBNB `symbol()` call,
 gas estimation and gas price, historical blocks, transactions and receipts,
 recent logs, and negative lookup cases. The exploratory `eth_call`,
 `eth_estimateGas`, `eth_gasPrice`, `eth_getBlockReceipts` and `net_version`
-cases are not enabled for production. Playground comparisons do not perform
-quorum verification.
+cases are not enabled for production and display "Not implemented" for
+consensus. After comparison, the playground evaluates production-supported
+requests with their production consensus strategy, including valid JSON-RPC
+errors as production does. The evaluation quorum defaults to the listener's
+configured quorum when valid for the selected providers, otherwise to their
+strict majority. Change it in Advanced settings to reevaluate the collected
+responses without another RPC request. Consensus rejection does not change the
+comparison result, and remaining differences are still shown when consensus is
+accepted.
+During a run, completed test cases appear individually as results become
+available; the final response still contains the complete batch.
 
 Discovery keeps the configured historical reference for block and transaction
 cases separate from a recent logs reference, initially about ten blocks behind
 the current height. It searches up to five earlier blocks for a matching log and
 verifies an empty-topic query; cases needing unavailable data remain unavailable.
+The nonexistent-block-number case uses the discovered current height plus
+1,000,000 blocks and stays fixed until requests are regenerated through discovery.
 Run discovery again to explicitly refresh the recent reference. Discovery also
 refreshes the historical reference in the usual way (or uses the supplied
 historical height override).
@@ -157,7 +168,8 @@ provider selection. BSC test definitions live in
 declarative catalogue entry. Exported fixtures use schema version 3 and contain
 raw provider response strings, request metadata, discovery metadata, durations,
 HTTP statuses and incomplete-response indicators. Provider credentials and URLs
-are not included.
+are not included. Exports also include the current consensus evaluation and
+the available per-quorum decisions.
 
 The listener URL is `/rpc/<slug>` on the same HTTP port as the management API.
 `GET /api/metrics` reports process-lifetime event-loop utilization, sampled
@@ -278,6 +290,14 @@ Queries matching more than 10,000 aggregate rows are rejected rather than
 returning partial statistics; narrow their time range or filters.
 Playground traffic is not persisted.
 
+Monitoring persistence runs after verification through a bounded queue. Each
+drain commits at most 50 events and yields after approximately 4 ms of work;
+repeated pending health updates for an endpoint are coalesced to the latest
+status. History, diagnostics and performance samples are not coalesced.
+Batch commit failures are logged and counted as dropped monitoring events.
+Listener configuration is committed separately and SQLite durability settings
+are unchanged.
+
 Cleanup begins after startup and runs continuously in small batches, including
 incremental sanitization of legacy history. The budget conservatively measures
 all used database pages, including configuration and SQLite metadata; it never
@@ -298,6 +318,18 @@ To clear monitoring history without deleting configuration, use the
 authenticated `DELETE /api/monitoring` endpoint.
 Requests continue during clearing; aggregate buckets updated during the clear
 may also be removed.
+
+For a reproducible synthetic write benchmark on Linux, run:
+
+```sh
+npx esbuild scripts/benchmark-monitoring.ts --bundle --packages=external --platform=node --outfile=tmp/benchmark-monitoring.cjs
+node tmp/benchmark-monitoring.cjs
+```
+
+The benchmark uses a temporary database and local mock providers. It reports
+RPC latency and Linux process I/O counters, checks persisted history and
+aggregates, and removes its temporary database. Process counters include
+non-SQLite writes; use file-specific tracing to isolate database and WAL writes.
 
 State-changing methods, unsupported methods, malformed responses and mismatched JSON-RPC IDs are rejected or excluded from
 agreement. Responses are compared structurally: object key ordering is ignored,

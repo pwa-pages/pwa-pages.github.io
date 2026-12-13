@@ -61,7 +61,9 @@
           } }
         </div>
       </div>
+    </div>
 
+    <div class="discovery-controls">
       <div class="reference-control">
         <label class="compact-control">
           Reference block
@@ -72,14 +74,19 @@
             placeholder="Automatic"
           />
         </label>
-        <button
-          type="button"
-          class="button secondary"
-          [disabled]="session.selectedProviderIds().length === 0 || session.running()"
-          (click)="discover()"
-        >
-          Discover &amp; Generate Requests
-        </button>
+        <div class="discovery-action">
+          <button
+            type="button"
+            class="button primary"
+            [disabled]="session.selectedProviderIds().length === 0 || session.running()"
+            (click)="discover()"
+          >
+            Discover &amp; Generate Requests
+          </button>
+          <span class="discovery-hint">
+            Click Discover &amp; Generate Requests to make all tests available.
+          </span>
+        </div>
         @if (session.discovery(); as discovery) {
         <code class="reference-hash">
           Block {{ discovery.referenceHeight }} ·
@@ -89,18 +96,27 @@
         </code>
         }
       </div>
+      <details class="advanced-settings">
+        <summary>Advanced settings</summary>
+        <label
+          >Evaluation quorum
+          <input
+            type="number"
+            min="1"
+            step="1"
+            [ngModel]="session.evaluationQuorum()"
+            (ngModelChange)="session.evaluationQuorum.set($event)"
+          />
+        </label>
+        <label
+          >Request timeout (ms)
+          <input type="number" min="100" max="120000" [(ngModel)]="timeoutMs" />
+        </label>
+        <span
+          >Automatic reference offset: {{ referenceHeightOffset }} blocks</span
+        >
+      </details>
     </div>
-
-    <details class="advanced-settings">
-      <summary>Advanced settings</summary>
-      <label
-        >Request timeout (ms)
-        <input type="number" min="100" max="120000" [(ngModel)]="timeoutMs" />
-      </label>
-      <span
-        >Automatic reference offset: {{ referenceHeightOffset }} blocks</span
-      >
-    </details>
   </section>
 
   <section class="panel catalogue-panel">
@@ -197,17 +213,27 @@
               }
             </td>
             <td>
-              @if (result) { {{ result.successfulResponseCount }} of {{
-              result.selectedProviderCount }} } @else if (status(testCase.id)
-              === 'running') { Running } @else { — }
+              @if (status(testCase.id) === 'running') { Running } @else if
+              (result) { {{ result.successfulResponseCount }} of {{
+              result.selectedProviderCount }} } @else { — }
             </td>
-            <td
-              class="comparison-status"
-              [attr.data-status]="status(testCase.id)"
-            >
-              {{ statusLabel(testCase.id) }} @if (result &&
+            <td>
+              <span class="result-status comparison-status" [attr.data-status]="status(testCase.id)">
+                {{ statusLabel(testCase.id) }}
+              </span>
+              @if (result &&
               !hasCurrentResult(testCase)) {
               <small>Previous request</small>
+              }
+              @if (result) {
+                @let evaluation = consensus(result);
+                @if (evaluation?.status === 'evaluated') {
+                <small class="result-status consensus-status" [attr.data-status]="evaluation.state">Consensus: {{ evaluation.state }}</small>
+                } @else if (evaluation?.status === 'not-implemented') {
+                <small>Consensus: Not implemented</small>
+                } @else if (evaluation?.status === 'invalid-quorum' || evaluation?.status === 'error') {
+                <small>Consensus: unavailable</small>
+                }
               }
             </td>
             <td>
@@ -234,6 +260,9 @@
               @if (result) {
               <section class="comparison-summary">
                 <h3>Comparison summary</h3>
+                <p class="result-status comparison-status" [attr.data-status]="result.status">
+                  {{ statusLabelFor(result.status) }}
+                </p>
                 @if (result.error) {
                 <p class="request-error">{{ result.error.message }}</p>
                 }
@@ -269,6 +298,38 @@
                   These results are from an earlier request or execution and may
                   not reflect the latest run.
                 </p>
+                }
+              </section>
+
+              <section class="consensus-summary">
+                <h3>Consensus evaluation</h3>
+                @let evaluation = consensus(result);
+                @if (evaluation?.status === 'evaluated') {
+                <p>
+                  <strong class="result-status consensus-status" [attr.data-status]="evaluation.state">{{ evaluation.state }}</strong> · Strategy:
+                  {{ evaluation.strategy }} · Quorum: {{ evaluation.quorum }}
+                </p>
+                <p>
+                  Supporting providers:
+                  @for (providerId of evaluation.supportingEndpoints; track providerId; let last = $last) {
+                    {{ providerName(result, providerId) }}@if (!last) {, }
+                  } @empty { None }
+                </p>
+                @if (evaluation.state === 'accepted' && evaluation.endpointId) {
+                <p>Selected provider: {{ providerName(result, evaluation.endpointId) }}</p>
+                <details>
+                  <summary>Selected response</summary>
+                  <pre>{{ evaluation.selectedResponse }}</pre>
+                </details>
+                } @else if (evaluation.reason) {
+                <p>Rejection reason: {{ evaluation.reason }}</p>
+                }
+                } @else if (evaluation?.status === 'not-implemented') {
+                <p>Not implemented</p>
+                } @else if (evaluation?.status === 'invalid-quorum' || evaluation?.status === 'error') {
+                <p>{{ evaluation.reason }}</p>
+                } @else {
+                <p>Not evaluated</p>
                 }
               </section>
 

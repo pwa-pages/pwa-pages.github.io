@@ -25,6 +25,7 @@ export interface PlaygroundTestCase {
 
 export interface PlaygroundDiscovery {
   referenceHeight: number;
+  currentHeight?: number;
   blockHash?: string;
   blockTimestamp?: string;
   transactionHash?: string;
@@ -67,6 +68,28 @@ export interface JsonComparison {
   truncated: boolean;
 }
 
+export interface ConsensusDecision {
+  quorum: number;
+  state: 'accepted' | 'rejected';
+  endpointId?: string;
+  reason?: string;
+  supportingEndpoints: string[];
+  disagreeingEndpoints: string[];
+  validResponses: number;
+  groups: Array<{ endpointIds: string[] }>;
+  diagnostics?: Record<string, unknown>;
+}
+
+export type ConsensusEvaluations =
+  | {
+      status: 'evaluated';
+      strategy: string;
+      agreement: 'exact' | 'support';
+      decisions: ConsensusDecision[];
+    }
+  | { status: 'not-implemented' }
+  | { status: 'error'; reason: string };
+
 export interface ExecutionResult {
   executionId: string;
   testCaseId: string;
@@ -85,6 +108,7 @@ export interface ExecutionResult {
   rawDifferences: JsonComparison;
   normalizedDifferences: JsonComparison;
   resolvedDifferences: JsonDifference[];
+  consensusEvaluations?: ConsensusEvaluations;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -95,11 +119,13 @@ export class PlaygroundSession {
       slug: string;
       name: string;
       blockchain: string;
+      quorum: number;
       endpoints: Array<{ id: string; name: string; enabled: boolean }>;
     }>
   >([]);
   readonly selectedListenerId = signal('');
   readonly selectedProviderIds = signal<string[]>([]);
+  readonly evaluationQuorum = signal<number | null>(null);
   readonly referenceHeight = signal<number | null>(null);
   readonly discovery = signal<PlaygroundDiscovery | null>(null);
   readonly testCases = signal<PlaygroundTestCase[]>([]);
@@ -119,6 +145,7 @@ export class PlaygroundSession {
 
   reset(): void {
     this.selectedProviderIds.set([]);
+    this.evaluationQuorum.set(null);
     this.referenceHeight.set(null);
     this.discovery.set(null);
     this.testCases.set([]);

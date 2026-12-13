@@ -50,6 +50,14 @@ export function additionalBscPlaygroundCases(
     data.transactionCount === undefined
       ? undefined
       : `0x${data.transactionCount.toString(16)}`;
+  const futureHeight = data.currentHeight;
+  const futureBlock =
+    futureHeight !== undefined &&
+    Number.isSafeInteger(futureHeight) &&
+    futureHeight >= 0 &&
+    Number.isSafeInteger(futureHeight + 1_000_000)
+      ? `0x${(futureHeight + 1_000_000).toString(16)}`
+      : undefined;
 
   return [
     testCase(
@@ -72,9 +80,10 @@ export function additionalBscPlaygroundCases(
       'nonexistent-block-number',
       'eth_getBlockByNumber',
       'Nonexistent block by number',
-      'Queries a far-future block height.',
+      'Checks for a null result at a valid block height 1,000,000 blocks beyond the discovered current height.',
       'negative',
-      ['0xffffffffffffffff', false],
+      futureBlock ? [futureBlock, false] : undefined,
+      'Unavailable until a valid current block height is discovered.',
     ),
     testCase(
       'nonexistent-block-hash',

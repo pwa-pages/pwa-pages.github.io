@@ -22,15 +22,13 @@
 
 .configuration-grid {
   display: grid;
-  grid-template-columns: minmax(150px, 0.8fr) minmax(250px, 1.2fr) minmax(
-      220px,
-      1fr
-    );
+  grid-template-columns: minmax(150px, 0.8fr) minmax(250px, 1.2fr);
   gap: 14px;
   align-items: start;
 }
 
 .compact-control,
+.provider-control,
 .reference-control {
   display: grid;
   gap: 6px;
@@ -49,10 +47,6 @@
   gap: 6px;
 }
 
-.provider-list {
-  margin-top: 6px;
-}
-
 .provider-item {
   display: flex;
   align-items: center;
@@ -64,8 +58,16 @@
 }
 
 .reference-control {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) auto;
+  grid-template-columns: minmax(120px, 220px) auto;
+  align-items: end;
+}
+
+.discovery-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
 }
 
 .reference-hash {
@@ -75,7 +77,6 @@
 }
 
 .advanced-settings {
-  margin-top: 10px;
   font-size: 12px;
 }
 
@@ -95,6 +96,18 @@
 
 .catalogue-toolbar input[type='search'] {
   max-width: 220px;
+}
+
+.discovery-hint {
+  color: #4b5563;
+  font-size: 12px;
+}
+
+.discovery-action {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .remaining-filter {
@@ -188,24 +201,29 @@
   color: #4b5563;
 }
 
-.comparison-status {
+.result-status {
   font-weight: 700;
 }
 
-.comparison-status[data-status='identical'],
-.comparison-status[data-status='identical-after-normalization'] {
+.result-status[data-status='identical'],
+.result-status[data-status='identical-after-normalization'],
+.comparison-status[data-status='json-differences'],
+.consensus-status[data-status='accepted'] {
   color: #166534;
 }
 
-.comparison-status[data-status='json-differences'],
-.comparison-status[data-status='no-successful-responses'],
-.comparison-status[data-status='unsupported-rpc-method'],
-.comparison-status[data-status='invalid-request'],
-.comparison-status[data-status='execution-error'] {
+.result-status[data-status='insufficient-responses'] {
+  color: #92400e;
+}
+
+.result-status[data-status='no-successful-responses'],
+.result-status[data-status='unsupported-rpc-method'],
+.result-status[data-status='invalid-request'],
+.result-status[data-status='execution-error'],
+.result-status[data-status='rejected'] {
   color: #9f1239;
 }
 
-.comparison-status small,
 .test-table td small {
   display: block;
   font-weight: 400;
@@ -220,6 +238,7 @@
 }
 
 .comparison-summary,
+.consensus-summary,
 .difference-section,
 .response-section,
 .request-section {
@@ -244,11 +263,14 @@
   gap: 9px;
 }
 
-.stale-result,
 .request-error,
-.provider-error,
-.truncated-warning {
+.provider-error {
   color: #9f1239;
+}
+
+.stale-result,
+.truncated-warning {
+  color: #92400e;
 }
 
 .difference-scroll {
@@ -318,6 +340,13 @@
   }
 
   .reference-control {
-    max-width: 500px;
+    grid-template-columns: minmax(120px, 1fr) auto;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .reference-control {
+    grid-template-columns: 1fr;
   }
 }

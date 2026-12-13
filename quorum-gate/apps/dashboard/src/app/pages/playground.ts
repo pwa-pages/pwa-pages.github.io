@@ -1,7 +1,7 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { exhaustMap, finalize, timer } from 'rxjs';
 import { GatewayApi } from '../gateway-api';
 import {
   PlaygroundSession,
@@ -36,6 +36,7 @@ export class Playground implements OnInit {
             slug: listener.slug,
             name: listener.name,
             blockchain: listener.blockchain,
+            quorum: listener.quorum,
             endpoints: listener.endpoints.map((endpoint) => ({
               id: endpoint.id,
               name: endpoint.name,
@@ -79,6 +80,19 @@ export class Playground implements OnInit {
     this.session.selectedProviderIds.set(
       endpoints.map((endpoint) => endpoint.id),
     );
+    const configuredQuorum = listener?.quorum;
+    let defaultQuorum: number | null = null;
+    if (
+      configuredQuorum !== undefined &&
+      Number.isSafeInteger(configuredQuorum) &&
+      configuredQuorum > endpoints.length / 2 &&
+      configuredQuorum <= endpoints.length
+    ) {
+      defaultQuorum = configuredQuorum;
+    } else if (endpoints.length > 0) {
+      defaultQuorum = Math.floor(endpoints.length / 2) + 1;
+    }
+    this.session.evaluationQuorum.set(defaultQuorum);
     this.session.discovery.set(null);
     this.session.testCases.set([]);
     this.session.requestDrafts.set({});
@@ -197,7 +211,45 @@ export class Playground implements OnInit {
     this.session.runningTestCaseIds.set(
       selected.map((testCase) => testCase.id),
     );
+    this.session.failedExecutionTestCaseIds.update((failedIds) =>
+      failedIds.filter(
+        (id) => !selected.some((testCase) => testCase.id === id),
+      ),
+    );
     this.statusMessage = 'Running RPC requests...';
+    const completed = new Set<string>();
+    let offset = 0;
+    const recordResults = (results: ExecutionResult[]) => {
+      const existing = { ...this.session.executionResults() };
+      for (const result of results) {
+        completed.add(result.testCaseId);
+        const key = this.executionKey(result.testCaseId, listenerId);
+        existing[key] = [...(existing[key] ?? []), result];
+      }
+      this.session.executionResults.set(existing);
+      this.session.runningTestCaseIds.update((ids) =>
+        ids.filter((id) => !completed.has(id)),
+      );
+      this.session.failedExecutionTestCaseIds.update((ids) =>
+        ids.filter((id) => !completed.has(id)),
+      );
+    };
+    const progress = timer(500, 500)
+      .pipe(exhaustMap(() => this.api.playgroundProgress(executionId, offset)))
+      .subscribe({
+        next: (value) => {
+          offset = value.nextOffset;
+          recordResults(value.results);
+          this.statusMessage = `Running RPC requests... ${completed.size} of ${selected.length} completed`;
+        },
+        error: (error) => {
+          const message = this.managementErrorMessage(
+            error,
+            'Unknown progress error',
+          );
+          this.statusMessage = `Live progress unavailable; waiting for final results: ${message}`;
+        },
+      });
     this.api
       .playgroundExecute({
         listenerId,
@@ -211,6 +263,7 @@ export class Playground implements OnInit {
       })
       .pipe(
         finalize(() => {
+          progress.unsubscribe();
           this.session.running.set(false);
           this.session.executionId.set(null);
           this.session.runningTestCaseIds.set([]);
@@ -219,25 +272,14 @@ export class Playground implements OnInit {
       .subscribe({
         next: (value: unknown) => {
           const response = value as { results: ExecutionResult[] };
-          const existing = this.session.executionResults();
-          for (const result of response.results) {
-            const resultKey = this.executionKey(result.testCaseId, listenerId);
-            existing[resultKey] = [...(existing[resultKey] ?? []), result];
-          }
-          this.session.executionResults.set({ ...existing });
-          this.session.failedExecutionTestCaseIds.update((failedIds) =>
-            failedIds.filter(
-              (testCaseId) =>
-                !response.results.some(
-                  (result) => result.testCaseId === testCaseId,
-                ),
-            ),
-          );
+          recordResults(response.results.slice(offset));
           this.statusMessage = 'Execution completed';
         },
         error: (error) => {
           this.session.failedExecutionTestCaseIds.set(
-            selected.map((testCase) => testCase.id),
+            selected
+              .filter((testCase) => !completed.has(testCase.id))
+              .map((testCase) => testCase.id),
           );
           this.statusMessage = this.managementErrorMessage(
             error,
@@ -274,14 +316,66 @@ export class Playground implements OnInit {
     return executions?.[executions.length - 1];
   }
 
+  consensus(result: ExecutionResult) {
+    const evaluations = result.consensusEvaluations;
+    if (!evaluations || evaluations.status !== 'evaluated') {
+      return evaluations;
+    }
+
+    const quorum = this.session.evaluationQuorum();
+    const decision = evaluations.decisions.find(
+      (item) => item.quorum === quorum,
+    );
+    if (!decision) {
+      return {
+        status: 'invalid-quorum' as const,
+        reason: `Quorum must be a strict majority of the ${result.selectedProviderCount} selected providers and no greater than that count.`,
+      };
+    }
+
+    const selected = result.providerOutcomes.find(
+      (provider) => provider.providerId === decision.endpointId,
+    );
+
+    return {
+      status: 'evaluated' as const,
+      strategy: evaluations.strategy,
+      agreement: evaluations.agreement,
+      ...decision,
+      ...(selected ? { selectedResponse: selected.rawResponse } : {}),
+    };
+  }
+
+  providerName(result: ExecutionResult, providerId: string): string {
+    return (
+      result.selectedProviders.find((provider) => provider.id === providerId)
+        ?.name || providerId
+    );
+  }
+
+  private exportExecution(testCaseId: string) {
+    const result = this.latest(testCaseId);
+
+    return result
+      ? { ...result, consensus: this.consensus(result) ?? null }
+      : null;
+  }
+
   status(testCaseId: string): string {
     if (this.session.runningTestCaseIds().includes(testCaseId)) {
       return 'running';
+    }
+    if (this.session.failedExecutionTestCaseIds().includes(testCaseId)) {
+      return 'execution-error';
     }
     return this.latest(testCaseId)?.status ?? 'not-executed';
   }
 
   statusLabel(testCaseId: string): string {
+    return this.statusLabelFor(this.status(testCaseId));
+  }
+
+  statusLabelFor(status: string): string {
     const labels: Record<string, string> = {
       'not-executed': 'Not executed',
       running: 'Running',
@@ -295,7 +389,7 @@ export class Playground implements OnInit {
       'execution-error': 'Execution error',
       cancelled: 'Cancelled',
     };
-    return labels[this.status(testCaseId)] ?? this.status(testCaseId);
+    return labels[status] ?? status;
   }
 
   visibleTestCases(): PlaygroundTestCase[] {
@@ -433,6 +527,7 @@ export class Playground implements OnInit {
   hasCurrentResult(testCase: PlaygroundTestCase): boolean {
     if (
       this.session.requestValidationErrors()[testCase.id] ||
+      this.session.runningTestCaseIds().includes(testCase.id) ||
       this.session.failedExecutionTestCaseIds().includes(testCase.id)
     ) {
       return false;
@@ -504,7 +599,7 @@ export class Playground implements OnInit {
       },
       discovery: this.session.discovery(),
       selectedProviders: this.latest(testCase.id)?.selectedProviders ?? [],
-      execution: this.latest(testCase.id) ?? null,
+      execution: this.exportExecution(testCase.id),
       exportedAt: new Date().toISOString(),
     };
     this.download(
@@ -522,7 +617,7 @@ export class Playground implements OnInit {
         name: testCase.name,
         description: testCase.description,
         request: testCase.request,
-        execution: this.latest(testCase.id) ?? null,
+        execution: this.exportExecution(testCase.id),
       })),
       exportedAt: new Date().toISOString(),
     };

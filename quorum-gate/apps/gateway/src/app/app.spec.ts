@@ -118,6 +118,24 @@ describe('QuorumGate gateway', () => {
       if (request.method === 'eth_blockNumber') {
         result = `0x${height.toString(16)}`;
       } else if (request.method === 'eth_getBlockByNumber' || request.method === 'eth_getBlockByHash') {
+        if (
+          request.method === 'eth_getBlockByNumber' &&
+          request.params[0] === '0xf4628'
+        ) {
+          if (gasPrice === '0x2') {
+            return {
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: request.id,
+                error: { code: -32000, message: 'Block unavailable' },
+              }),
+            };
+          }
+
+          return {
+            body: JSON.stringify({ jsonrpc: '2.0', id: request.id, result: null }),
+          };
+        }
         const isHistorical = request.method === 'eth_getBlockByHash' || request.params[0] === '0x2bc';
         result = {
           hash: isHistorical ? historicalHash : recentHash,
@@ -154,19 +172,52 @@ describe('QuorumGate gateway', () => {
     expect(first.statusCode).toBe(200);
     expect(first.json().discovery).toEqual(expect.objectContaining({
       referenceHeight: 700,
+      currentHeight: 1000,
       blockHash: historicalHash,
       recentHeight: 990,
       recentBlockHash: recentHash,
       recentLogAddress: address,
       recentLogTopic: topic,
     }));
+    const future = first.json().testCases.find(
+      (item: { id: string }) => item.id === 'nonexistent-block-number',
+    );
+    expect(future.request.params).toEqual(['0xf4628', false]);
     height = 1005;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const execution = await app.inject({
+        method: 'POST',
+        url: '/api/developer/playground/execute',
+        headers: managementHeaders,
+        payload: {
+          listenerId: 'beta-playground',
+          providerIds: ['a', 'b'],
+          testCases: [{ id: future.id, request: future.request }],
+        },
+      });
+      expect(execution.json().results[0].request.params).toEqual([
+        '0xf4628',
+        false,
+      ]);
+      expect(execution.json().results[0].providerOutcomes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ providerId: 'a', status: 'null-result' }),
+          expect.objectContaining({ providerId: 'b', status: 'json-rpc-error' }),
+        ]),
+      );
+    }
     const refreshed = await discover();
     expect(refreshed.json().discovery).toEqual(expect.objectContaining({
       referenceHeight: 700,
+      currentHeight: 1005,
       blockHash: historicalHash,
       recentHeight: 995,
     }));
+    expect(
+      refreshed.json().testCases.find(
+        (item: { id: string }) => item.id === 'nonexistent-block-number',
+      ).request.params,
+    ).toEqual(['0xf462d', false]);
 
     const rpcRequest = { jsonrpc: '2.0', id: 1, method: 'eth_gasPrice', params: [] };
     const production = await app.inject({ method: 'POST', url: '/rpc/beta-playground', payload: rpcRequest });
@@ -257,6 +308,178 @@ describe('QuorumGate gateway', () => {
     expect(result.rawDifferences.differences).toEqual([
       expect.objectContaining({ path: '$["result"]' }),
     ]);
+  });
+
+  it('reports completed playground cases while the batch is still running', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+    let started = 0;
+    let secondStarted: () => void = () => undefined;
+    const secondRequest = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    const url = await startUpstream((request) => ({
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: (request as { id: string }).id,
+        result: '0x38',
+      }),
+    }), 100, (event) => {
+      if (event === 'start' && ++started === 2) {
+        secondStarted();
+      }
+    });
+    await saveListener(activeListener('progress', [endpoint('a', url)]));
+    const pending = app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'progress',
+        providerIds: ['a'],
+        executionId: 'progress-test',
+        testCases: ['first', 'second'].map((id) => ({
+          id,
+          request: { jsonrpc: '2.0', id, method: 'eth_chainId', params: [] },
+        })),
+      },
+    });
+    await secondRequest;
+    const progress = await app.inject({
+      url: '/api/developer/playground/execute/progress-test/progress?after=0',
+      headers: managementHeaders,
+    });
+    expect(progress.statusCode).toBe(200);
+    expect(progress.headers['cache-control']).toBe('no-store');
+    expect(progress.json()).toMatchObject({
+      nextOffset: 1,
+      results: [{ testCaseId: 'first', status: 'insufficient-responses' }],
+    });
+    const after = await app.inject({
+      url: '/api/developer/playground/execute/progress-test/progress?after=1',
+      headers: managementHeaders,
+    });
+    expect(after.json()).toEqual({ nextOffset: 1, results: [] });
+    const invalidOffset = await app.inject({
+      url: '/api/developer/playground/execute/progress-test/progress?after=-1',
+      headers: managementHeaders,
+    });
+    expect(invalidOffset.statusCode).toBe(400);
+    const unauthorized = await app.inject({
+      url: '/api/developer/playground/execute/progress-test/progress',
+    });
+    expect(unauthorized.statusCode).toBe(401);
+    const final = await pending;
+    expect(final.json().results).toHaveLength(2);
+    const expired = await app.inject({
+      url: '/api/developer/playground/execute/progress-test/progress',
+      headers: managementHeaders,
+    });
+    expect(expired.statusCode).toBe(404);
+  });
+
+  it('evaluates production consensus for every quorum without cancelling providers or recording monitoring', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+
+    const calls: string[] = [];
+    const urls = await Promise.all(['a', 'b', 'c'].map((id, index) =>
+      startUpstream((request) => {
+        const rpc = request as { id: string; method: string };
+        calls.push(`${id}:${rpc.method}`);
+        if (rpc.method === 'eth_getCode' && id === 'c') {
+          return { body: 'invalid JSON' };
+        }
+        let value: object = { result: index === 2 ? '0x39' : '0x38' };
+        if (rpc.method === 'eth_blockNumber') {
+          value = { result: ['0x12', '0x11', '0x10'][index] };
+        } else if (rpc.method === 'eth_syncing') {
+          value = { error: { code: -32000, message: 'Unavailable' } };
+        }
+
+        return { body: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, ...value }) };
+      }, index === 2 ? 40 : 0),
+    ));
+    await saveListener(activeListener('consensus-playground', urls.map((url, index) =>
+      endpoint(['a', 'b', 'c'][index], url),
+    )));
+    const methods = [
+      'eth_chainId',
+      'eth_blockNumber',
+      'eth_syncing',
+      'eth_gasPrice',
+      'eth_getCode',
+    ];
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'consensus-playground',
+        providerIds: ['a', 'b', 'c'],
+        testCases: methods.map((method) => ({
+          id: method,
+          request: { jsonrpc: '2.0', id: method, method, params: [] },
+        })),
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const [strict, heights, errors, unsupported, invalid] = response.json().results;
+    expect(calls).toHaveLength(15);
+    expect(strict.status).toBe('json-differences');
+    expect(strict.normalizedDifferences.differences).not.toHaveLength(0);
+    expect(strict.consensusEvaluations).toMatchObject({
+      status: 'evaluated',
+      strategy: 'strict-equality',
+      decisions: [
+        { quorum: 2, state: 'accepted', endpointId: 'a', supportingEndpoints: ['a', 'b'] },
+        { quorum: 3, state: 'rejected', reason: 'Quorum cannot be reached' },
+      ],
+    });
+    expect(heights.consensusEvaluations).toMatchObject({
+      strategy: 'bsc-block-height',
+      decisions: [
+        { quorum: 2, state: 'accepted', endpointId: 'b', supportingEndpoints: ['a', 'b'] },
+        { quorum: 3, state: 'accepted', endpointId: 'c', supportingEndpoints: ['a', 'b', 'c'] },
+      ],
+    });
+    expect(heights.normalizedDifferences.differences).not.toHaveLength(0);
+    expect(errors.successfulResponseCount).toBe(0);
+    expect(errors.consensusEvaluations.decisions[0]).toMatchObject({
+      state: 'accepted',
+      supportingEndpoints: ['a', 'b', 'c'],
+    });
+    expect(unsupported.consensusEvaluations.status).toBe('not-implemented');
+    expect(invalid.consensusEvaluations.decisions).toMatchObject([
+      { quorum: 2, state: 'accepted', validResponses: 2 },
+      { quorum: 3, state: 'rejected', validResponses: 2 },
+    ]);
+    const monitoring = await app.inject({
+      url: '/api/listeners/consensus-playground/monitoring',
+      headers: managementHeaders,
+    });
+    expect(monitoring.json().history).toHaveLength(0);
   });
 
   it('counts successful null results, preserves HTTP errors, continues after invalid requests and isolates monitoring', async () => {

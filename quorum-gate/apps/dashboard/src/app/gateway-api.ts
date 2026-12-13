@@ -76,6 +76,16 @@ export class GatewayApi {
     });
   }
 
+  playgroundProgress(executionId: string, after: number) {
+    return this.http.get<{
+      results: import('./playground-session').ExecutionResult[];
+      nextOffset: number;
+    }>(
+      `/api/developer/playground/execute/${encodeURIComponent(executionId)}/progress?after=${after}`,
+      { headers: this.headers },
+    );
+  }
+
   playgroundCancel(executionId: string) {
     return this.http.post<unknown>(
       `/api/developer/playground/execute/${encodeURIComponent(executionId)}/cancel`,

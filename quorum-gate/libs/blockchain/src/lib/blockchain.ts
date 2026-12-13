@@ -45,6 +45,7 @@ export interface BlockchainRpcHandler {
 
 export interface PlaygroundDiscoveryData {
   referenceHeight: number;
+  currentHeight?: number;
   blockHash?: string;
   blockTimestamp?: string;
   transactionHash?: string;
