@@ -6,7 +6,7 @@ VERSION="${1:-}"
 
 # Validate version format
 if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.(0|[1-9][0-9]*))?$ ]]; then
-    echo "Invalid version format."
+    echo "Invalid version format."	
     echo "Usage: $0 <version>"
     echo "Examples: $0 0.1.1-beta.0 or $0 0.1.1"
     exit 1
