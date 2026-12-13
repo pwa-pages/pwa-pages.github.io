@@ -86,6 +86,22 @@ export class GatewayApi {
     );
   }
 
+  playgroundTestProduction(value: unknown) {
+    return this.http.post<unknown>(
+      '/api/developer/playground/test-production',
+      value,
+      { headers: this.headers },
+    );
+  }
+
+  playgroundCancelProductionTest(executionId: string) {
+    return this.http.post<unknown>(
+      `/api/developer/playground/test-production/${encodeURIComponent(executionId)}/cancel`,
+      {},
+      { headers: this.headers },
+    );
+  }
+
   playgroundCancel(executionId: string) {
     return this.http.post<unknown>(
       `/api/developer/playground/execute/${encodeURIComponent(executionId)}/cancel`,

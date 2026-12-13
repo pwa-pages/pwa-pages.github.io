@@ -33,23 +33,23 @@
       </a>
       }
     </nav>
+    <div class="sidebar-auth">
+      <label for="api-token">Management API token</label>
+      <input
+        id="api-token"
+        type="password"
+        autocomplete="current-password"
+        [formControl]="token"
+        placeholder="Enter configured bearer token"
+      />
+      <button type="button" class="button secondary" (click)="connect()">
+        Connect
+      </button>
+    </div>
   </aside>
   <div class="workspace">
     <header class="topbar">
       <span class="workspace-title">RPC gateway</span>
-      <div class="auth">
-        <label for="api-token">Management API token</label>
-        <input
-          id="api-token"
-          type="password"
-          autocomplete="current-password"
-          [formControl]="token"
-          placeholder="Enter configured bearer token"
-        />
-        <button type="button" class="button secondary" (click)="connect()">
-          Connect
-        </button>
-      </div>
     </header>
     <div class="workspace-content">
       @if (!session.token()) {

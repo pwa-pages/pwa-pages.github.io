@@ -17,6 +17,26 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string; data?: unknown };
 }
 
+export interface ProductionSupportCapabilities {
+  methodRegistered: boolean;
+  parameterVariantSupport: 'supported' | 'partial' | 'unsupported' | 'unknown';
+  requestValidation: {
+    generic: boolean;
+    methodSpecific: boolean;
+    description: string;
+  };
+  responseValidation: {
+    generic: boolean;
+    methodSpecific: boolean;
+    description: string;
+  };
+  normalizationRules: JsonNormalizationRule[];
+  excludedJsonPaths: string[];
+  consensusStrategy: string;
+  consensusStrategyKind: 'generic' | 'method-specific';
+  restrictions: string[];
+}
+
 export interface BlockchainRpcHandler {
   readonly chainId: string;
   readonly name: string;
@@ -35,6 +55,7 @@ export interface BlockchainRpcHandler {
   ): string;
   normalizeListenerChainId?(value: unknown): string | undefined;
   consensusStrategy?(request: JsonRpcRequest): ConsensusStrategy | undefined;
+  describeProductionSupport?(request: JsonRpcRequest): ProductionSupportCapabilities;
   createErrorResponse(
     id: string | number | null,
     code: number,

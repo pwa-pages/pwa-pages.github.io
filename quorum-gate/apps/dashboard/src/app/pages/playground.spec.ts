@@ -26,7 +26,14 @@ describe('playground discovery controls', () => {
                   slug: 'one',
                   name: 'Listener one',
                   blockchain: 'bsc',
-                  endpoints: [{ id: 'node', name: 'Node', enabled: true }],
+                  endpoints: [
+                    { id: 'node', name: 'Node', enabled: true },
+                    {
+                      id: 'disabled-node',
+                      name: 'Disabled node',
+                      enabled: false,
+                    },
+                  ],
                 },
               ]),
             developerPlaygroundStatus: () => of({ referenceHeightOffset: 300 }),
@@ -63,12 +70,26 @@ describe('playground discovery controls', () => {
     listener.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(button.disabled).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain(
+      'Disabled node (disabled)',
+    );
+    expect(fixture.componentInstance.session.selectedProviderIds()).toEqual([
+      'node',
+    ]);
+    const selectAll = element.querySelector<HTMLButtonElement>(
+      '.provider-actions button',
+    );
+    if (!selectAll) {
+      throw new Error('Missing select all endpoints control');
+    }
+    selectAll.click();
+    fixture.detectChanges();
     button.click();
     fixture.detectChanges();
 
     expect(discover).toHaveBeenCalledWith({
       listenerId: 'one',
-      providerIds: ['node'],
+      providerIds: ['node', 'disabled-node'],
     });
     expect(element.querySelector('.reference-hash')?.textContent).toContain(
       'Block 123',
@@ -246,6 +267,16 @@ describe('playground consensus evaluation', () => {
       JSON.parse(download.mock.calls[1][1]).testCases[0].execution.consensus
         .quorum,
     ).toBe(2);
+    component.exportAnalysisFixture(testCase);
+    const analysisText = download.mock.calls[2][1];
+    const analysis = JSON.parse(analysisText);
+    expect(analysis.formatVersion).toBe(3);
+    expect(analysisText).toContain('\n');
+    expect(analysisText).toContain('\n  "format":');
+    expect(analysisText).not.toContain('"rawResponse"');
+    expect(
+      analysis.methods[testCase.method][0].responseStructureRef,
+    ).toBeDefined();
     component.session.evaluationQuorum.set(1);
     expect(component.consensus(result)?.status).toBe('invalid-quorum');
     component.selectListener('invalid-quorum');

@@ -29,6 +29,8 @@ textarea {
 }
 
 .sidebar {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: 0;
   flex: 0 0 220px;
@@ -58,6 +60,33 @@ textarea {
   display: grid;
   align-content: start;
   padding: 16px 0;
+}
+
+.sidebar-auth {
+  display: grid;
+  gap: 7px;
+  margin-top: auto;
+  padding: 14px 14px 16px;
+  border-top: 1px solid $sidebar-hover;
+}
+
+.sidebar-auth label {
+  color: #9eb0bf;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sidebar-auth input {
+  width: 100%;
+  border-color: $sidebar-hover;
+  background: #263743;
+  color: $surface;
+}
+
+.sidebar-auth input::placeholder {
+  color: #9eb0bf;
 }
 
 .nav-heading {
@@ -107,7 +136,6 @@ textarea {
 
 .topbar,
 .section-heading,
-.auth,
 .actions,
 .form-actions,
 .row-actions {
@@ -157,7 +185,6 @@ h3 {
   font-weight: 400;
 }
 
-.auth label,
 .muted,
 .hint,
 .cell-detail {
@@ -197,10 +224,6 @@ input[type='checkbox'] {
   height: 15px;
   margin: 0;
   accent-color: $accent;
-}
-
-.auth input {
-  width: 220px;
 }
 
 .button {
@@ -701,18 +724,15 @@ code {
     padding: 12px;
   }
 
-  .auth {
-    width: 100%;
-    flex-wrap: wrap;
+  .sidebar-auth {
+    grid-template-columns: minmax(150px, 220px) auto;
+    align-items: end;
+    margin-top: 0;
+    padding: 10px 12px;
   }
 
-  .auth label {
-    width: 100%;
-  }
-
-  .auth input {
-    flex: 1;
-    width: auto;
+  .sidebar-auth label {
+    grid-column: 1 / -1;
   }
 
   .listener-path {

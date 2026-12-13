@@ -93,6 +93,114 @@ describe('QuorumGate gateway', () => {
     expect(authorized.json().developerMode).toBe(true);
   });
 
+  it('uses disabled endpoints for playground discovery and execution only', async () => {
+    await app.close();
+    app = createApp({
+      repository,
+      config: {
+        logLevel: 'silent',
+        developerMode: true,
+        managementApi: {
+          bearerToken: 'test-secret-token-12345678901234567890',
+          allowPrivateUpstreams: true,
+        },
+      },
+    });
+
+    let disabledEndpointCalls = 0;
+    let enabledEndpointCalls = 0;
+    const createProvider = (onCall: () => void) =>
+      startUpstream((value) => {
+        onCall();
+        const request = value as { id: string; method: string };
+        let result: unknown = '0x38';
+        if (request.method === 'eth_blockNumber') {
+          result = '0x64';
+        } else if (
+          request.method === 'eth_getBlockByNumber' ||
+          request.method === 'eth_getBlockByHash'
+        ) {
+          result = { hash: `0x${'aa'.repeat(32)}`, transactions: [] };
+        } else if (request.method === 'eth_getLogs') {
+          result = [];
+        }
+
+        return {
+          body: JSON.stringify({ jsonrpc: '2.0', id: request.id, result }),
+        };
+      });
+    const enabledUrl = await createProvider(() => {
+      enabledEndpointCalls++;
+    });
+    const disabledUrl = await createProvider(() => {
+      disabledEndpointCalls++;
+    });
+    await saveListener(
+      {
+        ...activeListener('disabled-playground', [
+          endpoint('enabled', enabledUrl),
+          { ...endpoint('disabled', disabledUrl), enabled: false },
+        ]),
+        quorum: 1,
+      },
+    );
+
+    const discovery = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/discover',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'disabled-playground',
+        providerIds: ['disabled'],
+        referenceHeight: 100,
+      },
+    });
+    expect(discovery.statusCode).toBe(200);
+    expect(disabledEndpointCalls).toBeGreaterThan(0);
+    expect(enabledEndpointCalls).toBe(0);
+
+    const execution = await app.inject({
+      method: 'POST',
+      url: '/api/developer/playground/execute',
+      headers: managementHeaders,
+      payload: {
+        listenerId: 'disabled-playground',
+        providerIds: ['disabled'],
+        testCases: [
+          {
+            id: 'chain-id',
+            request: {
+              jsonrpc: '2.0',
+              id: 'chain-id',
+              method: 'eth_chainId',
+              params: [],
+            },
+          },
+        ],
+      },
+    });
+    expect(execution.statusCode).toBe(200);
+    expect(execution.json().results[0].providerOutcomes).toEqual([
+      expect.objectContaining({ providerId: 'disabled', status: 'success' }),
+    ]);
+    expect(enabledEndpointCalls).toBe(0);
+
+    const disabledCallsBeforeProduction = disabledEndpointCalls;
+    const production = await app.inject({
+      method: 'POST',
+      url: '/rpc/disabled-playground',
+      payload: {
+        jsonrpc: '2.0',
+        id: 'production',
+        method: 'eth_chainId',
+        params: [],
+      },
+    });
+    expect(production.statusCode).toBe(200);
+    expect(enabledEndpointCalls).toBeGreaterThan(0);
+    expect(disabledEndpointCalls).toBe(disabledCallsBeforeProduction);
+  });
+
   it('discovers separate recent logs and compares exploratory methods without enabling them in production', async () => {
     await app.close();
     app = createApp({

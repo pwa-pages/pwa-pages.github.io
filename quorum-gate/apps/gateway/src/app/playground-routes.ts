@@ -45,7 +45,7 @@ interface ProviderExecution {
   responseSize: number;
   rawResponse: string;
   transportError?: string;
-  jsonRpcError?: { code: number; message: string; data?: unknown };
+  jsonRpcError?: { code: number | null; message: string | null; data?: unknown };
   incomplete: boolean;
 }
 
@@ -60,6 +60,10 @@ export interface PlaygroundRouteContext {
 export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
   const { app, config, listeners, blockchainHandlers, semaphore } = ctx;
   const activeExecutions = new Map<
+    string,
+    { controller: AbortController; results: Array<Record<string, unknown>> }
+  >();
+  const activeProductionExecutions = new Map<
     string,
     { controller: AbortController; results: Array<Record<string, unknown>> }
   >();
@@ -103,10 +107,69 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
           .code(400)
           .send({ error: 'No playground implementation for this blockchain' });
       }
-        return {
+      const testCases = bscPlaygroundTestCases({ referenceHeight: 0 });
+      const handler = blockchainHandlers.get(listener.blockchain);
+      const productionMethods = handler?.supportedMethods() ?? [];
+      const methodCases = new Map<string, typeof testCases>();
+      for (const testCase of testCases) {
+        const cases = methodCases.get(testCase.method) ?? [];
+        cases.push(testCase);
+        methodCases.set(testCase.method, cases);
+      }
+      const productionSupport = [...methodCases.entries()].map(
+        ([method, cases]) => {
+          const statuses = cases.map((testCase) => {
+            if (!productionMethods.includes(method)) {
+              return 'unsupported' as const;
+            }
+            try {
+              handler?.validateParsedRequest?.(testCase.request);
+              if (!handler?.validateParsedRequest) {
+                handler?.validateRequest(JSON.stringify(testCase.request));
+              }
+              return 'supported' as const;
+            } catch {
+              return 'unsupported' as const;
+            }
+          });
+          let status: 'supported' | 'partial' | 'unknown' | 'unsupported';
+          if (statuses.includes('supported') && statuses.includes('unsupported')) {
+            status = 'partial';
+          } else if (statuses.includes('supported')) {
+            status = 'supported';
+          } else if (productionMethods.includes(method)) {
+            status = 'unknown';
+          } else {
+            status = 'unsupported';
+          }
+          const capabilities = cases[0]
+            ? handler?.describeProductionSupport?.(cases[0].request)
+            : undefined;
+          return {
+            method,
+            status,
+            variants: cases.length,
+            capabilities,
+          };
+        },
+      );
+      const uniqueMethods = [...methodCases.keys()];
+
+      return {
         blockchain: listener.blockchain,
         allowlist: [...BSC_PLAYGROUND_METHOD_ALLOWLIST],
-        testCases: bscPlaygroundTestCases({ referenceHeight: 0 }),
+        testCases,
+        productionSupport: {
+          productionMethods,
+          playgroundMethods: uniqueMethods,
+          methods: productionSupport,
+          missingFromProduction: uniqueMethods.filter(
+            (method) => !productionMethods.includes(method),
+          ),
+          missingFromPlayground: productionMethods.filter(
+            (method) => !uniqueMethods.includes(method),
+          ),
+        },
       };
     },
   );
@@ -128,10 +191,10 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
         )
       : [];
     const providers = listener.endpoints.filter(
-      (endpoint) => endpoint.enabled && providerIds.includes(endpoint.id),
+      (endpoint) => providerIds.includes(endpoint.id),
     );
     if (providers.length === 0) {
-      return reply.code(400).send({ error: 'No enabled providers selected' });
+      return reply.code(400).send({ error: 'No providers selected' });
     }
 
     let currentHeight: number | undefined;
@@ -367,6 +430,179 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
     };
   });
 
+  app.post('/api/developer/playground/test-production', async (request, reply) => {
+    const body = parseBody(request);
+    if (!isRecord(body)) {
+      return reply.code(400).send({ error: 'Invalid production test request' });
+    }
+
+    const listener = listeners.get(
+      typeof body['listenerId'] === 'string' ? body['listenerId'] : '',
+    );
+    if (!listener || !listener.enabled) {
+      return reply.code(404).send({ error: 'Listener not found or disabled' });
+    }
+
+    const testCases = Array.isArray(body['testCases']) ? body['testCases'] : [];
+    if (testCases.length === 0) {
+      return reply.code(400).send({ error: 'No test cases selected' });
+    }
+
+    const executionId =
+      typeof body['executionId'] === 'string'
+        ? body['executionId']
+        : randomUUID();
+    if (activeProductionExecutions.has(executionId)) {
+      return reply.code(409).send({ error: 'Production test already in progress' });
+    }
+
+    const controller = new AbortController();
+    const results: Array<Record<string, unknown>> = [];
+    activeProductionExecutions.set(executionId, { controller, results });
+    const group = Symbol(`production-test-${executionId}`);
+
+    try {
+      for (const testCaseValue of testCases) {
+        if (controller.signal.aborted) {
+          break;
+        }
+        const testCase = isRecord(testCaseValue) ? testCaseValue : {};
+        const testCaseId =
+          typeof testCase['id'] === 'string' ? testCase['id'] : '';
+        const requestValue = testCase['request'];
+        const started = performance.now();
+        const executionTimestamp = new Date().toISOString();
+
+        try {
+          if (!isRecord(requestValue) || typeof requestValue['method'] !== 'string') {
+            throw new JsonRpcError(-32600, 'Invalid Request');
+          }
+          const handler = blockchainHandlers.get(listener.blockchain);
+          if (!handler) {
+            throw new JsonRpcError(-32005, 'Blockchain handler unavailable');
+          }
+
+          const requestText = JSON.stringify(requestValue);
+          const response = await playgroundSemaphore.run(
+            () =>
+              app.inject({
+                method: 'POST',
+                url: `/rpc/${encodeURIComponent(listener.slug)}`,
+                headers: { 'content-type': 'application/json' },
+                payload: requestText,
+                signal: controller.signal,
+              }),
+            group,
+            controller.signal,
+          );
+          const durationMs = Math.round(performance.now() - started);
+          const rawResponse = response.body;
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(rawResponse);
+          } catch {
+            parsed = undefined;
+          }
+          const rpc = isRecord(parsed) ? parsed : undefined;
+          const errorValue = rpc && isRecord(rpc['error'])
+            ? rpc['error']
+            : undefined;
+          const hasResult = rpc !== undefined && Object.prototype.hasOwnProperty.call(rpc, 'result');
+          const hasError = errorValue !== undefined;
+          let outcome: 'accepted' | 'rejected' | 'failed' = 'failed';
+          if (response.statusCode >= 200 && response.statusCode < 300) {
+            if (hasResult) {
+              outcome = 'accepted';
+            } else if (hasError) {
+              outcome = 'rejected';
+            }
+          }
+
+          results.push({
+            executionId,
+            testCaseId,
+            request: requestValue,
+            listener: {
+              id: listener.id,
+              slug: listener.slug,
+              name: listener.name,
+              blockchain: listener.blockchain,
+              quorum: listener.quorum,
+              enabledProviderCount: listener.endpoints.filter((endpoint) => endpoint.enabled).length,
+              timeoutMs: listener.timeoutMs,
+            },
+            executionTimestamp,
+            status: controller.signal.aborted
+              ? 'cancelled'
+              : outcome,
+            httpStatus: response.statusCode,
+            durationMs,
+            responseSize: Buffer.byteLength(rawResponse),
+            jsonRpcResponse: rpc,
+            jsonRpcError: errorValue
+              ? {
+                  code: typeof errorValue['code'] === 'number' ? errorValue['code'] : null,
+                  message: typeof errorValue['message'] === 'string' ? errorValue['message'] : null,
+                  data: errorValue['data'],
+                }
+              : undefined,
+            transportError: (() => {
+              if (response.statusCode >= 400) {
+                return `HTTP ${response.statusCode}`;
+              }
+              if (hasError || rpc) {
+                return undefined;
+              }
+              return 'Malformed or non-JSON-RPC response';
+            })(),
+            rawResponse,
+          });
+        } catch (error) {
+          const durationMs = Math.round(performance.now() - started);
+          results.push({
+            executionId,
+            testCaseId,
+            request: requestValue,
+            listener: {
+              id: listener.id,
+              slug: listener.slug,
+              name: listener.name,
+              blockchain: listener.blockchain,
+              quorum: listener.quorum,
+              enabledProviderCount: listener.endpoints.filter((endpoint) => endpoint.enabled).length,
+              timeoutMs: listener.timeoutMs,
+            },
+            executionTimestamp,
+            status: controller.signal.aborted ? 'cancelled' : 'failed',
+            httpStatus: undefined,
+            durationMs,
+            responseSize: 0,
+            jsonRpcResponse: undefined,
+            transportError:
+              error instanceof Error ? error.message : String(error),
+            rawResponse: '',
+          });
+        }
+      }
+
+      return { executionId, results };
+    } finally {
+      activeProductionExecutions.delete(executionId);
+    }
+  });
+
+  app.post<{ Params: { executionId: string } }>(
+    '/api/developer/playground/test-production/:executionId/cancel',
+    async (request, reply) => {
+      const execution = activeProductionExecutions.get(request.params.executionId);
+      if (!execution) {
+        return reply.code(404).send({ error: 'Production test execution not found' });
+      }
+      execution.controller.abort(new Error('Production test cancelled'));
+      return { cancelled: true };
+    },
+  );
+
   app.post('/api/developer/playground/execute', async (request, reply) => {
     const body = parseBody(request);
     if (!isRecord(body)) {
@@ -392,7 +628,7 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
     const providers = providerIds
       .map((providerId) =>
         listener.endpoints.find(
-          (endpoint) => endpoint.id === providerId && endpoint.enabled,
+          (endpoint) => endpoint.id === providerId,
         ),
       )
       .filter(
@@ -400,11 +636,11 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
       );
     if (providers.length !== providerIds.length) {
       return reply.code(400).send({
-        error: 'One or more selected endpoints are no longer enabled',
+        error: 'One or more selected endpoints were not found',
       });
     }
     if (providers.length === 0) {
-      return reply.code(400).send({ error: 'No enabled providers selected' });
+      return reply.code(400).send({ error: 'No providers selected' });
     }
 
     const testCases = Array.isArray(body['testCases']) ? body['testCases'] : [];
@@ -610,6 +846,30 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
                 } else {
                   providerStatus = provider.status;
                 }
+                let jsonRpcError: ProviderExecution['jsonRpcError'];
+                if (providerStatus === 'json-rpc-error') {
+                  try {
+                    const parsed = JSON.parse(provider.body ?? '{}') as {
+                      error?: { code?: unknown; message?: unknown; data?: unknown };
+                    };
+                    if (parsed.error) {
+                      jsonRpcError = {
+                        code:
+                          typeof parsed.error.code === 'number'
+                            ? parsed.error.code
+                            : null,
+                        message:
+                          typeof parsed.error.message === 'string'
+                            ? parsed.error.message
+                            : null,
+                        data: parsed.error.data,
+                      };
+                    }
+                  } catch {
+                    jsonRpcError = undefined;
+                  }
+                }
+
                 return {
                   providerId: provider.endpoint.id,
                   providerName: provider.endpoint.name,
@@ -623,6 +883,7 @@ export function registerPlaygroundRoutes(ctx: PlaygroundRouteContext): void {
                   rawResponse: provider.body ?? provider.rawBody ?? '',
                   normalizedResponse: provider.normalized,
                   transportError: provider.error,
+                  jsonRpcError,
                   incomplete: /size limit/i.test(provider.error ?? ''),
                 };
               },

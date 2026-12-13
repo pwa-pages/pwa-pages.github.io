@@ -55,6 +55,7 @@ export interface ProviderExecution {
   rawResponse: string;
   normalizedResponse?: string;
   transportError?: string;
+  jsonRpcError?: { code: number | null; message: string | null; data?: unknown };
   incomplete: boolean;
 }
 
@@ -90,6 +91,57 @@ export type ConsensusEvaluations =
   | { status: 'not-implemented' }
   | { status: 'error'; reason: string };
 
+export interface ProductionTestResult {
+  executionId: string;
+  testCaseId: string;
+  request: PlaygroundTestCase['request'];
+  listener: {
+    id: string;
+    slug: string;
+    name: string;
+    blockchain: string;
+    quorum: number;
+    enabledProviderCount: number;
+    timeoutMs: number;
+  };
+  executionTimestamp: string;
+  status: 'accepted' | 'rejected' | 'failed' | 'cancelled';
+  httpStatus?: number;
+  durationMs: number;
+  responseSize: number;
+  jsonRpcResponse?: unknown;
+  jsonRpcError?: {
+    code: number | null;
+    message: string | null;
+    data?: unknown;
+  };
+  transportError?: string;
+  rawResponse: string;
+}
+
+export interface ProductionSupportSummary {
+  productionMethods: string[];
+  playgroundMethods: string[];
+  methods: Array<{
+    method: string;
+    status: 'supported' | 'partial' | 'unsupported' | 'unknown';
+    variants: number;
+    capabilities?: {
+      methodRegistered: boolean;
+      parameterVariantSupport: string;
+      requestValidation: { generic: boolean; methodSpecific: boolean; description: string };
+      responseValidation: { generic: boolean; methodSpecific: boolean; description: string };
+      normalizationRules: unknown[];
+      excludedJsonPaths: string[];
+      consensusStrategy: string;
+      consensusStrategyKind: 'generic' | 'method-specific';
+      restrictions: string[];
+    };
+  }>;
+  missingFromProduction: string[];
+  missingFromPlayground: string[];
+}
+
 export interface ExecutionResult {
   executionId: string;
   testCaseId: string;
@@ -109,6 +161,7 @@ export interface ExecutionResult {
   normalizedDifferences: JsonComparison;
   resolvedDifferences: JsonDifference[];
   consensusEvaluations?: ConsensusEvaluations;
+  discovery?: PlaygroundDiscovery;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -138,6 +191,11 @@ export class PlaygroundSession {
   readonly runningTestCaseIds = signal<string[]>([]);
   readonly running = signal(false);
   readonly executionId = signal<string | null>(null);
+  readonly productionSupport = signal<ProductionSupportSummary | null>(null);
+  readonly productionTestResults = signal<Record<string, ProductionTestResult[]>>({});
+  readonly runningProductionTestCaseIds = signal<string[]>([]);
+  readonly productionTestRunning = signal(false);
+  readonly productionTestExecutionId = signal<string | null>(null);
 
   resetResults(): void {
     this.executionResults.set({});
@@ -156,5 +214,10 @@ export class PlaygroundSession {
     this.requestValidationErrors.set({});
     this.failedExecutionTestCaseIds.set([]);
     this.runningTestCaseIds.set([]);
+    this.productionSupport.set(null);
+    this.productionTestResults.set({});
+    this.runningProductionTestCaseIds.set([]);
+    this.productionTestRunning.set(false);
+    this.productionTestExecutionId.set(null);
   }
 }

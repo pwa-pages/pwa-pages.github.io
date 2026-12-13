@@ -9,6 +9,7 @@ import {
   type BlockchainRpcHandler,
   type JsonRpcRequest,
   type JsonRpcResponse,
+  type ProductionSupportCapabilities,
 } from '@quorum-gate/blockchain';
 import {
   BscBlockHeightConsensusStrategy,
@@ -215,6 +216,67 @@ export class BscRpcHandler implements BlockchainRpcHandler {
       throw new Error('Upstream returned an invalid eth_blockNumber result');
     }
     return response as unknown as JsonRpcResponse;
+  }
+
+  describeProductionSupport(request: JsonRpcRequest): ProductionSupportCapabilities {
+    const methodSpecificRequestValidation = [
+      'eth_syncing',
+      'eth_getBalance',
+      'eth_getTransactionCount',
+      'eth_getCode',
+      'eth_getStorageAt',
+      'eth_getBlockByNumber',
+      'eth_getBlockTransactionCountByNumber',
+      'eth_getTransactionByBlockNumberAndIndex',
+      'eth_getLogs',
+    ].includes(request.method);
+    const strategy = this.consensusStrategy(request);
+    const rules = this.normalizationRules(request);
+
+    let parameterVariantSupport: 'supported' | 'partial' | 'unsupported' | 'unknown' = 'unknown';
+    try {
+      this.validateParsedRequest(request);
+      parameterVariantSupport = 'supported';
+    } catch (error) {
+      parameterVariantSupport = error instanceof JsonRpcError ? 'unsupported' : 'unknown';
+    }
+
+    return {
+      methodRegistered: this.supportedMethods().includes(request.method),
+      parameterVariantSupport,
+      requestValidation: {
+        generic: true,
+        methodSpecific: methodSpecificRequestValidation,
+        description: 'Strict JSON-RPC 2.0 envelope, approved read-method allowlist, and parameter restrictions.',
+      },
+      responseValidation: {
+        generic: true,
+        methodSpecific: request.method === 'eth_syncing' || request.method === 'eth_blockNumber',
+        description: (() => {
+          if (request.method === 'eth_syncing') {
+            return 'Generic JSON-RPC envelope plus eth_syncing result shape validation.';
+          }
+          if (request.method === 'eth_blockNumber') {
+            return 'Generic JSON-RPC envelope plus hexadecimal block-height validation.';
+          }
+          return 'Generic JSON-RPC envelope and matching request ID validation.';
+        })(),
+      },
+      normalizationRules: rules,
+      excludedJsonPaths: rules
+        .map((rule) => {
+          const lastPart = rule.path[rule.path.length - 1];
+          return typeof lastPart === 'string' ? `result.${lastPart}` : 'result';
+        })
+        .filter((path) => path !== 'result'),
+      consensusStrategy: strategy?.id ?? 'strict-equality',
+      consensusStrategyKind: strategy ? 'method-specific' : 'generic',
+      restrictions: [
+        'Notifications and batch requests are unsupported.',
+        'Pending-state queries are unsupported.',
+        'Non-latest state queries are unsupported for supported state methods.',
+      ],
+    };
   }
 
   normalizeListenerChainId(value: unknown): string | undefined {

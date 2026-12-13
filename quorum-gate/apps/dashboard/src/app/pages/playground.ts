@@ -8,8 +8,11 @@ import {
   type ExecutionResult,
   type PlaygroundDiscovery,
   type PlaygroundTestCase,
+  type ProductionTestResult,
+  type ProductionSupportSummary,
 } from '../playground-session';
 import type { ListenerSummary } from '@quorum-gate/shared-types';
+import { buildAnalysisExport } from '../analysis-export';
 
 @Component({
   standalone: true,
@@ -26,6 +29,8 @@ export class Playground implements OnInit {
   statusMessage = '';
   referenceHeightOffset = 300;
   readonly expandedTestCases = new Set<string>();
+  productionSupportFilter = 'all';
+  productionTestFilter = 'all';
 
   ngOnInit(): void {
     this.api.listeners().subscribe({
@@ -97,11 +102,18 @@ export class Playground implements OnInit {
     this.session.testCases.set([]);
     this.session.requestDrafts.set({});
     this.session.requestValidationErrors.set({});
+    this.session.productionSupport.set(null);
+    this.session.productionTestResults.set({});
+    this.session.runningProductionTestCaseIds.set([]);
     if (!listenerId) {
       return;
     }
     this.api.playgroundCatalogue(listenerId).subscribe({
       next: (value) => {
+        this.session.productionSupport.set(
+          (value as { productionSupport?: ProductionSupportSummary })
+            .productionSupport ?? null,
+        );
         this.session.testCases.set(
           value.testCases.map((testCase: PlaygroundTestCase) => ({
             ...testCase,
@@ -132,9 +144,7 @@ export class Playground implements OnInit {
 
   selectAllProviders(): void {
     this.session.selectedProviderIds.set(
-      this.currentListener()
-        ?.endpoints.filter((endpoint) => endpoint.enabled)
-        .map((endpoint) => endpoint.id) ?? [],
+      this.currentListener()?.endpoints.map((endpoint) => endpoint.id) ?? [],
     );
   }
 
@@ -221,10 +231,14 @@ export class Playground implements OnInit {
     let offset = 0;
     const recordResults = (results: ExecutionResult[]) => {
       const existing = { ...this.session.executionResults() };
+      const executionDiscovery = structuredClone(this.session.discovery());
       for (const result of results) {
         completed.add(result.testCaseId);
         const key = this.executionKey(result.testCaseId, listenerId);
-        existing[key] = [...(existing[key] ?? []), result];
+        const resultWithDiscovery = executionDiscovery
+          ? { ...result, discovery: executionDiscovery }
+          : result;
+        existing[key] = [...(existing[key] ?? []), resultWithDiscovery];
       }
       this.session.executionResults.set(existing);
       this.session.runningTestCaseIds.update((ids) =>
@@ -293,6 +307,88 @@ export class Playground implements OnInit {
     this.run(this.session.testCases());
   }
 
+  runProduction(testCases?: PlaygroundTestCase[]): void {
+    const listenerId = this.session.selectedListenerId();
+    const selected =
+      testCases ??
+      this.session.testCases().filter((testCase) => testCase.selected);
+    if (!listenerId || selected.length === 0) {
+      return;
+    }
+    const invalidRequest = selected.find(
+      (testCase) => this.session.requestValidationErrors()[testCase.id],
+    );
+    if (invalidRequest) {
+      this.statusMessage = `Fix invalid JSON for ${invalidRequest.method} before production testing`;
+      return;
+    }
+
+    const executionId = crypto.randomUUID();
+    this.session.productionTestRunning.set(true);
+    this.session.productionTestExecutionId.set(executionId);
+    this.session.runningProductionTestCaseIds.set(
+      selected.map((testCase) => testCase.id),
+    );
+    this.statusMessage = 'Testing selected requests through the production RPC endpoint...';
+
+    this.api
+      .playgroundTestProduction({
+        listenerId,
+        executionId,
+        testCases: selected.map((testCase) => ({
+          id: testCase.id,
+          request: structuredClone(testCase.request),
+        })),
+      })
+      .subscribe({
+        next: (value: unknown) => {
+          const response = value as { results: ProductionTestResult[] };
+          const existing = { ...this.session.productionTestResults() };
+          for (const result of response.results) {
+            const key = this.productionExecutionKey(
+              result.testCaseId,
+              listenerId,
+            );
+            existing[key] = [...(existing[key] ?? []), result];
+          }
+          this.session.productionTestResults.set(existing);
+          this.session.runningProductionTestCaseIds.set([]);
+          this.session.productionTestRunning.set(false);
+          this.session.productionTestExecutionId.set(null);
+          this.statusMessage = 'Production testing completed';
+        },
+        error: (error) => {
+          this.session.runningProductionTestCaseIds.set([]);
+          this.session.productionTestRunning.set(false);
+          this.session.productionTestExecutionId.set(null);
+          this.statusMessage = this.managementErrorMessage(
+            error,
+            'Production testing failed',
+          );
+        },
+      });
+  }
+
+  runProductionAll(): void {
+    this.runProduction(this.session.testCases());
+  }
+
+  cancelProduction(): void {
+    const executionId = this.session.productionTestExecutionId();
+    if (!executionId) {
+      return;
+    }
+    this.api.playgroundCancelProductionTest(executionId).subscribe({
+      next: () => (this.statusMessage = 'Production test cancellation requested'),
+      error: (error) => {
+        this.statusMessage = this.managementErrorMessage(
+          error,
+          'Production test cancellation failed',
+        );
+      },
+    });
+  }
+
   cancel(): void {
     const executionId = this.session.executionId();
     if (executionId) {
@@ -308,12 +404,71 @@ export class Playground implements OnInit {
     }
   }
 
+  private productionExecutionKey(testCaseId: string, listenerId: string): string {
+    return `${listenerId}:${testCaseId}`;
+  }
+
+  latestProduction(testCaseId: string): ProductionTestResult | undefined {
+    const executions =
+      this.session.productionTestResults()[
+        this.productionExecutionKey(
+          testCaseId,
+          this.session.selectedListenerId(),
+        )
+      ];
+    return executions?.[executions.length - 1];
+  }
+
+  productionStatus(testCaseId: string): string {
+    if (this.session.runningProductionTestCaseIds().includes(testCaseId)) {
+      return 'running';
+    }
+    return this.latestProduction(testCaseId)?.status ?? 'not-tested';
+  }
+
+  productionStatusLabel(testCaseId: string): string {
+    const labels: Record<string, string> = {
+      'not-tested': 'Not tested',
+      running: 'Running',
+      accepted: 'Accepted',
+      rejected: 'Rejected',
+      failed: 'Failed',
+      cancelled: 'Cancelled',
+    };
+    return labels[this.productionStatus(testCaseId)] ?? this.productionStatus(testCaseId);
+  }
+
+  productionSupportStatus(testCase: PlaygroundTestCase): string {
+    const support = this.session.productionSupport()?.methods.find(
+      (item) => item.method === testCase.method,
+    );
+    return support?.status ?? 'unknown';
+  }
+
+  productionSupportStatusLabel(testCase: PlaygroundTestCase): string {
+    const labels: Record<string, string> = {
+      supported: 'Supported',
+      partial: 'Partial',
+      unsupported: 'Unsupported',
+      unknown: 'Unknown',
+    };
+    return labels[this.productionSupportStatus(testCase)] ?? 'Unknown';
+  }
+
   latest(testCaseId: string): ExecutionResult | undefined {
     const executions =
       this.session.executionResults()[
         this.executionKey(testCaseId, this.session.selectedListenerId())
       ];
     return executions?.[executions.length - 1];
+  }
+
+  hasCurrentProductionResult(testCase: PlaygroundTestCase): boolean {
+    const result = this.latestProduction(testCase.id);
+    if (!result) {
+      return false;
+    }
+    return JSON.stringify(result.request) === JSON.stringify(testCase.request);
   }
 
   consensus(result: ExecutionResult) {
@@ -400,8 +555,16 @@ export class Playground implements OnInit {
         `${testCase.method} ${testCase.name}`.toLowerCase().includes(search);
       const result = this.latest(testCase.id);
       const remainingOnly = this.session.showRemainingDifferencesOnly();
+      const supportMatches =
+        this.productionSupportFilter === 'all' ||
+        this.productionSupportStatus(testCase) === this.productionSupportFilter;
+      const testMatches =
+        this.productionTestFilter === 'all' ||
+        this.productionStatus(testCase.id) === this.productionTestFilter;
       return (
         matchesSearch &&
+        supportMatches &&
+        testMatches &&
         (!remainingOnly ||
           (result?.normalizedDifferences.differences.length ?? 0) > 0)
       );
@@ -600,6 +763,7 @@ export class Playground implements OnInit {
       discovery: this.session.discovery(),
       selectedProviders: this.latest(testCase.id)?.selectedProviders ?? [],
       execution: this.exportExecution(testCase.id),
+      productionTest: this.latestProduction(testCase.id) ?? null,
       exportedAt: new Date().toISOString(),
     };
     this.download(
@@ -618,6 +782,7 @@ export class Playground implements OnInit {
         description: testCase.description,
         request: testCase.request,
         execution: this.exportExecution(testCase.id),
+        productionTest: this.latestProduction(testCase.id) ?? null,
       })),
       exportedAt: new Date().toISOString(),
     };
@@ -625,6 +790,56 @@ export class Playground implements OnInit {
       'quorumgate-playground-results.fixture.json',
       JSON.stringify(fixture, null, 2),
     );
+  }
+
+  private exportAnalysis(testCases: PlaygroundTestCase[]): void {
+    const listener = this.currentListener();
+    const report = buildAnalysisExport({
+      blockchain: listener?.blockchain ?? 'bsc',
+      discovery: this.session.discovery(),
+      quorum: this.session.evaluationQuorum(),
+      providers:
+        listener?.endpoints
+          .filter((endpoint) => endpoint.enabled)
+          .map((endpoint) => ({ id: endpoint.id, name: endpoint.name })) ?? [],
+      testCases,
+      latest: (testCaseId) => this.latest(testCaseId),
+      productionSupport: this.session.productionSupport() ?? undefined,
+      latestProduction: (testCaseId) =>
+        this.latestProduction(testCaseId) as Record<string, unknown> | undefined,
+    });
+    this.download(
+      'quorumgate-playground-analysis.json',
+      JSON.stringify(report, null, 2),
+    );
+  }
+
+  exportAnalysisSelected(): void {
+    this.exportAnalysis(
+      this.session.testCases().filter((testCase) => testCase.selected),
+    );
+  }
+
+  exportAnalysisChoice(choice: string): void {
+    if (choice === 'selected') {
+      this.exportAnalysisSelected();
+    } else if (choice === 'remaining') {
+      this.exportAnalysis(
+        this.session
+          .testCases()
+          .filter(
+            (testCase) =>
+              (this.latest(testCase.id)?.normalizedDifferences.differences
+                .length ?? 0) > 0,
+          ),
+      );
+    } else {
+      this.exportAnalysis(this.session.testCases());
+    }
+  }
+
+  exportAnalysisFixture(testCase: PlaygroundTestCase): void {
+    this.exportAnalysis([testCase]);
   }
 
   exportSelected(): void {
