@@ -5,7 +5,6 @@ import { Event, EventType, TransactionItem } from "./models";
 import { EventSender } from "./process.event.service";
 import { PriceService } from "./price.service";
 import { EventUtils } from "./utils";
-import { PermitsDataService } from "./permits.data.service";
 
 const EVENT_DATA_START_DATE = Date.UTC(2026, 6, 1);
 
@@ -20,15 +19,10 @@ export class EventsDataService extends DataService<Event> {
 
   override async getData(): Promise<Event[] | null> {
 
-    //var activePermits = await this.permitsDataService.getAdressPermits(true);
-
-    //activePermits = activePermits ?? [];
-    console.log(this.permitsDataService);
-
     return this.storageService.getData<Event>(rs_EventStoreName);
   }
 
-  constructor(db: IStorageService, priceService: PriceService, private permitsDataService: PermitsDataService,  private eventSender?: EventSender) {
+  constructor(db: IStorageService, priceService: PriceService, private eventSender?: EventSender) {
     super(db);
     this.eventUtils = new EventUtils(priceService);
   }

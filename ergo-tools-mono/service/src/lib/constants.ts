@@ -2,7 +2,7 @@ import { ChainType } from "./chain.service";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const rs_DbName = 'rosenDatabase_1.1.5';
-export const rs_DbVersion = 56;
+export const rs_DbVersion = 57;
 export const rs_DownloadStoreName = 'downloads';
 export const rs_InputsStoreName = 'inputBoxes';
 export const rs_PerfTxStoreName = 'perfTxs';
@@ -121,7 +121,8 @@ export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.StatisticsTransactions]: [
     {
       isNode: false,
-      url: 'api.sigmaspace.io',
+      //url: 'api.sigmaspace.io',
+      url: 'api.ergoplatform.com',
     }, {
       isNode: true,
       url: 'node-p2p.ergoplatform.com',
@@ -130,7 +131,8 @@ export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.ChainPerformanceTransactions]: [
     {
       isNode: false,
-      url: 'api.sigmaspace.io',
+      //url: 'api.sigmaspace.io',
+      url: 'api.ergoplatform.com',
     }, {
       isNode: true,
       url: 'node-p2p.ergoplatform.com',
@@ -148,7 +150,8 @@ export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.PermitTransactions]: [
     {
       isNode: false,
-      url: 'api.sigmaspace.io',
+      //url: 'api.sigmaspace.io',
+      url: 'api.ergoplatform.com',
     }, {
       isNode: true,
       url: 'node-p2p.ergoplatform.com',
@@ -157,7 +160,8 @@ export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.PermitTriggerTransactions]: [
     {
       isNode: false,
-      url: 'api.sigmaspace.io',
+      //url: 'api.sigmaspace.io',
+      url: 'api.ergoplatform.com',
     }, {
       isNode: true,
       url: 'node-p2p.ergoplatform.com',
@@ -166,7 +170,8 @@ export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.PermitBulkTransactions]: [
     {
       isNode: false,
-      url: 'api.sigmaspace.io',
+      //url: 'api.sigmaspace.io',
+      url: 'api.ergoplatform.com',
     }, {
       isNode: true,
       url: 'node-p2p.ergoplatform.com',

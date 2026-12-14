@@ -3,13 +3,10 @@ import { IStorageService, rs_ActivePermitTxStoreName, rs_OpenBoxesStoreName, rs_
 import { DataService } from "./data.service";
 import { PermitTx, TransactionItem, Asset, OpenBoxes, Output, Input } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
-import { PriceService } from "./price.service";
-import { EventUtils } from "./utils";
 
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class PermitsDataService extends DataService<PermitTx> {
-  private eventUtils: EventUtils;
   override getData(): Promise<PermitTx[] | null> {
     return this.storageService.getData<PermitTx>(this.storeName);
   }
@@ -42,9 +39,8 @@ export class PermitsDataService extends DataService<PermitTx> {
 
     return null;
   }
-  constructor(db: IStorageService, priceService: PriceService,  private storeName = rs_ActivePermitTxStoreName, private maxDownloadDateDifference: number = 204800000) {
+  constructor(db: IStorageService, private storeName = rs_ActivePermitTxStoreName, private maxDownloadDateDifference: number = 204800000) {
     super(db);
-    this.eventUtils = new EventUtils(priceService);
   }
   createUniqueId(
     boxId: string,
@@ -93,18 +89,7 @@ export class PermitsDataService extends DataService<PermitTx> {
         break;
       }
     }
-
-    const register =  input.additionalRegisters?.R5;
-    var event = null;
-    
-    if(register) {
-      event = await this.eventUtils.getEvent(
-        register,
-        transactionId,
-        boxId,
-        date,
-      );
-    }
+   
 
     return {
       id: this.createUniqueId(boxId, transactionId, transactionAddress),
@@ -114,8 +99,7 @@ export class PermitsDataService extends DataService<PermitTx> {
       assets: input.assets || [],
       wid: '',
       chainType,
-      transactionId,
-      watchedBridgeAmount: event?.amount
+      transactionId
     };
   }
 

@@ -101,8 +101,8 @@ export async function createServices(
 
 
   const permitsDataService: PermitsDataService =
-    new PermitsDataService(storageService, priceService);
-  const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
+    new PermitsDataService(storageService);
+  const eventsDataService = new EventsDataService(storageService, priceService, eventSender);
 
     var reportsMonthsDownload = 2;
     if(serviceProfile == ServiceProfile.MCP) {
@@ -110,7 +110,7 @@ export async function createServices(
     }
 
   const reportsDataService: ReportsDataService =
-    new ReportsDataService(storageService, eventSender, reportsMonthsDownload, priceService);
+    new ReportsDataService(storageService, eventSender, reportsMonthsDownload);
   const myWatcherDataService: MyWatcherDataService = new MyWatcherDataService(
     permitsDataService,
   );

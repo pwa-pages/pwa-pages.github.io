@@ -5,7 +5,6 @@ const chain_service_1 = require("./chain.service");
 const constants_1 = require("./constants");
 const data_service_1 = require("./data.service");
 const mywatcher_data_service_1 = require("./mywatcher.data.service");
-const utils_1 = require("./utils");
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 class PermitsDataService extends data_service_1.DataService {
     getData() {
@@ -30,11 +29,10 @@ class PermitsDataService extends data_service_1.DataService {
         }
         return null;
     }
-    constructor(db, priceService, storeName = constants_1.rs_ActivePermitTxStoreName, maxDownloadDateDifference = 204800000) {
+    constructor(db, storeName = constants_1.rs_ActivePermitTxStoreName, maxDownloadDateDifference = 204800000) {
         super(db);
         this.storeName = storeName;
         this.maxDownloadDateDifference = maxDownloadDateDifference;
-        this.eventUtils = new utils_1.EventUtils(priceService);
     }
     createUniqueId(boxId, transactionId, address) {
         const str = `${transactionId}_${boxId}_${address}`;
@@ -65,11 +63,6 @@ class PermitsDataService extends data_service_1.DataService {
                 break;
             }
         }
-        const register = input.additionalRegisters?.R5;
-        var event = null;
-        if (register) {
-            event = await this.eventUtils.getEvent(register, transactionId, boxId, date);
-        }
         return {
             id: this.createUniqueId(boxId, transactionId, transactionAddress),
             address: input.address,
@@ -78,8 +71,7 @@ class PermitsDataService extends data_service_1.DataService {
             assets: input.assets || [],
             wid: '',
             chainType,
-            transactionId,
-            watchedBridgeAmount: event?.amount
+            transactionId
         };
     }
     getDataType() {
