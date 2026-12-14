@@ -41,14 +41,18 @@ describe('monitoring under RPC traffic', () => {
       },
     });
     try {
-      expect((await app.inject({ method: 'DELETE', url: '/api/monitoring' })).statusCode).toBe(401);
+      expect(
+        (await app.inject({ method: 'DELETE', url: '/api/monitoring' }))
+          .statusCode,
+      ).toBe(401);
       const response = await app.inject({
         method: 'DELETE',
         url: '/api/monitoring',
         headers: { authorization: `Bearer ${token}` },
       });
       expect(response.statusCode).toBe(200);
-      expect(repository.getHistory('saved', 10)).toEqual([]);
+      expect(response.json().deleted).toBe(0);
+      expect(repository.getHistory('saved', 10)).toHaveLength(1);
       expect(repository.listListeners()).toEqual([listener]);
     } finally {
       await app.close();
@@ -56,7 +60,7 @@ describe('monitoring under RPC traffic', () => {
     }
   });
 
-  it('bounds history while preserving listener configuration', async () => {
+  it('does not write monitoring during traffic and preserves listener configuration', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'quorumgate-traffic-'));
     const path = join(directory, 'gateway.sqlite');
     const upstream = createServer((request, response) => {
@@ -66,7 +70,9 @@ describe('monitoring under RPC traffic', () => {
         response.end('{"jsonrpc":"2.0","id":1,"result":"0x38"}');
       });
     });
-    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      upstream.listen(0, '127.0.0.1', resolve),
+    );
     const address = upstream.address();
     if (!address || typeof address === 'string') {
       throw new Error('Upstream did not bind');
@@ -111,7 +117,12 @@ describe('monitoring under RPC traffic', () => {
           const response = await app.inject({
             method: 'POST',
             url: '/rpc/traffic',
-            payload: { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+            payload: {
+              jsonrpc: '2.0',
+              id: 1,
+              method: 'eth_chainId',
+              params: [],
+            },
           });
           durations.push(performance.now() - started);
           expect(response.statusCode).toBe(200);
@@ -137,7 +148,7 @@ describe('monitoring under RPC traffic', () => {
           {},
           0,
         ).overview.requestDuration.count,
-      ).toBe(1200);
+      ).toBe(0);
       expect(
         repository.getPersistentPerformance(
           'daily',
@@ -145,7 +156,7 @@ describe('monitoring under RPC traffic', () => {
           {},
           0,
         ).overview.requestDuration.count,
-      ).toBe(1200);
+      ).toBe(0);
       durations.sort((a, b) => a - b);
       console.info({
         requests: durations.length,

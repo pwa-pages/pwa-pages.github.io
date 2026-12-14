@@ -24,7 +24,7 @@ verified light client.
 Each listener has independent endpoints, quorum and timeout configuration.
 Runtime listener configuration is saved transactionally in SQLite and an
 immutable in-memory snapshot is used for each in-flight RPC request. Monitoring
-is queued separately and never changes a verification decision.
+collects bounded metadata in memory and never changes a verification decision.
 
 ## Prerequisites and setup
 
@@ -54,15 +54,26 @@ npx nx serve gateway --args="--config ./quorumgate.example.json"
 
 The supported settings and example values are in
 [quorumgate.example.json](./quorumgate.example.json). Defaults bind to
-`localhost:8080`, store SQLite data in `./data/quorumgate.sqlite`, retain
-verification history for 24 hours, cap JSON requests at 1 MiB, batches at 100 entries and upstream
+`localhost:8080`, store SQLite data in `./data/quorumgate.sqlite`,
+cap JSON requests at 1 MiB, batches at 100 entries and upstream
 responses at 4 MiB, and cap concurrent upstream requests at 32.
 Relative database paths are resolved relative to the selected configuration
 file. Invalid/unknown settings fail startup. `--config` may be supplied once.
 
-New verification records and diagnostics do not store complete RPC request or
-response bodies. Existing records are sanitized incrementally in the
-background.
+Live RPC monitoring is collected in memory and exposed through the management
+API and dashboard. The store keeps up to 1,000 recent records per listener and
+10,000 globally, 2,048 latest provider health entries, and 200 failure
+diagnostics. At most 32 providers per request are included in provider
+statistics and diagnostics; health tracks contacted providers up to its global
+limit and ignores cancelled requests. Identifiers over 128 characters are
+rejected by monitoring, and method and provider names are limited to 128
+characters. Limits can evict data before a listener reaches 1,000 records.
+Statistics describe the retained in-memory window, not lifetime totals.
+Detailed quorum timing and configuration revision are not collected, and
+unavailable timing values are not estimated. Failure diagnostics use the
+existing credential and payload redaction and size limits. Monitoring data is
+lost on restart; SQLite history and aggregates are not read or written by the
+monitoring APIs in this step.
 
 The gateway API is available at `http://localhost:8080`. In another terminal,
 run the Angular development server:
@@ -174,7 +185,7 @@ the available per-quorum decisions.
 The listener URL is `/rpc/<slug>` on the same HTTP port as the management API.
 `GET /api/metrics` reports process-lifetime event-loop utilization, sampled
 event-loop delay (20 ms resolution), RPC HTTP request counts and durations, and
-monitoring queue depth and dropped events. HTTP duration is measured by Fastify
+monitoring fields (queue depth and dropped events are currently zero). HTTP duration is measured by Fastify
 through its response completion hook, not until the client receives the bytes.
 Upstream metrics include current active and queued requests, queue capacity,
 rejections and cancellations, average and maximum queue wait (including
@@ -246,99 +257,29 @@ caller is never modified and still contains the selected provider's original
 `size` value. This exclusion is
 **not quorum-verified**: the returned block's reported size reflects only the
 single provider whose response was selected, not agreement across endpoints.
-Detailed group outcomes are unavailable for history recorded before migration.
-New history records retain provider names and compact verification metadata,
-but not the agreed response body. Provider names fall back to the current
-configuration or an unknown-endpoint label.
+Previously stored history and diagnostics are not included in live monitoring
+responses. Protect management access and the database as usual. Listener
+diagnostic settings determine whether new in-memory failure diagnostics are
+collected.
 
-Response diagnostics are disabled by default. Enable **Save response diagnostics**
-in the listener editor to collect them for failed verifications.
-The gateway configuration's `diagnosticResponses` sets the default for legacy
-listeners and API-created listeners that omit the setting; explicit listener
-settings override it. Open a history entry's details to inspect each endpoint and compare
-normalized groups against Group 1. Diagnostics describe only work actually
-performed; cancelled or never-dispatched endpoints cannot supply a response.
-Differences are informational and do not change the verification decision.
-Diagnostics identify any JSON paths excluded from comparison by the
-blockchain handler's normalization rules (for example BSC's `result.size`
-exclusion) via `excludedPaths`. Stored diagnostics contain bounded comparison
-differences, provider identifiers and relevant values, never complete payloads.
-Truncation and omitted payloads are identified explicitly. Difference values
-may still contain sensitive application data; protect management access and
-the database.
+### In-memory monitoring
 
-### Monitoring retention
+In-memory history is bounded by the store limits above. Configuration values
+for SQLite retention and aggregate storage remain accepted and persisted, but
+do not control the in-memory window. Historical database diagnostics and
+performance aggregates are not queried.
 
-The defaults are 24 hours and 100,000 verification records, seven days and
-5,000 failure diagnostics, 16 KiB per diagnostic, 30 days of hourly aggregates,
-90 days of daily aggregates, and a 250 MB (250,000,000-byte) storage budget. Listener and
-provider configuration is permanent, and provider health stores only the most
-recent status. The age, count and budget limits apply together; budget pressure
-can evict data before its age limit. `monitoringRetention`,
-`monitoringMaxRecords`, `diagnosticRetentionDays`, `diagnosticMaxRecords`,
-`diagnosticMaxBytes`, `hourlyAggregateRetentionDays`,
-`dailyAggregateRetentionDays`, and `monitoringStorageBudgetBytes` configure
-these limits. An explicit existing setting overrides its new default.
-
-Independent diagnostics remain available after their history rows expire.
-The authenticated management API lists them at
+The authenticated management API lists available failure diagnostics at
 `GET /api/listeners/:id/diagnostics` and retrieves them at
-`GET /api/listeners/:id/history/:recordId/diagnostics`. Performance pages
-offer recent samples or persisted hourly and daily aggregates; exact
-percentiles and individual samples are not available in aggregated views.
-Queries matching more than 10,000 aggregate rows are rejected rather than
-returning partial statistics; narrow their time range or filters.
-Playground traffic is not persisted.
+`GET /api/listeners/:id/history/:recordId/diagnostics`. Performance pages can
+group retained samples into recent, hourly, or daily buckets. Buckets contain
+only observed in-memory samples; no gaps or older history are fabricated.
+Percentiles are based on retained samples. Playground traffic is not included.
 
-Monitoring persistence runs after verification through a bounded queue. It
-is scheduled to flush after 25 ms, or sooner when 16 events are
-queued. Each drain processes at most 16 events and yields after approximately
-4 ms of event processing. A drain also limits estimated aggregate work to 64
-units, except when a single request itself exceeds that limit; committing its
-aggregate writes can take additional time. Pending health updates for an
-endpoint are coalesced to the latest status without crossing a clear-history
-barrier. History and diagnostics are not coalesced. Hourly and daily performance
-updates with identical dimensions are combined within the transaction that
-commits their history records.
-Batch commit failures are logged and counted as dropped monitoring events.
-Listener configuration is committed separately and SQLite durability settings
-are unchanged.
-
-Cleanup begins after startup and runs continuously in small transactions,
-including incremental sanitization of legacy history. The budget conservatively measures
-all used database pages, including configuration and SQLite metadata; it never
-deletes configuration to meet the budget. The management metrics report used
-database bytes and whether the budget cannot be met. SQLite reuses freed pages,
-but deleting records does not necessarily shrink an existing database file.
-Eligible legacy history is aggregated before deletion using the metadata it
-contains; historical provider timings and other measurements that were not
-stored cannot be reconstructed. Legacy details or diagnostics larger than
-128 KiB are omitted rather than parsed during migration; retained failure
-diagnostics explicitly indicate this truncation. Legacy payload bytes may
-remain in free SQLite pages or old backups until those are overwritten or
-securely removed.
-WAL and freelist pages are not a strict physical-file-size limit. The gateway
-does not run automatic full `VACUUM` operations; an administrator may arrange
-an offline backup and manual compaction if physical disk space must be returned.
-To clear monitoring history without deleting configuration, use the
+RPC requests update in-memory history, provider health, diagnostics, counters,
+and performance samples. Listener configuration is still persisted separately.
+To clear in-memory monitoring without deleting configuration, use the
 authenticated `DELETE /api/monitoring` endpoint.
-Requests continue during clearing; aggregate buckets updated during the clear
-may also be removed.
-
-For a reproducible synthetic write benchmark on Linux, run:
-
-```sh
-npx esbuild scripts/benchmark-monitoring.ts --bundle --packages=external --platform=node --outfile=tmp/benchmark-monitoring.cjs
-node -r ./scripts/benchmark-monitoring-instrument.cjs tmp/benchmark-monitoring.cjs
-```
-
-The benchmark uses a temporary database and local mock providers. It reports
-RPC latency, throughput, SQL mutation and transaction counts, queue samples,
-and Linux process I/O counters. It starts with the synthetic history count
-limit reached, checks persisted history and aggregates, and removes its
-temporary database. Queue depth is sampled only between request bursts, not a
-peak. Process counters include non-SQLite writes and may not reflect physical
-I/O on a temporary filesystem; use file-specific tracing to isolate WAL writes.
 
 State-changing methods, unsupported methods, malformed responses and mismatched JSON-RPC IDs are rejected or excluded from
 agreement. Responses are compared structurally: object key ordering is ignored,
@@ -388,6 +329,20 @@ Production serves the compiled dashboard from Fastify on the same port:
 npx nx run-many -t build -p gateway dashboard --parallel=1
 NODE_ENV=production node dist/apps/gateway/main.js --config ./quorumgate.json
 ```
+
+To build and run the standalone production dashboard:
+
+```sh
+npx nx build dashboard --configuration=production
+sh scripts/run-dashboard-prod.sh
+```
+
+The dashboard's Nx `build` target first compiles Angular via `build-browser`,
+then copies `server.cjs`, `package.json`, and `LICENSE` into
+`dist/apps/dashboard`, alongside `browser/`. The output is ready for startup
+and `npm pack ./dist/apps/dashboard` without manual copying or a separate
+packaging step. Production startup runs the compiled server without hot
+reloading or file watching.
 
 ## npm packages
 

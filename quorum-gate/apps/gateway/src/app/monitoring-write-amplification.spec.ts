@@ -191,20 +191,19 @@ describe('batched monitoring persistence', () => {
     try {
       const first = new GatewayRepository(path);
       first.configureRetention({ ...DEFAULT_CONFIG, monitoringMaxRecords: 2 });
-      first.runMonitoringBatch(() => {
-        for (let index = 0; index < 3; index++) {
-          first.recordVerificationWithPerformance(record, undefined, {
-            ...sample,
-            timestamp,
-            enabledProviders: 2,
-            responseSelectionWaitingMs: null,
-            consensusEvaluationMs: 1,
-            responsePreparationMs: 1,
-            finalDecisionToResponseMs: 1,
-          });
-        }
-      });
+      for (let index = 0; index < 3; index++) {
+        first.recordVerification(record, undefined, true);
+      }
       first.close();
+      const seed = new DatabaseSync(path);
+      try {
+        recordPerformanceSamples(
+          seed,
+          Array.from({ length: 3 }, () => ({ ...sample, timestamp })),
+        );
+      } finally {
+        seed.close();
+      }
       const second = new GatewayRepository(path);
       try {
         second.configureRetention({
@@ -226,99 +225,6 @@ describe('batched monitoring persistence', () => {
         second.close();
       }
     } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
-
-  it('does not commit an aggregate when its history record fails', () => {
-    const repository = new GatewayRepository(':memory:');
-    try {
-      repository.configureRetention(DEFAULT_CONFIG);
-      repository.runMonitoringBatch(() => {
-        expect(() =>
-          repository.recordVerificationWithPerformance(
-            {
-              listenerId: 'listener',
-              timestamp: 'invalid',
-              success: false,
-              agreeingProviders: 0,
-              totalProviders: 1,
-              durationMs: 1,
-              timedOutProviders: 0,
-              disagreements: 0,
-              details: null,
-            },
-            { endpoints: [] },
-            {
-              ...sample,
-              enabledProviders: 1,
-              responseSelectionWaitingMs: null,
-              consensusEvaluationMs: 1,
-              responsePreparationMs: 1,
-              finalDecisionToResponseMs: 1,
-            },
-          ),
-        ).toThrow();
-      });
-      expect(repository.getHistory('listener', 10)).toHaveLength(0);
-      expect(
-        repository.getPersistentPerformance('hourly', {}, {}, 0).overview
-          .requestDuration.count,
-      ).toBe(0);
-    } finally {
-      repository.close();
-    }
-  });
-
-  it('rolls back history if a staged aggregate cannot be committed', () => {
-    const directory = mkdtempSync(
-      join(tmpdir(), 'quorumgate-aggregate-failure-'),
-    );
-    const path = join(directory, 'db.sqlite');
-    const repository = new GatewayRepository(path);
-    try {
-      repository.configureRetention(DEFAULT_CONFIG);
-      const db = new DatabaseSync(path);
-      try {
-        db.exec(`CREATE TRIGGER reject_rollup BEFORE INSERT ON performance_hourly
-          BEGIN SELECT RAISE(FAIL, 'test rollup failure'); END;`);
-      } finally {
-        db.close();
-      }
-      expect(() =>
-        repository.runMonitoringBatch(() => {
-          repository.recordVerificationWithPerformance(
-            {
-              listenerId: 'listener',
-              timestamp: new Date().toISOString(),
-              success: true,
-              agreeingProviders: 1,
-              totalProviders: 1,
-              durationMs: 1,
-              timedOutProviders: 0,
-              disagreements: 0,
-              details: null,
-            },
-            undefined,
-            {
-              ...sample,
-              timestamp: new Date().toISOString(),
-              enabledProviders: 1,
-              responseSelectionWaitingMs: null,
-              consensusEvaluationMs: 1,
-              responsePreparationMs: 1,
-              finalDecisionToResponseMs: 1,
-            },
-          );
-        }),
-      ).toThrow('test rollup failure');
-      expect(repository.getHistory('listener', 10)).toHaveLength(0);
-      expect(
-        repository.getPersistentPerformance('hourly', {}, {}, 0).overview
-          .requestDuration.count,
-      ).toBe(0);
-    } finally {
-      repository.close();
       rmSync(directory, { recursive: true, force: true });
     }
   });

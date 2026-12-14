@@ -124,7 +124,6 @@ export async function collectProviderOutcomes(
   config: GatewayConfig,
   semaphore: UpstreamSemaphore,
   strategy: ConsensusStrategy,
-  onMilestone?: (milestone: 'quorum' | 'decision', elapsedMs: number) => void,
   collectAll = false,
   externalSignal?: AbortSignal,
 ): Promise<ProviderOutcome[]> {
@@ -160,7 +159,6 @@ export async function collectProviderOutcomes(
   };
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
   let next = 0;
-  let quorumRecorded = false;
 
   const cancelUnnecessary = (): void => {
     if (collectAll) {
@@ -190,10 +188,6 @@ export async function collectProviderOutcomes(
     const progress = strategy.evaluate(context);
     if (progress.state === 'pending') {
       return;
-    }
-    if (!quorumRecorded) {
-      quorumRecorded = true;
-      onMilestone?.('quorum', performance.now() - (deadline - timeoutMs));
     }
     controllers.forEach((controller, index) => {
       if (

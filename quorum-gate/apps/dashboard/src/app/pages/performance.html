@@ -23,14 +23,14 @@
     <option value="30">Last 30 days</option>
   </select>
   @if (granularity() !== 'recent') {
-    <p class="muted">Aggregated data does not retain individual samples or percentiles. Time ranges begin at the next complete bucket.</p>
+    <p class="muted">Hourly and daily buckets use retained in-memory samples only. Older historical data is not available.</p>
   }
   @if (data(); as performance) {
     @if (performance.aggregation?.budgetEvictedThrough; as evictedThrough) {
       <p class="notice">Storage pressure removed aggregate data through {{ evictedThrough }}.</p>
     }
     <div class="card-metrics stats">
-      <div><span>Requests/s</span><strong>{{ performance.overview.requestsPerSecond | number:'1.2-2' }}</strong></div>
+      <div><span>Requests/s</span><strong>{{ performance.overview.requestsPerSecond === null ? '—' : (performance.overview.requestsPerSecond | number:'1.2-2') }}</strong></div>
       <div><span>Average request</span><strong>{{ performance.overview.requestDuration.average === null ? '—' : (performance.overview.requestDuration.average | number:'1.0-1') + ' ms' }}</strong></div>
       <div><span>Median request</span><strong>{{ performance.overview.requestDuration.p50 === null ? '—' : (performance.overview.requestDuration.p50 | number:'1.0-1') + ' ms' }}</strong></div>
       <div><span>P95 / P99</span><strong>{{ performance.overview.requestDuration.p95 === null ? '—' : (performance.overview.requestDuration.p95 | number:'1.0-1') + ' / ' + (performance.overview.requestDuration.p99 | number:'1.0-1') + ' ms' }}</strong></div>

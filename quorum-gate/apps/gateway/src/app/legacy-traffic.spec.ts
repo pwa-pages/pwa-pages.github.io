@@ -8,8 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApp } from './app';
 import { GatewayRepository } from './repository';
 
-describe('oversized legacy monitoring cleanup', () => {
-  it('starts promptly and serves RPC while migrating old payloads in batches', async () => {
+describe('oversized legacy monitoring data', () => {
+  it('starts and serves RPC without migrating or deleting old payloads', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'quorumgate-legacy-traffic-'));
     const path = join(directory, 'gateway.sqlite');
     const upstream = createServer((request, response) => {
@@ -19,7 +19,9 @@ describe('oversized legacy monitoring cleanup', () => {
         response.end('{"jsonrpc":"2.0","id":1,"result":"0x38"}');
       });
     });
-    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      upstream.listen(0, '127.0.0.1', resolve),
+    );
     const address = upstream.address();
     if (!address || typeof address === 'string') {
       throw new Error('Upstream did not bind');
@@ -33,12 +35,14 @@ describe('oversized legacy monitoring cleanup', () => {
       enabled: true,
       quorum: 1,
       timeoutMs: 2000,
-      endpoints: [{
-        id: 'provider',
-        name: 'Provider',
-        url: `http://127.0.0.1:${address.port}`,
-        enabled: true,
-      }],
+      endpoints: [
+        {
+          id: 'provider',
+          name: 'Provider',
+          url: `http://127.0.0.1:${address.port}`,
+          enabled: true,
+        },
+      ],
     };
     const initial = new GatewayRepository(path);
     initial.saveListeners([listener]);
@@ -61,6 +65,13 @@ describe('oversized legacy monitoring cleanup', () => {
       insert.run(new Date(Date.now() - 2 * 86400000).toISOString(), details);
     }
     seed.exec('COMMIT');
+    seed
+      .prepare(
+        `INSERT INTO provider_health(
+        endpoint_id, listener_id, last_success_at, last_error, last_latency_ms
+      ) VALUES ('provider', 'traffic', '2000-01-01', NULL, 42)`,
+      )
+      .run();
     seed.close();
     const initialFileBytes = statSync(path).size;
     const startup = performance.now();
@@ -88,12 +99,36 @@ describe('oversized legacy monitoring cleanup', () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
-      expect(repository.getHistory('legacy', 100)).toEqual([]);
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        expect(
+          check
+            .prepare(
+              `SELECT count(*) AS count FROM verification_history
+           WHERE listener_id = 'legacy' AND details_json = ? AND aggregates_recorded = 0`,
+            )
+            .get(details)?.count,
+        ).toBe(32);
+      } finally {
+        check.close();
+      }
       expect(repository.listListeners()).toEqual([listener]);
+      expect(repository.getProviderHealth('traffic')).toEqual([
+        {
+          endpointId: 'provider',
+          lastSuccessAt: '2000-01-01',
+          lastError: null,
+          lastLatencyMs: 42,
+        },
+      ]);
       expect(
-        repository.getPersistentPerformance('daily', { listenerId: 'legacy' }, {}, 0)
-          .overview.requestDuration.count,
-      ).toBe(32);
+        repository.getPersistentPerformance(
+          'daily',
+          { listenerId: 'legacy' },
+          {},
+          0,
+        ).overview.requestDuration.count,
+      ).toBe(0);
       latencies.sort((left, right) => left - right);
       expect(latencies[latencies.length - 1]).toBeLessThan(2000);
       console.info({

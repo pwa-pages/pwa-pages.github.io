@@ -4,21 +4,10 @@ import { historyStatistics } from './listener-config';
 import type { ManagementRouteContext } from './management-routes';
 
 export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
-  const { app, repository, listeners, monitoring, performanceMonitor } = ctx;
+  const { app, listeners, monitoringStore } = ctx;
 
-  app.delete('/api/monitoring', async (_request, reply) => {
-    let releaseBarrier: () => void = () => undefined;
-    const barrier = new Promise<void>((resolve) => {
-      releaseBarrier = resolve;
-    });
-    if (!monitoring.enqueueBarrier(releaseBarrier)) {
-      return reply.code(503).send({
-        error: 'Monitoring queue is full; retry clearing history',
-      });
-    }
-    await barrier;
-    performanceMonitor.clear();
-    const deleted = await repository.clearMonitoring();
+  app.delete('/api/monitoring', async () => {
+    const deleted = monitoringStore.clear();
     return { deleted };
   });
 
@@ -28,11 +17,11 @@ export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
       if (!listeners.has(request.params.id)) {
         return reply.code(404).send({ error: 'Listener not found' });
       }
-      const history = repository.getHistory(request.params.id, 100);
+      const history = monitoringStore.history(request.params.id, 100);
       return {
         history,
         statistics: historyStatistics(history),
-        droppedMonitoringEvents: monitoring.droppedCount,
+        droppedMonitoringEvents: monitoringStore.metrics().dropped,
       };
     },
   );
@@ -73,14 +62,19 @@ export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
         : {}),
     };
     if (query.granularity === 'hourly' || query.granularity === 'daily') {
-      return repository.getPersistentPerformance(
-        query.granularity,
+      return monitoringStore.performance(
+        request.params.id,
         filter,
+        query.granularity,
         ctx.metrics(),
-        monitoring.droppedCount,
       );
     }
-    return performanceMonitor.aggregate(filter, ctx.metrics(), monitoring.droppedCount);
+    return monitoringStore.performance(
+      request.params.id,
+      filter,
+      'recent',
+      ctx.metrics(),
+    );
   });
   app.get<{ Params: { id: string; recordId: string } }>(
     '/api/listeners/:id/history/:recordId/diagnostics',
@@ -93,14 +87,11 @@ export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
       ) {
         return reply.code(404).send({ error: 'History record not found' });
       }
-      const diagnostics = repository.getDiagnostics(request.params.id, id);
-      if (diagnostics === undefined) {
+      const result = monitoringStore.diagnostics(request.params.id, id);
+      if (!monitoringStore.hasRecord(request.params.id, id)) {
         return reply.code(404).send({ error: 'History record not found' });
       }
-      return {
-        diagnostics,
-        status: repository.getDiagnosticsStatus(request.params.id, id),
-      };
+      return result;
     },
   );
   app.get<{ Params: { id: string }; Querystring: { before?: string } }>(
@@ -109,13 +100,18 @@ export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
       if (!listeners.has(request.params.id)) {
         return reply.code(404).send({ error: 'Listener not found' });
       }
-      const before = request.query.before === undefined
-        ? Number.MAX_SAFE_INTEGER
-        : Number(request.query.before);
+      const before =
+        request.query.before === undefined
+          ? Number.MAX_SAFE_INTEGER
+          : Number(request.query.before);
       if (!Number.isSafeInteger(before) || before < 1) {
-        return reply.code(400).send({ error: 'before must be a positive integer' });
+        return reply
+          .code(400)
+          .send({ error: 'before must be a positive integer' });
       }
-      return repository.listFailureDiagnostics(request.params.id, before);
+      return monitoringStore
+        .listFailureDiagnostics(request.params.id, before)
+        .map(({ recordId, timestamp }) => ({ id: recordId, timestamp }));
     },
   );
 }

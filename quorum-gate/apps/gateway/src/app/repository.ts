@@ -17,25 +17,25 @@ import {
   setupFailureDiagnostics,
 } from './failure-diagnostics';
 import type { FailureDiagnosticOptions } from './failure-diagnostic-options';
-import { diagnosticStatus, getDiagnostic, listDiagnostics } from './diagnostic-access';
+import {
+  diagnosticStatus,
+  getDiagnostic,
+  listDiagnostics,
+} from './diagnostic-access';
 import { HistoryRetention, pruneExpiredHistory } from './history-retention';
 import { migrateLegacyHistoryRow } from './legacy-history-migration';
 import { aggregateLegacyHistoryRow } from './legacy-performance-aggregation';
 import {
   PersistentPerformance,
   type Granularity,
-  type SampleInput,
 } from './persistent-performance';
 import { clearMonitoringTables } from './clear-monitoring';
-import {
-  recordPerformanceSamples,
-  validatePerformanceSample,
-} from './performance-rollup-storage';
 
 export class GatewayRepository {
   private readonly db: DatabaseSync;
-  private readonly persistentPerformance: PersistentPerformance;
+  private readonly persistentPerformance?: PersistentPerformance;
   private readonly legacyWatermark: number;
+  private readonly monitoringEnabled: boolean;
   private legacyVisitedThrough = 0;
   private retentionPendingProcessed?: number[];
   private retention?: HistoryRetention;
@@ -44,8 +44,6 @@ export class GatewayRepository {
   private budgetExhausted = false;
   private nextSupplementalCleanup = 0;
   private readonly pendingAggregations = new Set<number>();
-  private batchPendingAggregations?: Set<number>;
-  private batchSamples?: SampleInput[];
   private readonly migrations = [
     `CREATE TABLE listeners (
       id TEXT PRIMARY KEY,
@@ -99,7 +97,11 @@ export class GatewayRepository {
       ADD COLUMN aggregates_recorded INTEGER NOT NULL DEFAULT 0;`,
   ];
 
-  constructor(databasePath: string) {
+  constructor(
+    databasePath: string,
+    options: { monitoringEnabled?: boolean } = {},
+  ) {
+    this.monitoringEnabled = options.monitoringEnabled ?? true;
     if (databasePath !== ':memory:') {
       mkdirSync(dirname(databasePath), { recursive: true });
     }
@@ -108,6 +110,12 @@ export class GatewayRepository {
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)',
     );
+    if (!this.monitoringEnabled) {
+      this.initializeConfigurationSchema();
+      this.legacyWatermark = 0;
+      return;
+    }
+
     const current =
       (
         this.db
@@ -139,7 +147,52 @@ export class GatewayRepository {
     this.legacyWatermark = newest.id ?? 0;
   }
 
+  private initializeConfigurationSchema(): void {
+    const current =
+      (
+        this.db
+          .prepare('SELECT MAX(version) AS version FROM schema_migrations')
+          .get() as { version: number | null } | undefined
+      )?.version ?? 0;
+    if (current < 1) {
+      this.db.exec(
+        `CREATE TABLE IF NOT EXISTS listeners (
+          id TEXT PRIMARY KEY,
+          slug TEXT NOT NULL UNIQUE,
+          config_json TEXT NOT NULL
+        );
+        INSERT INTO schema_migrations(version) VALUES (1);`,
+      );
+    }
+    if (current < 2) {
+      this.db.exec(
+        `UPDATE listeners SET config_json = json_set(
+          config_json, '$.endpoints',
+          json(COALESCE((SELECT json_group_array(json_remove(value, '$.role'))
+            FROM json_each(listeners.config_json, '$.endpoints')), '[]'))
+        );
+        INSERT INTO schema_migrations(version) VALUES (2);`,
+      );
+    }
+  }
+
+  private assertMonitoringEnabled(): void {
+    if (!this.monitoringEnabled) {
+      throw new Error('SQLite monitoring storage is disabled');
+    }
+  }
+
+  private requirePersistentPerformance(): PersistentPerformance {
+    this.assertMonitoringEnabled();
+    if (!this.persistentPerformance) {
+      throw new Error('SQLite performance storage is unavailable');
+    }
+
+    return this.persistentPerformance;
+  }
+
   configureRetention(config: GatewayConfig): void {
+    this.assertMonitoringEnabled();
     this.retentionConfig = config;
     this.retention = new HistoryRetention(
       this.db,
@@ -207,32 +260,12 @@ export class GatewayRepository {
     }
   }
 
-  runMonitoringBatch(persist: () => void): void {
-    this.db.exec('BEGIN IMMEDIATE');
-    const pending = new Set<number>();
-    this.batchPendingAggregations = pending;
-    this.batchSamples = [];
-    try {
-      persist();
-      recordPerformanceSamples(this.db, this.batchSamples);
-      this.db.exec('COMMIT');
-      for (const id of pending) {
-        this.pendingAggregations.add(id);
-      }
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    } finally {
-      this.batchPendingAggregations = undefined;
-      this.batchSamples = undefined;
-    }
-  }
-
   recordVerification(
     record: Omit<VerificationRecord, 'id'>,
     diagnostics?: VerificationDiagnostics,
     aggregateRecorded?: boolean,
   ): void {
+    this.assertMonitoringEnabled();
     const alreadyAggregated =
       aggregateRecorded ?? !this.retentionConfig?.performanceMonitoringEnabled;
     const details =
@@ -242,31 +275,31 @@ export class GatewayRepository {
     this.db.exec('SAVEPOINT record_verification');
     try {
       const result = this.db
-      .prepare(
-        `INSERT INTO verification_history(
+        .prepare(
+          `INSERT INTO verification_history(
           listener_id, timestamp, success, agreeing_providers, total_providers,
           duration_ms, timed_out_providers, disagreements, details_json, diagnostics_json, diagnostics_status,
           outcome, batch_id, method, error_code, aggregates_recorded
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        record.listenerId,
-        record.timestamp,
-        Number(record.success),
-        record.agreeingProviders,
-        record.totalProviders,
-        record.durationMs,
-        record.timedOutProviders,
-        record.disagreements,
-        details === null ? null : JSON.stringify(details),
-        null,
-        diagnostics && !record.success ? 'available' : 'disabled',
-        record.outcome ?? (record.success ? 'success' : 'failed'),
-        record.batchId ?? null,
-        record.method ?? null,
-        record.errorCode ?? null,
-        Number(alreadyAggregated),
-      );
+        )
+        .run(
+          record.listenerId,
+          record.timestamp,
+          Number(record.success),
+          record.agreeingProviders,
+          record.totalProviders,
+          record.durationMs,
+          record.timedOutProviders,
+          record.disagreements,
+          details === null ? null : JSON.stringify(details),
+          null,
+          diagnostics && !record.success ? 'available' : 'disabled',
+          record.outcome ?? (record.success ? 'success' : 'failed'),
+          record.batchId ?? null,
+          record.method ?? null,
+          record.errorCode ?? null,
+          Number(alreadyAggregated),
+        );
       if (diagnostics && !record.success) {
         insertFailureDiagnostic(
           this.db,
@@ -281,33 +314,11 @@ export class GatewayRepository {
       }
       this.db.exec('RELEASE record_verification');
       if (!alreadyAggregated) {
-        (this.batchPendingAggregations ?? this.pendingAggregations)
-          .add(Number(result.lastInsertRowid));
+        this.pendingAggregations.add(Number(result.lastInsertRowid));
       }
-    } catch (error) {
-      this.db.exec('ROLLBACK TO record_verification; RELEASE record_verification');
-      throw error;
-    }
-  }
-
-  recordVerificationWithPerformance(
-    record: Omit<VerificationRecord, 'id'>,
-    diagnostics: VerificationDiagnostics | undefined,
-    sample: SampleInput | undefined,
-  ): void {
-    if (sample) {
-      validatePerformanceSample(sample);
-    }
-    this.db.exec('SAVEPOINT verification_with_performance');
-    try {
-      this.recordVerification(record, diagnostics, true);
-      if (sample) {
-        this.recordPerformanceSample(sample);
-      }
-      this.db.exec('RELEASE verification_with_performance');
     } catch (error) {
       this.db.exec(
-        'ROLLBACK TO verification_with_performance; RELEASE verification_with_performance',
+        'ROLLBACK TO record_verification; RELEASE record_verification',
       );
       throw error;
     }
@@ -317,10 +328,12 @@ export class GatewayRepository {
     listenerId: string,
     id: number,
   ): DiagnosticStatus | undefined {
+    this.assertMonitoringEnabled();
     return diagnosticStatus(this.db, listenerId, id, this.diagnosticOptions());
   }
 
   pruneDiagnostics(retentionDays: number, maxRecords = 5000): void {
+    this.assertMonitoringEnabled();
     pruneFailureDiagnostics(this.db, {
       ...this.diagnosticOptions(),
       retentionDays,
@@ -332,6 +345,7 @@ export class GatewayRepository {
     listenerId: string,
     id: number,
   ): VerificationDiagnostics | null | undefined {
+    this.assertMonitoringEnabled();
     return getDiagnostic(this.db, listenerId, id, this.diagnosticOptions());
   }
 
@@ -339,6 +353,7 @@ export class GatewayRepository {
     listenerId: string,
     before: number = Number.MAX_SAFE_INTEGER,
   ): Array<{ id: number; timestamp: string }> {
+    this.assertMonitoringEnabled();
     return listDiagnostics(
       this.db,
       listenerId,
@@ -347,34 +362,24 @@ export class GatewayRepository {
     );
   }
 
-  recordPerformanceSample(sample: SampleInput): void {
-    if (this.batchSamples) {
-      validatePerformanceSample(sample);
-      this.batchSamples.push({
-        ...sample,
-        timestamp: sample.timestamp ?? new Date().toISOString(),
-      });
-    } else {
-      this.persistentPerformance.recordSample(sample);
-    }
-  }
-
   getPersistentPerformance(
     granularity: Granularity,
     filter: PerformanceFilter,
     runtime: Record<string, unknown>,
     droppedMonitoringEvents: number,
   ) {
-    return this.persistentPerformance.query(granularity, filter, {
+    return this.requirePersistentPerformance().query(granularity, filter, {
       runtime,
       droppedMonitoringEvents,
-      retentionDays: granularity === 'hourly'
-        ? this.retentionConfig?.hourlyAggregateRetentionDays
-        : this.retentionConfig?.dailyAggregateRetentionDays,
+      retentionDays:
+        granularity === 'hourly'
+          ? this.retentionConfig?.hourlyAggregateRetentionDays
+          : this.retentionConfig?.dailyAggregateRetentionDays,
     });
   }
 
   maintainMonitoring(): boolean {
+    const persistentPerformance = this.requirePersistentPerformance();
     if (!this.retention || !this.retentionConfig) {
       throw new Error('Monitoring retention is not configured');
     }
@@ -400,24 +405,28 @@ export class GatewayRepository {
         this.db,
         this.diagnosticOptions(),
       );
-      aggregatesDeleted = this.persistentPerformance.cleanup(now, 8, {
+      aggregatesDeleted = persistentPerformance.cleanup(now, 8, {
         hourlyDays: this.retentionConfig.hourlyAggregateRetentionDays,
         dailyDays: this.retentionConfig.dailyAggregateRetentionDays,
       });
       this.nextSupplementalCleanup =
-        diagnosticsDeleted || aggregatesDeleted.hourly || aggregatesDeleted.daily
+        diagnosticsDeleted ||
+        aggregatesDeleted.hourly ||
+        aggregatesDeleted.daily
           ? now
           : now + 1000;
     }
     let budgetDeleted = 0;
     if (history.overBudget) {
       budgetDeleted += Number(
-        this.db.prepare(
-          `DELETE FROM failure_diagnostics WHERE id IN
+        this.db
+          .prepare(
+            `DELETE FROM failure_diagnostics WHERE id IN
            (SELECT id FROM failure_diagnostics ORDER BY id LIMIT 8)`,
-        ).run().changes,
+          )
+          .run().changes,
       );
-      const evicted = this.persistentPerformance.evictOldest(8);
+      const evicted = persistentPerformance.evictOldest(8);
       budgetDeleted += evicted.hourly + evicted.daily;
     }
     this.budgetExhausted =
@@ -428,22 +437,27 @@ export class GatewayRepository {
       aggregatesDeleted.hourly === 0 &&
       aggregatesDeleted.daily === 0;
 
-    return history.scanned > 0 ||
+    return (
+      history.scanned > 0 ||
       diagnosticsDeleted > 0 ||
       aggregatesDeleted.hourly > 0 ||
       aggregatesDeleted.daily > 0 ||
-      budgetDeleted > 0;
+      budgetDeleted > 0
+    );
   }
 
   monitoringStorageBytes(): number {
+    this.assertMonitoringEnabled();
     return this.retention?.usedDatabaseBytes() ?? 0;
   }
 
   isMonitoringBudgetExhausted(): boolean {
+    this.assertMonitoringEnabled();
     return this.budgetExhausted;
   }
 
   clearMonitoring(): Promise<number> {
+    this.assertMonitoringEnabled();
     if (!this.clearing) {
       this.pendingAggregations.clear();
       this.clearing = clearMonitoringTables(this.db, [
@@ -462,34 +476,8 @@ export class GatewayRepository {
   }
 
   async waitForMonitoringClear(): Promise<void> {
+    this.assertMonitoringEnabled();
     await this.clearing;
-  }
-
-  recordProviderHealth(
-    endpointId: string,
-    listenerId: string,
-    latencyMs: number | null,
-    error: string | null,
-    observedAt = new Date().toISOString(),
-  ): void {
-    this.db
-      .prepare(
-        `INSERT INTO provider_health(
-          endpoint_id, listener_id, last_success_at, last_error, last_latency_ms
-        ) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(endpoint_id) DO UPDATE SET
-          listener_id=excluded.listener_id,
-          last_success_at=excluded.last_success_at,
-          last_error=excluded.last_error,
-          last_latency_ms=excluded.last_latency_ms`,
-      )
-      .run(
-        endpointId,
-        listenerId,
-        error ? null : observedAt,
-        error,
-        latencyMs,
-      );
   }
 
   getProviderHealth(listenerId: string): Array<{
@@ -498,6 +486,7 @@ export class GatewayRepository {
     lastError: string | null;
     lastLatencyMs: number | null;
   }> {
+    this.assertMonitoringEnabled();
     return this.db
       .prepare(
         `SELECT endpoint_id AS endpointId, last_success_at AS lastSuccessAt,
@@ -513,6 +502,7 @@ export class GatewayRepository {
   }
 
   getHistory(listenerId: string, limit: number): VerificationRecord[] {
+    this.assertMonitoringEnabled();
     return this.db
       .prepare(
         `SELECT id, listener_id AS listenerId, timestamp, success,
@@ -547,6 +537,7 @@ export class GatewayRepository {
     successfulVerifications: number;
     failedVerifications: number;
   } {
+    this.assertMonitoringEnabled();
     const row = this.db
       .prepare(
         `SELECT COALESCE(SUM(success = 1), 0) AS successfulVerifications,
@@ -565,6 +556,7 @@ export class GatewayRepository {
     retentionDays: number,
     shouldContinue: () => boolean = () => true,
   ): Promise<number> {
+    this.assertMonitoringEnabled();
     return pruneExpiredHistory(this.db, retentionDays, shouldContinue);
   }
 

@@ -1,8 +1,17 @@
-import { numericStatistics, percentile, PerformanceMonitor } from './performance';
 import type { RequestPerformanceSample } from '@quorum-gate/shared-types';
 
-function sample(overrides: Partial<RequestPerformanceSample> = {}): Omit<RequestPerformanceSample, 'id' | 'timestamp'> {
+import {
+  aggregatePerformance,
+  numericStatistics,
+  percentile,
+} from './performance';
+
+function sample(
+  overrides: Partial<RequestPerformanceSample> = {},
+): RequestPerformanceSample {
   return {
+    id: 1,
+    timestamp: '2026-01-01T00:00:00.000Z',
     listenerId: 'listener-1',
     blockchain: 'bsc',
     method: 'eth_blockNumber',
@@ -31,27 +40,36 @@ describe('performance monitoring', () => {
     expect(numericStatistics([1, 2, 3, 4]).average).toBe(2.5);
   });
 
-  it('keeps a bounded ring and separates configuration revisions', () => {
-    const monitor = new PerformanceMonitor(3, true);
-    monitor.record(sample({ configurationRevision: 'a', requestDurationMs: 10 }));
-    monitor.record(sample({ configurationRevision: 'a', requestDurationMs: 20 }));
-    monitor.record(sample({ configurationRevision: 'b', requestDurationMs: 30 }));
-    monitor.record(sample({ configurationRevision: 'b', requestDurationMs: 40 }));
+  it('filters and aggregates supplied samples by configuration revision', () => {
+    const result = aggregatePerformance(
+      [
+        sample({ configurationRevision: 'a', requestDurationMs: 20 }),
+        sample({ configurationRevision: 'b', requestDurationMs: 30 }),
+      ],
+      { configurationRevision: 'a' },
+      {},
+      0,
+    );
 
-    expect(monitor.length).toBe(3);
-    expect(monitor.samples({ configurationRevision: 'a' }).map((item) => item.requestDurationMs)).toEqual([20]);
+    expect(result.samples.map((item) => item.requestDurationMs)).toEqual([20]);
+    expect(result.overview.requestDuration.average).toBe(20);
   });
 
-  it('caches aggregates and can disable monitoring', () => {
-    const monitor = new PerformanceMonitor(10, false);
-    monitor.record(sample());
-    expect(monitor.length).toBe(0);
+  it('returns a valid empty aggregate with current runtime metrics', () => {
+    const result = aggregatePerformance([], {}, { requests: 1 }, 0);
 
-    const enabled = new PerformanceMonitor(10, true);
-    enabled.record(sample());
-    const first = enabled.aggregate({}, {}, 0);
-    const second = enabled.aggregate({}, {}, 0);
-    expect(first.overview.requestDuration.average).toBe(100);
-    expect(second).toBe(first);
+    expect(result.overview.requestDuration.count).toBe(0);
+    expect(result.overview.successRate).toBeNull();
+    expect(result.overview.requestsPerSecond).toBeNull();
+    expect(result.timeSeries).toEqual([]);
+    expect(result.samples).toEqual([]);
+    expect(result.runtime).toEqual({ requests: 1 });
+  });
+
+  it('does not estimate throughput from a single retained sample', () => {
+    const result = aggregatePerformance([sample()], {}, {}, 0);
+
+    expect(result.overview.requestDuration.count).toBe(1);
+    expect(result.overview.requestsPerSecond).toBeNull();
   });
 });

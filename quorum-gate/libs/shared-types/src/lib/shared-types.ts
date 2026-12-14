@@ -190,7 +190,7 @@ export interface PerformanceFilter {
 
 export interface PerformanceAggregate {
   overview: {
-    requestsPerSecond: number;
+    requestsPerSecond: number | null;
     requestDuration: NumericStatistics;
     timeToQuorum: NumericStatistics;
     timeToFinalDecision: NumericStatistics;

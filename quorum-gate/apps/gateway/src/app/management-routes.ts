@@ -8,8 +8,7 @@ import type { RpcListener } from '@quorum-gate/shared-types';
 import type { GatewayConfig } from './config';
 import type { GatewayRepository } from './repository';
 import type { UpstreamSemaphore } from './upstream-semaphore';
-import type { MonitoringQueue } from './monitoring';
-import type { PerformanceMonitor } from './performance';
+import type { MonitoringStoreApi } from './monitoring-store';
 import { testEndpoint } from './rpc-verification';
 import { parseBody, BadRequestError, isRecord, errorMessage } from './errors';
 import {
@@ -30,8 +29,7 @@ export interface ManagementRouteContext {
   listeners: Map<string, RpcListener>;
   blockchainHandlers: BlockchainHandlerRegistry;
   semaphore: UpstreamSemaphore;
-  monitoring: MonitoringQueue;
-  performanceMonitor: PerformanceMonitor;
+  monitoringStore: MonitoringStoreApi;
   metrics: () => Record<string, unknown>;
 }
 
@@ -42,7 +40,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
     repository,
     listeners,
     blockchainHandlers,
-    monitoring,
+    monitoringStore,
   } = ctx;
   app.get('/api/health', async () => ({ status: 'ok' }));
   app.addHook('onRequest', async (request, reply) => {
@@ -79,7 +77,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
 
   app.get('/api/listeners', async () =>
     [...listeners.values()].map((listener) =>
-      listenerForApi(listener, repository),
+      listenerForApi(listener, monitoringStore),
     ),
   );
   app.get<{ Params: { id: string } }>(
@@ -89,7 +87,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
       if (!listener) {
         return reply.code(404).send({ error: 'Listener not found' });
       }
-      return listenerForApi(listener, repository);
+      return listenerForApi(listener, monitoringStore);
     },
   );
   app.post('/api/listeners', async (request, reply) => {
@@ -116,6 +114,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
       listeners,
       [...listeners.values(), listener],
       blockchainHandlers,
+      monitoringStore,
     );
   });
   app.put<{ Params: { id: string } }>(
@@ -152,6 +151,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           item.id === listener.id ? listener : item,
         ),
         blockchainHandlers,
+        monitoringStore,
       );
     },
   );
@@ -168,6 +168,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
         listeners,
         [...listeners.values()].filter((item) => item.id !== request.params.id),
         blockchainHandlers,
+        monitoringStore,
         204,
       );
     },
@@ -194,6 +195,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           item.id === next.id ? next : item,
         ),
         blockchainHandlers,
+        monitoringStore,
       );
     },
   );
@@ -220,6 +222,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           item.id === next.id ? next : item,
         ),
         blockchainHandlers,
+        monitoringStore,
       );
     },
   );
@@ -254,6 +257,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           item.id === next.id ? next : item,
         ),
         blockchainHandlers,
+        monitoringStore,
       );
     },
   );
@@ -282,6 +286,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           item.id === next.id ? next : item,
         ),
         blockchainHandlers,
+        monitoringStore,
       );
     },
   );
@@ -305,18 +310,6 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
           .send({ error: 'Blockchain handler unavailable' });
       }
       const result = await testEndpoint(endpoint, config, handler);
-      const observedAt = new Date().toISOString();
-      monitoring.enqueue(
-        () =>
-          repository.recordProviderHealth(
-            endpoint.id,
-            listener.id,
-            result.latencyMs ?? null,
-            result.error ?? null,
-            observedAt,
-          ),
-        endpoint.id,
-      );
       return result;
     },
   );
@@ -327,7 +320,12 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
       if (!listeners.has(request.params.id)) {
         return reply.code(404).send({ error: 'Listener not found' });
       }
-      return repository.getProviderHealth(request.params.id);
+      return monitoringStore.providerHealth(request.params.id).map((health) => ({
+        endpointId: health.endpointId,
+        lastSuccessAt: health.lastSuccessAt,
+        lastError: health.lastError,
+        lastLatencyMs: health.latencyMs,
+      }));
     },
   );
   app.get('/api/listeners/export', async () => ({
@@ -394,6 +392,7 @@ export function registerManagementRoutes(ctx: ManagementRouteContext): void {
       listeners,
       imported,
       blockchainHandlers,
+      monitoringStore,
     );
   });
 }

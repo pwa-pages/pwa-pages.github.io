@@ -6,6 +6,49 @@ import { GatewayRepository } from './repository';
 import type { RpcListener } from '@quorum-gate/shared-types';
 
 describe('SQLite repository', () => {
+  it('initializes configuration storage without monitoring tables when disabled', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'quorumgate-config-only-'));
+    const path = join(directory, 'gateway.sqlite');
+    const repository = new GatewayRepository(path, {
+      monitoringEnabled: false,
+    });
+
+    try {
+      repository.saveListeners([
+        {
+          id: 'listener',
+          slug: 'listener',
+          name: 'Listener',
+          blockchain: 'bsc',
+          enabled: false,
+          quorum: 1,
+          timeoutMs: 1000,
+          endpoints: [],
+        },
+      ]);
+      expect(repository.listListeners()).toHaveLength(1);
+      expect(() => repository.getHistory('listener', 10)).toThrow(
+        'SQLite monitoring storage is disabled',
+      );
+    } finally {
+      repository.close();
+    }
+
+    const database = new DatabaseSync(path);
+    try {
+      const tables = database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((row) => row.name);
+      expect(tables).toContain('listeners');
+      expect(tables).not.toContain('verification_history');
+      expect(tables).not.toContain('failure_diagnostics');
+    } finally {
+      database.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('counts only the latest history rows without parsing details', () => {
     const repository = new GatewayRepository(':memory:');
     const record = {

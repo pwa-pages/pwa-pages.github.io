@@ -22,6 +22,30 @@
       }
     },
     "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/LICENSE"
+      ],
+      "outputs": [
+        "{workspaceRoot}/dist/apps/dashboard"
+      ],
+      "dependsOn": [
+        "build-browser"
+      ],
+      "options": {
+        "command": "cp apps/dashboard/server.cjs apps/dashboard/package.json LICENSE dist/apps/dashboard/",
+        "forwardAllArgs": false
+      },
+      "configurations": {
+        "production": {},
+        "development": {}
+      },
+      "defaultConfiguration": "production"
+    },
+    "build-browser": {
       "executor": "@angular/build:application",
       "outputs": [
         "{options.outputPath}"
@@ -77,10 +101,10 @@
       },
       "configurations": {
         "production": {
-          "buildTarget": "dashboard:build:production"
+          "buildTarget": "dashboard:build-browser:production"
         },
         "development": {
-          "buildTarget": "dashboard:build:development"
+          "buildTarget": "dashboard:build-browser:development"
         }
       },
       "defaultConfiguration": "development"
@@ -88,7 +112,7 @@
     "extract-i18n": {
       "executor": "@angular/build:extract-i18n",
       "options": {
-        "buildTarget": "dashboard:build"
+        "buildTarget": "dashboard:build-browser"
       }
     },
     "lint": {

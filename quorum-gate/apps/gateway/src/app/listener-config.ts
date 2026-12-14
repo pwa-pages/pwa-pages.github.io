@@ -8,6 +8,7 @@ import type {
   VerificationRecord,
 } from '@quorum-gate/shared-types';
 import type { GatewayRepository } from './repository';
+import type { MonitoringStoreApi } from './monitoring-store';
 import { validateEndpointUrl } from './upstream';
 import {
   BadRequestError,
@@ -186,6 +187,7 @@ export async function saveListenerSet(
   listeners: Map<string, RpcListener>,
   nextListeners: RpcListener[],
   blockchainHandlers: BlockchainHandlerRegistry,
+  monitoringStore: MonitoringStoreApi,
   statusCode = 200,
 ): Promise<unknown> {
   try {
@@ -205,7 +207,9 @@ export async function saveListenerSet(
   return reply
     .code(statusCode)
     .send(
-      nextListeners.map((listener) => listenerForApi(listener, repository)),
+      nextListeners.map((listener) =>
+        listenerForApi(listener, monitoringStore),
+      ),
     );
 }
 
@@ -238,13 +242,13 @@ export function validateListenerSet(
 
 export function listenerForApi(
   listener: RpcListener,
-  repository: GatewayRepository,
+  monitoringStore: MonitoringStoreApi,
 ): Record<string, unknown> {
-  const counts = repository.getHistoryCounts(listener.id, 1000);
+  const counts = monitoringStore.historyCounts(listener.id);
   const healthyEndpointIds = new Set(
-    repository
-      .getProviderHealth(listener.id)
-      .filter((health) => health.lastSuccessAt && !health.lastError)
+    monitoringStore
+      .providerHealth(listener.id)
+      .filter((health) => health.status === 'valid')
       .map((health) => health.endpointId),
   );
   return {
