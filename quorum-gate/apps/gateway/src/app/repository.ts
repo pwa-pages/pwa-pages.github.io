@@ -27,11 +27,17 @@ import {
   type SampleInput,
 } from './persistent-performance';
 import { clearMonitoringTables } from './clear-monitoring';
+import {
+  recordPerformanceSamples,
+  validatePerformanceSample,
+} from './performance-rollup-storage';
 
 export class GatewayRepository {
   private readonly db: DatabaseSync;
   private readonly persistentPerformance: PersistentPerformance;
   private readonly legacyWatermark: number;
+  private legacyVisitedThrough = 0;
+  private retentionPendingProcessed?: number[];
   private retention?: HistoryRetention;
   private retentionConfig?: GatewayConfig;
   private clearing?: Promise<number>;
@@ -39,6 +45,7 @@ export class GatewayRepository {
   private nextSupplementalCleanup = 0;
   private readonly pendingAggregations = new Set<number>();
   private batchPendingAggregations?: Set<number>;
+  private batchSamples?: SampleInput[];
   private readonly migrations = [
     `CREATE TABLE listeners (
       id TEXT PRIMARY KEY,
@@ -142,20 +149,23 @@ export class GatewayRepository {
         storageBudgetBytes: config.monitoringStorageBudgetBytes,
       },
       (id) => {
+        const needsLegacyVisit =
+          id <= this.legacyWatermark && id > this.legacyVisitedThrough;
         if (
           config.performanceMonitoringEnabled &&
-          (id <= this.legacyWatermark || this.pendingAggregations.has(id))
+          (needsLegacyVisit || this.pendingAggregations.has(id))
         ) {
           aggregateLegacyHistoryRow(this.db, id, {
             dailyRetentionDays: config.dailyAggregateRetentionDays,
           });
-          this.pendingAggregations.delete(id);
+          this.retentionPendingProcessed?.push(id);
         }
-        if (id <= this.legacyWatermark) {
+        if (needsLegacyVisit) {
           migrateLegacyHistoryRow(this.db, id, {
             diagnosticRetentionDays: config.diagnosticRetentionDays,
             diagnosticMaxBytes: config.diagnosticMaxBytes,
           });
+          this.legacyVisitedThrough = id;
         }
       },
     );
@@ -201,8 +211,10 @@ export class GatewayRepository {
     this.db.exec('BEGIN IMMEDIATE');
     const pending = new Set<number>();
     this.batchPendingAggregations = pending;
+    this.batchSamples = [];
     try {
       persist();
+      recordPerformanceSamples(this.db, this.batchSamples);
       this.db.exec('COMMIT');
       for (const id of pending) {
         this.pendingAggregations.add(id);
@@ -212,6 +224,7 @@ export class GatewayRepository {
       throw error;
     } finally {
       this.batchPendingAggregations = undefined;
+      this.batchSamples = undefined;
     }
   }
 
@@ -277,6 +290,29 @@ export class GatewayRepository {
     }
   }
 
+  recordVerificationWithPerformance(
+    record: Omit<VerificationRecord, 'id'>,
+    diagnostics: VerificationDiagnostics | undefined,
+    sample: SampleInput | undefined,
+  ): void {
+    if (sample) {
+      validatePerformanceSample(sample);
+    }
+    this.db.exec('SAVEPOINT verification_with_performance');
+    try {
+      this.recordVerification(record, diagnostics, true);
+      if (sample) {
+        this.recordPerformanceSample(sample);
+      }
+      this.db.exec('RELEASE verification_with_performance');
+    } catch (error) {
+      this.db.exec(
+        'ROLLBACK TO verification_with_performance; RELEASE verification_with_performance',
+      );
+      throw error;
+    }
+  }
+
   getDiagnosticsStatus(
     listenerId: string,
     id: number,
@@ -312,7 +348,15 @@ export class GatewayRepository {
   }
 
   recordPerformanceSample(sample: SampleInput): void {
-    this.persistentPerformance.recordSample(sample);
+    if (this.batchSamples) {
+      validatePerformanceSample(sample);
+      this.batchSamples.push({
+        ...sample,
+        timestamp: sample.timestamp ?? new Date().toISOString(),
+      });
+    } else {
+      this.persistentPerformance.recordSample(sample);
+    }
   }
 
   getPersistentPerformance(
@@ -334,7 +378,20 @@ export class GatewayRepository {
     if (!this.retention || !this.retentionConfig) {
       throw new Error('Monitoring retention is not configured');
     }
-    const history = this.retention.step();
+    const previousLegacyVisitedThrough = this.legacyVisitedThrough;
+    this.retentionPendingProcessed = [];
+    let history: ReturnType<HistoryRetention['step']>;
+    try {
+      history = this.retention.step();
+      for (const id of this.retentionPendingProcessed) {
+        this.pendingAggregations.delete(id);
+      }
+    } catch (error) {
+      this.legacyVisitedThrough = previousLegacyVisitedThrough;
+      throw error;
+    } finally {
+      this.retentionPendingProcessed = undefined;
+    }
     const now = Date.now();
     let diagnosticsDeleted = 0;
     let aggregatesDeleted = { hourly: 0, daily: 0 };
@@ -413,6 +470,7 @@ export class GatewayRepository {
     listenerId: string,
     latencyMs: number | null,
     error: string | null,
+    observedAt = new Date().toISOString(),
   ): void {
     this.db
       .prepare(
@@ -428,7 +486,7 @@ export class GatewayRepository {
       .run(
         endpointId,
         listenerId,
-        error ? null : new Date().toISOString(),
+        error ? null : observedAt,
         error,
         latencyMs,
       );

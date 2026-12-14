@@ -1092,7 +1092,7 @@ describe('QuorumGate gateway', () => {
     expect(responses.slice(1).map((response) => response.error?.code)).toEqual([
       -32601, -32602, -32600,
     ]);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const history = repository.getHistory('batch', 20);
     expect(history).toHaveLength(7);
     const entries = history.filter(
@@ -1156,7 +1156,7 @@ describe('QuorumGate gateway', () => {
     expect(
       (await post('[{"jsonrpc":"2.0","method":"eth_chainId"}]')).statusCode,
     ).toBe(204);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(
       repository
         .getHistory('invalid-batch', 20)
@@ -1187,7 +1187,7 @@ describe('QuorumGate gateway', () => {
         params: [{ authorization: 'sensitive' }],
       },
     });
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(
       repository.getDiagnostics(
         'protected-history',
@@ -1219,7 +1219,7 @@ describe('QuorumGate gateway', () => {
       }),
     });
     expect(rejected.statusCode).toBe(413);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(repository.getHistory('protected-history', 1)[0].outcome).toBe(
       'rejected',
     );
@@ -1306,7 +1306,7 @@ describe('QuorumGate gateway', () => {
     });
     expect(response.json()[0].result).toBe('0x38');
     expect(response.json()[1]).toMatchObject({ id: 2, result: '0x1' });
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const records = repository.getHistory('batch-quorum', 10);
     const height = records.find(
       (record) => record.method === 'eth_blockNumber',
@@ -1361,7 +1361,7 @@ describe('QuorumGate gateway', () => {
         payload: JSON.stringify({ jsonrpc: '2.0', method, params, id: 11 }),
       });
       expect(result.json().result.hash).toBe('0xblockhash');
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       const record = repository.getHistory('block-size', 1)[0];
       expect(record.agreeingProviders).toBe(3);
       expect(record.disagreements).toBe(0);
@@ -1396,7 +1396,7 @@ describe('QuorumGate gateway', () => {
         '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["0x1b4",true],"id":11}',
     });
     expect(result.json().error).toBeDefined();
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const record = repository.getHistory('block-disagree', 1)[0];
     expect(record.agreeingProviders).toBe(2);
     expect(record.disagreements).toBe(1);
@@ -1435,7 +1435,7 @@ describe('QuorumGate gateway', () => {
     });
     expect(Date.now() - started).toBeGreaterThanOrEqual(100);
     expect(result.body).toBe(bodies[2]);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const record = repository.getHistory('height', 1)[0];
     expect(record.agreeingProviders).toBe(4);
     expect(record.disagreements).toBe(0);
@@ -1489,7 +1489,7 @@ describe('QuorumGate gateway', () => {
       payload: '{"jsonrpc":"2.0","method":"eth_blockNumber","id":11}',
     });
     expect(result.body).toBe(replies[2]);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const record = repository.getHistory('height-deadline', 1)[0];
     expect(record.details?.consensus).toMatchObject({
       validResponses: 3,
@@ -1528,7 +1528,7 @@ describe('QuorumGate gateway', () => {
       payload: '{"jsonrpc":"2.0","method":"eth_blockNumber","id":11}',
     });
     expect(result.json().error.code).toBe(-32001);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const record = repository.getHistory('height-invalid', 1)[0];
     expect(record.details?.consensus).toMatchObject({
       decision: 'rejected',
@@ -1610,7 +1610,7 @@ describe('QuorumGate gateway', () => {
     const response = await rpc('primary-down');
     expect(response.json().error.code).toBe(-32001);
     expect(response.json().error.data.agreeing).toBe(0);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const history = repository.getHistory('primary-down', 1)[0];
     expect(repository.getDiagnostics('primary-down', history.id)).toBeNull();
     expect(repository.getDiagnosticsStatus('primary-down', history.id)).toBe('disabled');
@@ -1641,7 +1641,7 @@ describe('QuorumGate gateway', () => {
       ),
     );
     expect((await rpc('diagnostics')).json().error.code).toBe(-32001);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const record = repository.getHistory('diagnostics', 1)[0];
     const path = `/api/listeners/diagnostics/history/${record.id}/diagnostics`;
     expect((await app.inject(path)).statusCode).toBe(401);
@@ -1721,7 +1721,7 @@ describe('QuorumGate gateway', () => {
       quorum: 2,
     });
     await rpc('sensitive');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const sensitive = repository.getDiagnostics(
       'sensitive',
       repository.getHistory('sensitive', 1)[0].id,
@@ -1744,7 +1744,7 @@ describe('QuorumGate gateway', () => {
       quorum: 2,
     });
     await rpc('header');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const headerDiagnostics = repository.getDiagnostics(
       'header',
       repository.getHistory('header', 1)[0].id,
@@ -1774,7 +1774,7 @@ describe('QuorumGate gateway', () => {
     };
     await saveListener(configured);
     expect((await rpc('per-listener')).json().error.code).toBe(-32001);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const monitoring = (
       await app.inject({
         url: '/api/listeners/per-listener/monitoring',
@@ -1848,7 +1848,7 @@ describe('QuorumGate gateway', () => {
     expect((await rpc('successful-diagnostics')).json()).toEqual(
       JSON.parse(bodyA),
     );
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const success = repository.getHistory('successful-diagnostics', 1)[0];
     const successDiagnostics = await app.inject({
       url: `/api/listeners/successful-diagnostics/history/${success.id}/diagnostics`,
@@ -1861,7 +1861,7 @@ describe('QuorumGate gateway', () => {
 
     await saveListener({ ...configured, diagnosticResponses: false });
     await rpc('per-listener');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const disabled = repository.getHistory('per-listener', 1)[0];
     const disabledDiagnostics = await app.inject({
       url: `/api/listeners/per-listener/history/${disabled.id}/diagnostics`,
@@ -1987,7 +1987,7 @@ describe('QuorumGate gateway', () => {
       quorum: 3,
     });
     await rpc('undispatched');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const outcomes = repository.getDiagnostics(
       'undispatched',
       repository.getHistory('undispatched', 1)[0].id,
@@ -2016,7 +2016,7 @@ describe('QuorumGate gateway', () => {
       activeListener('rate-limited', [endpoint('a', limited)]),
     );
     await rpc('rate-limited');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const limitedRecord = repository.getHistory('rate-limited', 1)[0];
     expect(limitedRecord.details?.outcomes[0].status).toBe('rate-limited');
     expect(
@@ -2031,7 +2031,7 @@ describe('QuorumGate gateway', () => {
       timeoutMs: 100,
     });
     await rpc('timeout-diagnostic');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(
       repository.getDiagnostics(
         'timeout-diagnostic',
@@ -2066,7 +2066,7 @@ describe('QuorumGate gateway', () => {
       ]),
     );
     await rpc('large-diagnostic');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const diagnostic = repository.getDiagnostics(
       'large-diagnostic',
       repository.getHistory('large-diagnostic', 1)[0].id,
@@ -2118,7 +2118,7 @@ describe('QuorumGate gateway', () => {
       quorum: 3,
     });
     await rpc('cancelled-diagnostic');
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const endpoints = repository.getDiagnostics(
       'cancelled-diagnostic',
       repository.getHistory('cancelled-diagnostic', 1)[0].id,
@@ -2150,7 +2150,7 @@ describe('QuorumGate gateway', () => {
     );
     await saveListener({ ...activeListener('majority', endpoints), quorum: 3 });
     expect((await rpc('majority')).body).toBe(bodyA);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const record = repository.getHistory('majority', 1)[0];
     expect(record).toMatchObject({
       success: true,
@@ -2178,7 +2178,7 @@ describe('QuorumGate gateway', () => {
     expect(monitoring.json().history[0].details.agreedResponse).toBeUndefined();
     await saveListener({ ...activeListener('majority', endpoints), quorum: 4 });
     expect((await rpc('majority')).json().error.data.groups).toEqual([2, 2]);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(repository.getHistory('majority', 1)[0].details).not.toHaveProperty(
       'agreedResponse',
     );
@@ -2228,7 +2228,7 @@ describe('QuorumGate gateway', () => {
     const start = Date.now();
     expect((await rpc('ordered')).body).toBe(firstBody);
     expect(Date.now() - start).toBeGreaterThanOrEqual(60);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(
       repository
         .getHistory('ordered', 1)[0]
@@ -2305,7 +2305,7 @@ describe('QuorumGate gateway', () => {
       required: 3,
       agreeing: 2,
     });
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(
       repository
         .getHistory('failures', 1)[0]
@@ -2474,7 +2474,7 @@ describe('QuorumGate gateway', () => {
       expect(started).toContain(2);
       expect(started).not.toContain(4);
       expect(seen.every((body) => body === requestBody)).toBe(true);
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(
         repository
           .getHistory('bounded', 1)[0]
@@ -2543,7 +2543,7 @@ describe('QuorumGate gateway', () => {
       expect(result.json().error.code).toBe(-32001);
       expect(result.json().error.data.required).toBe(3);
       expect(Date.now() - start).toBeLessThan(350);
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(
         repository.getHistory('deadline', 1)[0].timedOutProviders,
       ).toBeGreaterThan(0);
@@ -2644,7 +2644,7 @@ describe('QuorumGate gateway', () => {
     });
     const response = await rpc('timeouts');
     expect(response.json().error.code).toBe(-32001);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const history = repository.getHistory('timeouts', 10);
     expect(history[0]).toMatchObject({
       success: false,
@@ -2817,7 +2817,7 @@ describe('QuorumGate gateway', () => {
           headers: { 'content-type': 'application/json' },
           payload: rpcRequest(),
         });
-        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setTimeout(resolve, 50));
         const statuses = repository
           .getHistory(slug, 1)[0]
           .details?.outcomes.map((outcome) => outcome.status);

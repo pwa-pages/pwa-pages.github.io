@@ -57,25 +57,69 @@ async function main(): Promise<void> {
         })),
       },
     ]);
+    const seedTimestamp = new Date().toISOString();
+    repository.runMonitoringBatch(() => {
+      for (let index = 0; index < 200; index++) {
+        repository?.recordVerification({
+          listenerId: 'benchmark',
+          timestamp: seedTimestamp,
+          success: true,
+          agreeingProviders: 3,
+          totalProviders: 3,
+          durationMs: 1,
+          timedOutProviders: 0,
+          disagreements: 0,
+          details: null,
+        });
+      }
+    });
     const gateway = createApp({
       repository,
       config: {
         logLevel: 'silent',
-        managementApi: { bearerToken: '', allowPrivateUpstreams: true },
+        monitoringMaxRecords: 200,
+        managementApi: {
+          bearerToken: 'b'.repeat(32),
+          allowPrivateUpstreams: true,
+        },
       },
     });
     app = gateway;
     const durations: number[] = [];
     await gateway.ready();
+    const instrumentation = Reflect.get(
+      globalThis,
+      Symbol.for('quorumgate.benchmark'),
+    );
+    instrumentation?.reset();
     const before = io();
     const started = performance.now();
+    let maxQueue = 0;
+    let dropped = 0;
+    const sampleQueue = async (): Promise<void> => {
+      const metricsResponse = await gateway.inject({
+        method: 'GET',
+        url: '/api/metrics',
+        headers: { authorization: `Bearer ${'b'.repeat(32)}` },
+      });
+      if (metricsResponse.statusCode !== 200) {
+        throw new Error(
+          `Unexpected metrics status: ${metricsResponse.statusCode}`,
+        );
+      }
+      const metrics = metricsResponse.json() as {
+        monitoring: { queued: number; dropped: number };
+      };
+      maxQueue = Math.max(maxQueue, metrics.monitoring.queued);
+      dropped = metrics.monitoring.dropped;
+    };
     for (let batch = 0; batch < 40; batch++) {
-      const target = started + batch * 250;
+      const target = started + batch * 150;
       await new Promise((resolve) =>
         setTimeout(resolve, Math.max(0, target - performance.now())),
       );
       await Promise.all(
-        Array.from({ length: 10 }, async () => {
+        Array.from({ length: 25 }, async () => {
           const requestStarted = performance.now();
           const response = await gateway.inject({
             method: 'POST',
@@ -98,8 +142,10 @@ async function main(): Promise<void> {
           }
         }),
       );
+      await sampleQueue();
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await sampleQueue();
     const elapsed = (performance.now() - started) / 1000;
     const after = io();
     const hourly = repository.getPersistentPerformance(
@@ -126,7 +172,8 @@ async function main(): Promise<void> {
         (provider) => provider.requestCount !== durations.length,
       ) ||
       repository.getProviderHealth('benchmark').length !== 3 ||
-      repository.getHistory('benchmark', 1000).length !== durations.length
+      repository.getHistory('benchmark', 1000).length > 200 ||
+      dropped !== 0
     ) {
       throw new Error('Monitoring records were dropped or not persisted');
     }
@@ -143,6 +190,10 @@ async function main(): Promise<void> {
             durations.reduce((sum, duration) => sum + duration, 0) /
             durations.length,
           p95LatencyMs: durations[Math.ceil(durations.length * 0.95) - 1],
+          throughputPerSecond: durations.length / elapsed,
+          maxQueueAtBatchBoundaries: maxQueue,
+          droppedMonitoringEvents: dropped,
+          sql: instrumentation?.snapshot(),
         },
         null,
         2,

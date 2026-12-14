@@ -290,16 +290,22 @@ Queries matching more than 10,000 aggregate rows are rejected rather than
 returning partial statistics; narrow their time range or filters.
 Playground traffic is not persisted.
 
-Monitoring persistence runs after verification through a bounded queue. Each
-drain commits at most 50 events and yields after approximately 4 ms of work;
-repeated pending health updates for an endpoint are coalesced to the latest
-status. History, diagnostics and performance samples are not coalesced.
+Monitoring persistence runs after verification through a bounded queue. It
+is scheduled to flush after 25 ms, or sooner when 16 events are
+queued. Each drain processes at most 16 events and yields after approximately
+4 ms of event processing. A drain also limits estimated aggregate work to 64
+units, except when a single request itself exceeds that limit; committing its
+aggregate writes can take additional time. Pending health updates for an
+endpoint are coalesced to the latest status without crossing a clear-history
+barrier. History and diagnostics are not coalesced. Hourly and daily performance
+updates with identical dimensions are combined within the transaction that
+commits their history records.
 Batch commit failures are logged and counted as dropped monitoring events.
 Listener configuration is committed separately and SQLite durability settings
 are unchanged.
 
-Cleanup begins after startup and runs continuously in small batches, including
-incremental sanitization of legacy history. The budget conservatively measures
+Cleanup begins after startup and runs continuously in small transactions,
+including incremental sanitization of legacy history. The budget conservatively measures
 all used database pages, including configuration and SQLite metadata; it never
 deletes configuration to meet the budget. The management metrics report used
 database bytes and whether the budget cannot be met. SQLite reuses freed pages,
@@ -323,13 +329,16 @@ For a reproducible synthetic write benchmark on Linux, run:
 
 ```sh
 npx esbuild scripts/benchmark-monitoring.ts --bundle --packages=external --platform=node --outfile=tmp/benchmark-monitoring.cjs
-node tmp/benchmark-monitoring.cjs
+node -r ./scripts/benchmark-monitoring-instrument.cjs tmp/benchmark-monitoring.cjs
 ```
 
 The benchmark uses a temporary database and local mock providers. It reports
-RPC latency and Linux process I/O counters, checks persisted history and
-aggregates, and removes its temporary database. Process counters include
-non-SQLite writes; use file-specific tracing to isolate database and WAL writes.
+RPC latency, throughput, SQL mutation and transaction counts, queue samples,
+and Linux process I/O counters. It starts with the synthetic history count
+limit reached, checks persisted history and aggregates, and removes its
+temporary database. Queue depth is sampled only between request bursts, not a
+peak. Process counters include non-SQLite writes and may not reflect physical
+I/O on a temporary filesystem; use file-specific tracing to isolate WAL writes.
 
 State-changing methods, unsupported methods, malformed responses and mismatched JSON-RPC IDs are rejected or excluded from
 agreement. Responses are compared structurally: object key ordering is ignored,

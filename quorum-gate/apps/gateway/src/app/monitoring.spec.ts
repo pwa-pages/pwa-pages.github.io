@@ -81,6 +81,60 @@ describe('monitoring batches', () => {
     expect(transaction).toHaveBeenCalledTimes(2);
   });
 
+  it('coalesces health during the bounded window and flushes at the deadline', () => {
+    jest.useFakeTimers();
+    try {
+      const calls: string[] = [];
+      const transaction = jest.fn((persist: () => void) => persist());
+      const queue = new MonitoringQueue(2, { error: jest.fn() }, transaction);
+      queue.enqueue(() => calls.push('old'), 'provider');
+      jest.advanceTimersByTime(20);
+      queue.enqueue(() => calls.push('new'), 'provider');
+      expect(calls).toEqual([]);
+      jest.advanceTimersByTime(5);
+      expect(calls).toEqual(['new']);
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(queue.droppedCount).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('replaces a pending health update even when the queue is full', () => {
+    const calls: string[] = [];
+    const queue = new MonitoringQueue(2, { error: jest.fn() }, (persist) =>
+      persist(),
+    );
+    queue.enqueue(() => calls.push('old'), 'provider');
+    queue.enqueue(() => calls.push('history'));
+    expect(queue.enqueue(() => calls.push('new'), 'provider')).toBe(true);
+    expect(queue.enqueue(() => calls.push('dropped'))).toBe(false);
+    queue.flushRemaining();
+    expect(calls).toEqual(['history', 'new']);
+    expect(queue.droppedCount).toBe(1);
+  });
+
+  it('bounds aggregate work per transaction while allowing a single large event', () => {
+    const sizes: number[] = [];
+    let size = 0;
+    const queue = new MonitoringQueue(20, { error: jest.fn() }, (persist) => {
+      size = 0;
+      persist();
+      sizes.push(size);
+    });
+    for (const units of [30, 30, 30, 100, 1]) {
+      queue.enqueue(
+        () => {
+          size += units;
+        },
+        undefined,
+        units,
+      );
+    }
+    queue.flushRemaining();
+    expect(sizes).toEqual([60, 30, 100, 1]);
+  });
+
   it('limits each transaction and isolates failures between events', () => {
     const log = { error: jest.fn() };
     let current = 0;
@@ -104,6 +158,7 @@ describe('monitoring batches', () => {
     expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(120);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(50);
     expect(log.error).toHaveBeenCalledTimes(1);
+    expect(queue.droppedCount).toBe(1);
   });
 
   it('counts and reports events lost when a batch cannot commit', () => {
@@ -122,6 +177,19 @@ describe('monitoring batches', () => {
       expect.objectContaining({ err: expect.any(Error) }),
       'Unable to commit monitoring batch',
     );
+  });
+
+  it('does not count the same failed event twice when the transaction fails', () => {
+    const queue = new MonitoringQueue(10, { error: jest.fn() }, (persist) => {
+      persist();
+      throw new Error('commit failed');
+    });
+    queue.enqueue(() => {
+      throw new Error('event failed');
+    });
+    queue.enqueue(() => undefined);
+    queue.flushRemaining();
+    expect(queue.droppedCount).toBe(2);
   });
 
   it('does not open a transaction when a scheduled flush finds an empty queue', () => {

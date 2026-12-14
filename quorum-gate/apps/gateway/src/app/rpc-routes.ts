@@ -236,6 +236,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
               if (!provider.contacted || provider.status === 'cancelled') {
                 continue;
               }
+              const observedAt = new Date().toISOString();
               monitoring.enqueue(
                 () =>
                   repository.recordProviderHealth(
@@ -243,6 +244,7 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
                     snapshot.id,
                     provider.latencyMs ?? null,
                     provider.error ?? null,
+                    observedAt,
                   ),
                 provider.endpoint.id,
               );
@@ -451,18 +453,21 @@ export function registerRpcRoute(ctx: RpcRouteContext): void {
           };
           performanceMonitor.record(performanceSample);
           const persistRecord = (diagnostics?: VerificationDiagnostics) => {
-            monitoring.enqueue(() => {
-              let aggregateRecorded = true;
-              if (config.performanceMonitoringEnabled) {
-                try {
-                  repository.recordPerformanceSample(performanceSample);
-                } catch (error) {
-                  aggregateRecorded = false;
-                  app.log.error({ err: error }, 'Unable to persist performance aggregate');
-                }
-              }
-              repository.recordVerification(record, diagnostics, aggregateRecorded);
-            });
+            monitoring.enqueue(
+              () => {
+                repository.recordVerificationWithPerformance(
+                  record,
+                  diagnostics,
+                  config.performanceMonitoringEnabled
+                    ? performanceSample
+                    : undefined,
+                );
+              },
+              undefined,
+              config.performanceMonitoringEnabled
+                ? 2 * (1 + providerTimings.length)
+                : 1,
+            );
           };
 
           const diagnosticOutcomes = endpoints.map(

@@ -107,14 +107,27 @@ export class HistoryRetention {
     const cutoff = new Date(
       now - this.limits.retentionDays * 86400000,
     ).toISOString();
-    const remove = this.db.prepare('DELETE FROM verification_history WHERE id = ?');
+    const remove = this.db.prepare(
+      'DELETE FROM verification_history WHERE id = ?',
+    );
     let deleted = 0;
-    for (const row of rows) {
-      this.cursor = row.id;
-      this.visit(row.id);
-      if (row.timestamp <= cutoff || row.id <= this.countBoundary || overBudget) {
-        deleted += Number(remove.run(row.id).changes);
+    this.db.exec('SAVEPOINT history_retention');
+    try {
+      for (const row of rows) {
+        this.visit(row.id);
+        if (
+          row.timestamp <= cutoff ||
+          row.id <= this.countBoundary ||
+          overBudget
+        ) {
+          deleted += Number(remove.run(row.id).changes);
+        }
       }
+      this.db.exec('RELEASE history_retention');
+      this.cursor = rows[rows.length - 1].id;
+    } catch (error) {
+      this.db.exec('ROLLBACK TO history_retention; RELEASE history_retention');
+      throw error;
     }
 
     return { deleted, scanned: rows.length, overBudget };
