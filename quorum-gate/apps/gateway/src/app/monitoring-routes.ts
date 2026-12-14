@@ -7,7 +7,7 @@ export function registerMonitoringRoutes(ctx: ManagementRouteContext): void {
   const { app, listeners, monitoringStore } = ctx;
 
   app.delete('/api/monitoring', async () => {
-    const deleted = monitoringStore.clear();
+    const deleted = ctx.clearMonitoring();
     return { deleted };
   });
 

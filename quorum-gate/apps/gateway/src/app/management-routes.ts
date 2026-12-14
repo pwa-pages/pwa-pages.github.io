@@ -30,6 +30,7 @@ export interface ManagementRouteContext {
   blockchainHandlers: BlockchainHandlerRegistry;
   semaphore: UpstreamSemaphore;
   monitoringStore: MonitoringStoreApi;
+  clearMonitoring: () => number;
   metrics: () => Record<string, unknown>;
 }
 

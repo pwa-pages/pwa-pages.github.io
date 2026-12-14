@@ -182,6 +182,10 @@ export class GatewayRepository {
     }
   }
 
+  monitoringDatabase(): DatabaseSync {
+    return this.db;
+  }
+
   private requirePersistentPerformance(): PersistentPerformance {
     this.assertMonitoringEnabled();
     if (!this.persistentPerformance) {

@@ -1,15 +1,19 @@
 import type {
   DiagnosticStatus,
   PerformanceFilter,
-  ProviderPerformanceTiming,
   RequestPerformanceSample,
   VerificationDiagnostics,
-  VerificationDetails,
   VerificationRecord,
 } from '@quorum-gate/shared-types';
 
-import type { ProviderOutcome } from './diagnostics';
 import { aggregatePerformance } from './performance';
+import {
+  boundedDetails,
+  boundedIdentity,
+  boundedText,
+  MONITORING_LIMITS,
+  providerTiming,
+} from './monitoring-store-helpers';
 import type {
   FailureDiagnostic,
   MonitoringEvent,
@@ -25,117 +29,19 @@ export type {
   ProviderHealth,
 } from './monitoring-store-types';
 
-export const MONITORING_LIMITS = {
-  perListener: 1000,
-  records: 10000,
-  providersPerRecord: 32,
-  providerHealth: 2048,
-  failures: 200,
-  textLength: 128,
-} as const;
+export { MONITORING_LIMITS } from './monitoring-store-helpers';
 
-interface StoredEvent {
+export interface StoredEvent {
   record: VerificationRecord;
   sample: RequestPerformanceSample;
   diagnostics?: VerificationDiagnostics;
   diagnosticsEnabled: boolean;
+  failure?: FailureDiagnostic;
 }
 
-function boundedIdentity(value: string): string {
-  if (value.length > MONITORING_LIMITS.textLength) {
-    throw new Error('Monitoring identifier exceeds the length limit');
-  }
-
-  return boundedText(value);
-}
-
-function boundedText(value: string): string {
-  return Buffer.from(
-    value.slice(0, MONITORING_LIMITS.textLength),
-    'utf16le',
-  ).toString('utf16le');
-}
-
-function providerTiming(provider: ProviderOutcome): ProviderPerformanceTiming {
-  let outcome: ProviderPerformanceTiming['outcome'] = 'failure';
-  if (provider.status === 'valid') {
-    outcome = 'success';
-  } else if (provider.status === 'timed-out') {
-    outcome = 'timeout';
-  } else if (provider.status === 'cancelled') {
-    outcome = 'cancellation';
-  }
-
-  return {
-    endpointId: boundedIdentity(provider.endpoint.id),
-    endpointName: boundedText(provider.endpoint.name),
-    startedAtMs: provider.startedAtMs ?? 0,
-    queueDurationMs: provider.queueDurationMs ?? null,
-    httpDurationMs: provider.httpDurationMs ?? provider.latencyMs ?? null,
-    bodyDurationMs: provider.bodyDurationMs ?? null,
-    validationDurationMs: provider.validationDurationMs ?? null,
-    normalizationDurationMs: provider.normalizationDurationMs ?? null,
-    totalDurationMs: provider.totalDurationMs ?? provider.latencyMs ?? 0,
-    outcome,
-    completed:
-      Boolean(provider.contacted) &&
-      provider.status !== 'cancelled' &&
-      provider.status !== 'timed-out' &&
-      (provider.status !== 'unavailable' || provider.httpStatus !== undefined),
-  };
-}
-
-function boundedDetails(
-  details: VerificationDetails | undefined,
-): VerificationDetails | null {
-  if (!details) {
-    return null;
-  }
-
-  return {
-    groups: details.groups.slice(0, MONITORING_LIMITS.providersPerRecord).map(
-      (group) => ({
-        endpointIds: group.endpointIds
-          .slice(0, MONITORING_LIMITS.providersPerRecord)
-          .map(boundedIdentity),
-        count: group.count,
-      }),
-    ),
-    ...(details.consensus
-      ? {
-          consensus: {
-            strategy: boundedText(details.consensus.strategy),
-            agreement: details.consensus.agreement,
-            requiredQuorum: details.consensus.requiredQuorum,
-            validResponses: details.consensus.validResponses,
-            decision: details.consensus.decision,
-            ...(details.consensus.selectedEndpoint
-              ? {
-                  selectedEndpoint: boundedIdentity(
-                    details.consensus.selectedEndpoint,
-                  ),
-                }
-              : {}),
-            ...(details.consensus.rejectionReason
-              ? {
-                  rejectionReason: boundedText(
-                    details.consensus.rejectionReason,
-                  ),
-                }
-              : {}),
-          },
-        }
-      : {}),
-    outcomes: details.outcomes
-      .slice(0, MONITORING_LIMITS.providersPerRecord)
-      .map((outcome) => ({
-        endpointId: boundedIdentity(outcome.endpointId),
-        ...(outcome.endpointName
-          ? { endpointName: boundedText(outcome.endpointName) }
-          : {}),
-        status: outcome.status,
-      })),
-  };
+export interface MonitoringPersistenceEntry {
+  event: StoredEvent;
+  health: ProviderHealth[];
 }
 
 export class InMemoryMonitoringStore implements MonitoringStoreApi {
@@ -153,6 +59,15 @@ export class InMemoryMonitoringStore implements MonitoringStoreApi {
     { successfulVerifications: number; failedVerifications: number }
   >();
   private droppedEvents = 0;
+  private persistenceSink?: (entry: MonitoringPersistenceEntry) => void;
+
+  setPersistenceSink(sink: (entry: MonitoringPersistenceEntry) => void): void {
+    this.persistenceSink = sink;
+  }
+
+  setNextId(nextId: number): void {
+    this.nextId = Math.max(this.nextId, nextId);
+  }
 
   record(event: MonitoringEvent): void {
     const listenerId = boundedIdentity(event.listenerId);
@@ -217,28 +132,8 @@ export class InMemoryMonitoringStore implements MonitoringStoreApi {
         : {}),
       diagnosticsEnabled: event.diagnosticsEnabled ?? true,
     };
-    const history =
-      this.listeners.get(listenerId) ?? new Map<number, StoredEvent>();
-    this.listeners.set(listenerId, history);
-    history.set(id, stored);
-    this.events.set(id, stored);
-    const counts = this.counts.get(listenerId) ?? {
-      successfulVerifications: 0,
-      failedVerifications: 0,
-    };
-    if (event.outcome === 'success') {
-      counts.successfulVerifications++;
-    } else if (event.outcome !== 'rejected') {
-      counts.failedVerifications++;
-    }
-    this.counts.set(listenerId, counts);
-    if (history.size > MONITORING_LIMITS.perListener) {
-      this.removeOldest(history);
-    }
-    if (this.events.size > MONITORING_LIMITS.records) {
-      this.removeOldest(this.events);
-    }
-
+    this.addStoredEvent(stored);
+    const changedHealth = new Map<string, ProviderHealth>();
     for (const [index, provider] of event.providers.entries()) {
       if (!provider.contacted || provider.status === 'cancelled') {
         continue;
@@ -248,7 +143,6 @@ export class InMemoryMonitoringStore implements MonitoringStoreApi {
         boundedIdentity(provider.endpoint.id);
       const key = `${listenerId.length}:${listenerId}${endpointId}`;
       const previous = this.health.get(key);
-      this.health.delete(key);
       const health: ProviderHealth = {
         listenerId,
         endpointId,
@@ -262,31 +156,18 @@ export class InMemoryMonitoringStore implements MonitoringStoreApi {
             : (previous?.lastSuccessAt ?? null),
         lastError: provider.status === 'valid' ? null : provider.status,
       };
-      this.health.set(key, health);
-      const listenerHealth =
-        this.healthByListener.get(listenerId) ??
-        new Map<string, ProviderHealth>();
-      this.healthByListener.set(listenerId, listenerHealth);
-      listenerHealth.set(endpointId, health);
-      if (this.health.size > MONITORING_LIMITS.providerHealth) {
-        const oldest = this.health.keys().next().value;
+      this.addHealth(health);
+      changedHealth.delete(key);
+      changedHealth.set(key, health);
+      if (changedHealth.size > MONITORING_LIMITS.providerHealth) {
+        const oldest = changedHealth.keys().next().value;
         if (oldest !== undefined) {
-          const evicted = this.health.get(oldest);
-          this.health.delete(oldest);
-          if (evicted) {
-            const healthForListener = this.healthByListener.get(
-              evicted.listenerId,
-            );
-            healthForListener?.delete(evicted.endpointId);
-            if (healthForListener?.size === 0) {
-              this.healthByListener.delete(evicted.listenerId);
-            }
-          }
+          changedHealth.delete(oldest);
         }
       }
     }
     if (event.outcome !== 'success') {
-      this.failures.set(id, {
+      stored.failure = {
         recordId: id,
         listenerId,
         timestamp,
@@ -302,15 +183,94 @@ export class InMemoryMonitoringStore implements MonitoringStoreApi {
           ),
         })),
         omittedProviders: event.providers.length - providers.length,
-      });
-      if (this.failures.size > MONITORING_LIMITS.failures) {
-        const oldest = this.failures.keys().next().value;
-        if (oldest !== undefined) {
-          this.failures.delete(oldest);
-          const expired = this.events.get(oldest);
-          if (expired) {
-            expired.diagnostics = undefined;
+      };
+      this.addFailure(stored.failure);
+    }
+    this.persistenceSink?.({
+      event: stored,
+      health: [...changedHealth.values()],
+    });
+  }
+
+  restoreEvent(stored: StoredEvent): void {
+    for (const timing of stored.sample.providerTimings) {
+      Object.freeze(timing);
+    }
+    Object.freeze(stored.sample.providerTimings);
+    Object.freeze(stored.sample);
+    this.setNextId(stored.record.id + 1);
+    this.addStoredEvent(stored);
+    if (stored.failure) {
+      this.addFailure(stored.failure);
+    }
+  }
+
+  private addStoredEvent(stored: StoredEvent): void {
+    const { id, listenerId } = stored.record;
+    const history =
+      this.listeners.get(listenerId) ?? new Map<number, StoredEvent>();
+    this.listeners.set(listenerId, history);
+    history.set(id, stored);
+    this.events.set(id, stored);
+    const counts = this.counts.get(listenerId) ?? {
+      successfulVerifications: 0,
+      failedVerifications: 0,
+    };
+    if (stored.record.outcome === 'success') {
+      counts.successfulVerifications++;
+    } else if (stored.record.outcome !== 'rejected') {
+      counts.failedVerifications++;
+    }
+    this.counts.set(listenerId, counts);
+    if (history.size > MONITORING_LIMITS.perListener) {
+      this.removeOldest(history);
+    }
+    if (this.events.size > MONITORING_LIMITS.records) {
+      this.removeOldest(this.events);
+    }
+  }
+
+  restoreHealth(health: ProviderHealth): void {
+    this.addHealth(health);
+  }
+
+  private addHealth(health: ProviderHealth): void {
+    const { listenerId, endpointId } = health;
+    const key = `${listenerId.length}:${listenerId}${endpointId}`;
+    this.health.delete(key);
+    this.health.set(key, health);
+    const listenerHealth =
+      this.healthByListener.get(listenerId) ??
+      new Map<string, ProviderHealth>();
+    this.healthByListener.set(listenerId, listenerHealth);
+    listenerHealth.set(endpointId, health);
+    if (this.health.size > MONITORING_LIMITS.providerHealth) {
+      const oldest = this.health.keys().next().value;
+      if (oldest !== undefined) {
+        const evicted = this.health.get(oldest);
+        this.health.delete(oldest);
+        if (evicted) {
+          const healthForListener = this.healthByListener.get(
+            evicted.listenerId,
+          );
+          healthForListener?.delete(evicted.endpointId);
+          if (healthForListener?.size === 0) {
+            this.healthByListener.delete(evicted.listenerId);
           }
+        }
+      }
+    }
+  }
+
+  private addFailure(failure: FailureDiagnostic): void {
+    this.failures.set(failure.recordId, failure);
+    if (this.failures.size > MONITORING_LIMITS.failures) {
+      const oldest = this.failures.keys().next().value;
+      if (oldest !== undefined) {
+        this.failures.delete(oldest);
+        const expired = this.events.get(oldest);
+        if (expired) {
+          expired.diagnostics = undefined;
         }
       }
     }
@@ -374,8 +334,9 @@ export class InMemoryMonitoringStore implements MonitoringStoreApi {
   }
 
   providerHealth(listenerId: string): ProviderHealth[] {
-    return [...(this.healthByListener.get(listenerId)?.values() ?? [])]
-      .map((item) => ({ ...item }));
+    return [...(this.healthByListener.get(listenerId)?.values() ?? [])].map(
+      (item) => ({ ...item }),
+    );
   }
 
   failureDiagnostics(listenerId: string): FailureDiagnostic[] {

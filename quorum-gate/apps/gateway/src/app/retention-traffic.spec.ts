@@ -51,8 +51,8 @@ describe('monitoring under RPC traffic', () => {
         headers: { authorization: `Bearer ${token}` },
       });
       expect(response.statusCode).toBe(200);
-      expect(response.json().deleted).toBe(0);
-      expect(repository.getHistory('saved', 10)).toHaveLength(1);
+      expect(response.json().deleted).toBe(1);
+      expect(repository.getHistory('saved', 10)).toHaveLength(0);
       expect(repository.listListeners()).toEqual([listener]);
     } finally {
       await app.close();
@@ -60,7 +60,7 @@ describe('monitoring under RPC traffic', () => {
     }
   });
 
-  it('does not write monitoring during traffic and preserves listener configuration', async () => {
+  it('does not write monitoring before the periodic flush and preserves listener configuration', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'quorumgate-traffic-'));
     const path = join(directory, 'gateway.sqlite');
     const upstream = createServer((request, response) => {

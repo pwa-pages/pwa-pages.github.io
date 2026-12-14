@@ -21,6 +21,7 @@ import {
   MONITORING_LIMITS,
   type MonitoringStoreApi,
 } from './monitoring-store';
+import { MonitoringPersistence } from './monitoring-persistence';
 
 export interface CreateAppOptions {
   dashboardPath?: string;
@@ -86,6 +87,16 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
   );
   const monitoringStore =
     options.monitoringStore ?? new InMemoryMonitoringStore();
+  const monitoringPersistence =
+    !options.monitoringStore &&
+    monitoringStore instanceof InMemoryMonitoringStore
+      ? new MonitoringPersistence(
+          repository.monitoringDatabase(),
+          monitoringStore,
+          config,
+          app.log,
+        )
+      : undefined;
   const eventLoopDelay = monitorEventLoopDelay({ resolution: 20 });
   eventLoopDelay.enable();
   const eventLoopStart = performance.eventLoopUtilization();
@@ -163,6 +174,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
       monitoring: {
         queued: 0,
         ...monitoringStore.metrics(),
+        ...monitoringPersistence?.metrics(),
         capacity: MONITORING_LIMITS.records,
         storage: 'in-memory',
       },
@@ -178,6 +190,8 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     blockchainHandlers,
     semaphore,
     monitoringStore,
+    clearMonitoring: () =>
+      monitoringPersistence?.clear() ?? monitoringStore.clear(),
     metrics,
   });
   registerRpcRoute({
@@ -220,6 +234,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
 
   app.addHook('onClose', async () => {
     eventLoopDelay.disable();
+    monitoringPersistence?.close();
     if (!options.repository) {
       repository.close();
     }

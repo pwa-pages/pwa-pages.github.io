@@ -71,9 +71,11 @@ characters. Limits can evict data before a listener reaches 1,000 records.
 Statistics describe the retained in-memory window, not lifetime totals.
 Detailed quorum timing and configuration revision are not collected, and
 unavailable timing values are not estimated. Failure diagnostics use the
-existing credential and payload redaction and size limits. Monitoring data is
-lost on restart; SQLite history and aggregates are not read or written by the
-monitoring APIs in this step.
+existing credential and payload redaction and size limits. New monitoring
+records, provider health, and performance rollup changes are written to SQLite
+in a single transaction every 30 seconds and on graceful shutdown. Recent
+persisted records and provider health are restored into memory at startup;
+the monitoring APIs continue to read only the in-memory window.
 
 The gateway API is available at `http://localhost:8080`. In another terminal,
 run the Angular development server:
@@ -185,7 +187,8 @@ the available per-quorum decisions.
 The listener URL is `/rpc/<slug>` on the same HTTP port as the management API.
 `GET /api/metrics` reports process-lifetime event-loop utilization, sampled
 event-loop delay (20 ms resolution), RPC HTTP request counts and durations, and
-monitoring fields (queue depth and dropped events are currently zero). HTTP duration is measured by Fastify
+monitoring fields including in-memory eviction and persistence queue metrics.
+HTTP duration is measured by Fastify
 through its response completion hook, not until the client receives the bytes.
 Upstream metrics include current active and queued requests, queue capacity,
 rejections and cancellations, average and maximum queue wait (including
@@ -257,17 +260,27 @@ caller is never modified and still contains the selected provider's original
 `size` value. This exclusion is
 **not quorum-verified**: the returned block's reported size reflects only the
 single provider whose response was selected, not agreement across endpoints.
-Previously stored history and diagnostics are not included in live monitoring
+Legacy SQLite history and diagnostics are not included in live monitoring
 responses. Protect management access and the database as usual. Listener
 diagnostic settings determine whether new in-memory failure diagnostics are
 collected.
 
 ### In-memory monitoring
 
-In-memory history is bounded by the store limits above. Configuration values
-for SQLite retention and aggregate storage remain accepted and persisted, but
-do not control the in-memory window. Historical database diagnostics and
-performance aggregates are not queried.
+In-memory history is bounded by the store limits above. The persistence queue
+is separately bounded to 10,000 events and 16 MiB of serialized data; when
+full, new persistence entries are dropped and logged without affecting RPC
+verification or the in-memory window. `/api/metrics` exposes `pending`,
+`pendingBytes`, `persistenceDropped`, and `persistenceFailures` in its
+monitoring section. Failed flushes retain the queue for retry. An abrupt
+shutdown can lose pending data; a failed graceful-shutdown flush is logged.
+
+SQLite event snapshots are limited by `monitoringRetention` and
+`monitoringMaxRecords`, and rollups use the configured hourly and daily
+retention periods during active flushes. These limits do not control the
+in-memory window. `monitoringStorageBudgetBytes` is not enforced by this
+write-behind store. Legacy history is not restored, and historical database
+diagnostics and performance aggregates are not queried by the dashboard.
 
 The authenticated management API lists available failure diagnostics at
 `GET /api/listeners/:id/diagnostics` and retrieves them at
@@ -278,8 +291,10 @@ Percentiles are based on retained samples. Playground traffic is not included.
 
 RPC requests update in-memory history, provider health, diagnostics, counters,
 and performance samples. Listener configuration is still persisted separately.
-To clear in-memory monitoring without deleting configuration, use the
-authenticated `DELETE /api/monitoring` endpoint.
+To clear pending, in-memory, and persisted monitoring without deleting
+configuration, use the authenticated `DELETE /api/monitoring` endpoint. If
+the database clear fails, the endpoint fails and retains the in-memory and
+pending data for a later retry.
 
 State-changing methods, unsupported methods, malformed responses and mismatched JSON-RPC IDs are rejected or excluded from
 agreement. Responses are compared structurally: object key ordering is ignored,
