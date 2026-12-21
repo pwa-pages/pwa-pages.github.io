@@ -4,7 +4,7 @@ exports.watcherStatsEventIdentifier = exports.Currency = exports.Period = export
 const chain_service_1 = require("./chain.service");
 /* eslint-disable @typescript-eslint/no-explicit-any */
 exports.rs_DbName = 'rosenDatabase_1.1.5';
-exports.rs_DbVersion = 56;
+exports.rs_DbVersion = 57;
 exports.rs_DownloadStoreName = 'downloads';
 exports.rs_InputsStoreName = 'inputBoxes';
 exports.rs_PerfTxStoreName = 'perfTxs';
@@ -102,56 +102,61 @@ var UrlAction;
 exports.globalUrlConfigs = {
     [UrlAction.StatisticsTransactions]: [
         {
-            isNode: false,
-            url: 'api.sigmaspace.io',
-        }, {
             isNode: true,
-            url: 'node-p2p.ergoplatform.com',
+            url: 'https://node-p2p.ergoplatform.com',
+        }, {
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: 'https://api.ergoplatform.com',
         },
     ],
     [UrlAction.ChainPerformanceTransactions]: [
         {
-            isNode: false,
-            url: 'api.sigmaspace.io',
-        }, {
             isNode: true,
-            url: 'node-p2p.ergoplatform.com',
+            url: 'https://node-p2p.ergoplatform.com',
+        }, {
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: 'https://api.ergoplatform.com',
         },
     ],
     [UrlAction.WatchersBalance]: [
         {
-            isNode: false,
-            url: 'api.ergoplatform.com',
-        }, {
             isNode: true,
-            url: 'node-p2p.ergoplatform.com',
+            url: 'https://node-p2p.ergoplatform.com',
+        }, {
+            isNode: false,
+            url: 'https://api.ergoplatform.com',
         },
     ],
     [UrlAction.PermitTransactions]: [
         {
-            isNode: false,
-            url: 'api.sigmaspace.io',
-        }, {
             isNode: true,
-            url: 'node-p2p.ergoplatform.com',
+            url: 'https://node-p2p.ergoplatform.com',
+        }, {
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: 'https://api.ergoplatform.com',
         },
     ],
     [UrlAction.PermitTriggerTransactions]: [
         {
-            isNode: false,
-            url: 'api.sigmaspace.io',
-        }, {
             isNode: true,
-            url: 'node-p2p.ergoplatform.com',
+            url: 'https://node-p2p.ergoplatform.com',
+        }, {
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: 'https://api.ergoplatform.com',
         },
     ],
     [UrlAction.PermitBulkTransactions]: [
         {
-            isNode: false,
-            url: 'api.sigmaspace.io',
-        }, {
             isNode: true,
-            url: 'node-p2p.ergoplatform.com',
+            url: 'https://node-p2p.ergoplatform.com',
+        }, {
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: 'https://api.ergoplatform.com',
         },
     ]
 };

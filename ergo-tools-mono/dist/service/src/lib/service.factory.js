@@ -36,7 +36,7 @@ async function createServices(eventSender, storageService, serviceProfile, urlCo
     const downloadServciceCurrencyRates = new download_service_1.DownloadService(storageService);
     const priceService = new price_service_1.PriceService(downloadServciceCurrencyRates);
     const permitsDataService = new permits_data_service_1.PermitsDataService(storageService);
-    const eventsDataService = new events_data_service_1.EventsDataService(storageService, priceService, eventSender);
+    const eventsDataService = new events_data_service_1.EventsDataService(storageService, priceService, permitsDataService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == process_event_service_1.ServiceProfile.MCP) {
         reportsMonthsDownload = 6;

@@ -44,7 +44,7 @@ class PermitsDataService extends data_service_1.DataService {
         }
         return hash.toString();
     }
-    async createPermitTx(boxId, transactionId, transactionAddress, input, date, chainType) {
+    async createPermitTx(boxId, transactionId, transactionAddress, input, date, chainType, transactionHash) {
         for (const [key, triggerAddress] of Object.entries(chain_service_1.permitTriggerAddresses)) {
             if (triggerAddress === input.address) {
                 input.address = `trigger_address_${key}`;
@@ -71,7 +71,8 @@ class PermitsDataService extends data_service_1.DataService {
             assets: input.assets || [],
             wid: '',
             chainType,
-            transactionId
+            transactionId,
+            transactionHash: transactionHash
         };
     }
     getDataType() {
@@ -157,7 +158,7 @@ class PermitsDataService extends data_service_1.DataService {
             Object.values(chain_service_1.permitTriggerAddresses).includes(address) ||
             Object.values(chain_service_1.rewardAddresses).includes(address));
     }
-    async getAdressPermits(activeOnly, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
+    async getAdressPermits(activeOnly, matchAnyAddress = false, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
         const permits = await this.getWatcherPermits();
         const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
         const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;
@@ -213,7 +214,7 @@ class PermitsDataService extends data_service_1.DataService {
         // In inactive mode resolution depends only on the transaction, not the permit.
         const resolutionByTxId = new Map();
         for (const permit of permits) {
-            if (activeOnly && (!addressSet || !addressSet.has(permit.address)))
+            if (!matchAnyAddress && activeOnly && (!addressSet || !addressSet.has(permit.address)))
                 continue;
             if (permit.address.startsWith("trigger_address"))
                 continue;
@@ -264,7 +265,7 @@ class PermitsDataService extends data_service_1.DataService {
                 }
                 input.inputDate = new Date(item.timestamp);
                 input.assets = input.assets.filter((a) => a.tokenId != null && a.tokenId in chain_service_1.rwtTokenIds);
-                const permitTx = await this.createPermitTx(input.boxId, item.id, address, input, input.inputDate, (0, chain_service_1.getChainTypeForPermitTriggerAddress)(address));
+                const permitTx = await this.createPermitTx(input.boxId, item.id, address, input, input.inputDate, (0, chain_service_1.getChainTypeForPermitTriggerAddress)(address), null);
                 if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
                     tempData.push(permitTx);
                 }
@@ -278,7 +279,7 @@ class PermitsDataService extends data_service_1.DataService {
                 output.assets.forEach((a) => {
                     a.amount = -a.amount;
                 });
-                const permitTx = await this.createPermitTx(output.boxId, item.id, address, output, output.outputDate, (0, chain_service_1.getChainTypeForPermitAddress)(address));
+                const permitTx = await this.createPermitTx(output.boxId, item.id, address, output, output.outputDate, (0, chain_service_1.getChainTypeForPermitAddress)(address), null);
                 if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
                     tempData.push(permitTx);
                 }
@@ -309,35 +310,6 @@ class PermitsDataService extends data_service_1.DataService {
             }
         }
         await this.storageService.deleteData(this.storeName, purgePermitTxs.map(pt => pt.id));
-    }
-    async getSortedPermits() {
-        const permitsPromise = await this.getWatcherPermits();
-        const sortedPermits = [];
-        console.log('start retrieving permits from database');
-        try {
-            const permits = await permitsPromise;
-            permits.forEach((permitTx) => {
-                sortedPermits.push({
-                    id: permitTx.id,
-                    date: permitTx.date,
-                    address: permitTx.address,
-                    assets: permitTx.assets,
-                    wid: permitTx.wid,
-                    boxId: permitTx.boxId,
-                    transactionId: permitTx.transactionId,
-                    chainType: permitTx.chainType ??
-                        (0, chain_service_1.getChainTypeForPermitAddress)(permitTx.address),
-                });
-            });
-            console.log('done retrieving permits from database ' + permits.length + ' permits');
-            return await new Promise((resolve) => {
-                resolve(sortedPermits);
-            });
-        }
-        catch (error) {
-            console.error(error);
-            return sortedPermits;
-        }
     }
 }
 exports.PermitsDataService = PermitsDataService;

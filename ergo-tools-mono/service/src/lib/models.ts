@@ -192,22 +192,28 @@ export class Asset {
   }
 }
 
+export enum EventStatus {
+  Processing = 'Processing',
+  Completed = 'Completed'
+}
+
 export class Event {
   constructor(
-    public sourceChain: ChainType,
-    public destinationChain: ChainType,
-    public sourceAddress: string,
-    public destinationAddress: string,
-    public amount: number,
-    public bridgeFee: number,
-    public sourceTokenId: string,
-    public destinationTokenId: string,
-    public networkFee: number,
-    public id: string,
-    public amountUSD: number,
-    public amountEUR: number,
+    public sourceChain: ChainType | null,
+    public destinationChain: ChainType | null,
+    public sourceAddress: string | null,
+    public destinationAddress: string | null,
+    public amount: number | null,
+    public bridgeFee: number | null,
+    public sourceTokenId: string | null,
+    public destinationTokenId: string | null,
+    public networkFee: number | null,
+    public id: string | null,
+    public amountUSD: number | null,
+    public amountEUR: number | null,
     public date: Date,
-    public tokenName: string | undefined
+    public tokenName: string | undefined | null,
+    public status: EventStatus
   ) { }
 }
 
@@ -429,6 +435,7 @@ export interface PermitTx {
   wid: string;
   transactionId: string;
   watchedBridgeAmount?: number;
+  transactionHash: string | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

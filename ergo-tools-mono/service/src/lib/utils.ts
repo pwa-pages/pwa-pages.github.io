@@ -2,6 +2,7 @@ import { firstValueFrom } from "rxjs";
 import { PriceService } from "./price.service";
 import {
   Event,
+  EventStatus,
   findNativeToken,
   getChainTypeForRosenChain,
   getSignificantDecimals,
@@ -104,6 +105,7 @@ export class EventUtils {
     transactionId: string,
     outputBoxId: string,
     eventDate: Date,
+    status: EventStatus,
   ): Promise<Event> {
     const fields: unknown = register.value?.data;
     if (!Array.isArray(fields) || fields.length <= EventField.SourceChainHeight) {
@@ -223,6 +225,7 @@ export class EventUtils {
       amountEUR,
       eventDate,
       token?.name,
+      status
     );
   }
 }

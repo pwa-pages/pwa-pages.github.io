@@ -120,61 +120,61 @@ export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
 export const globalUrlConfigs: UrlConfigs = {
   [UrlAction.StatisticsTransactions]: [
     {
+      isNode: true,
+      url: 'https://node-p2p.ergoplatform.com',
+    }, {
       isNode: false,
       //url: 'api.sigmaspace.io',
-      url: 'api.ergoplatform.com',
-    }, {
-      isNode: true,
-      url: 'node-p2p.ergoplatform.com',
+      url: 'https://api.ergoplatform.com',
     },
   ],
   [UrlAction.ChainPerformanceTransactions]: [
     {
+      isNode: true,
+      url: 'https://node-p2p.ergoplatform.com',
+    }, {
       isNode: false,
       //url: 'api.sigmaspace.io',
-      url: 'api.ergoplatform.com',
-    }, {
-      isNode: true,
-      url: 'node-p2p.ergoplatform.com',
+      url: 'https://api.ergoplatform.com',
     },
   ],
   [UrlAction.WatchersBalance]: [
     {
-      isNode: false,
-      url: 'api.ergoplatform.com',
-    }, {
       isNode: true,
-      url: 'node-p2p.ergoplatform.com',
+      url: 'https://node-p2p.ergoplatform.com',
+    }, {
+      isNode: false,
+      url: 'https://api.ergoplatform.com',
     },
   ],
   [UrlAction.PermitTransactions]: [
     {
+      isNode: true,
+      url: 'https://node-p2p.ergoplatform.com',
+    }, {
       isNode: false,
       //url: 'api.sigmaspace.io',
-      url: 'api.ergoplatform.com',
-    }, {
-      isNode: true,
-      url: 'node-p2p.ergoplatform.com',
+      url: 'https://api.ergoplatform.com',
     },
   ],
   [UrlAction.PermitTriggerTransactions]: [
     {
+      isNode: true,
+      url: 'https://node-p2p.ergoplatform.com',
+    }, {
       isNode: false,
       //url: 'api.sigmaspace.io',
-      url: 'api.ergoplatform.com',
-    }, {
-      isNode: true,
-      url: 'node-p2p.ergoplatform.com',
+      url: 'https://api.ergoplatform.com',
     },
   ],
   [UrlAction.PermitBulkTransactions]: [
     {
+      isNode: true,
+      url: 'https://node-p2p.ergoplatform.com',
+    }, {
       isNode: false,
       //url: 'api.sigmaspace.io',
-      url: 'api.ergoplatform.com',
-    }, {
-      isNode: true,
-      url: 'node-p2p.ergoplatform.com',
+      url: 'https://api.ergoplatform.com',
     },
   ]
 };

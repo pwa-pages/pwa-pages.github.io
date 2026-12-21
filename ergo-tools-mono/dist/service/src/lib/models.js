@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Event = exports.Asset = exports.Address = exports.EventType = void 0;
+exports.WatchersStats = exports.WatchersAmounts = exports.Register = exports.ChainChartPerformance = exports.ChartPerformance = exports.ChartPoint = exports.ChainPerfChartDataSet = exports.ChartDataSet = exports.WatchersPerformanceStats = exports.WatcherPerformanceAddressStat = exports.MyWatchersStats = exports.WatcherInfo = exports.Token = exports.Input = exports.Event = exports.EventStatus = exports.Asset = exports.Address = exports.EventType = void 0;
 exports.getChainTypeForRosenChain = getChainTypeForRosenChain;
 exports.findRosenToken = findRosenToken;
 exports.getSignificantDecimals = getSignificantDecimals;
@@ -124,8 +124,13 @@ class Asset {
     }
 }
 exports.Asset = Asset;
+var EventStatus;
+(function (EventStatus) {
+    EventStatus["Processing"] = "Processing";
+    EventStatus["Completed"] = "Completed";
+})(EventStatus || (exports.EventStatus = EventStatus = {}));
 class Event {
-    constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date, tokenName) {
+    constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date, tokenName, status) {
         this.sourceChain = sourceChain;
         this.destinationChain = destinationChain;
         this.sourceAddress = sourceAddress;
@@ -140,6 +145,7 @@ class Event {
         this.amountEUR = amountEUR;
         this.date = date;
         this.tokenName = tokenName;
+        this.status = status;
     }
 }
 exports.Event = Event;

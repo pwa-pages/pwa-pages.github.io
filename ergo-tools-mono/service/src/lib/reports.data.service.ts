@@ -32,7 +32,7 @@ export class ReportsDataService extends PermitsDataService {
 
   async getWatcherPerformanceByChainTypeFromReports(
   ): Promise<WatchersPerformanceStats> {
-    const permits = await super.getAdressPermits(false, null, null, null, null);
+    const permits = await super.getAdressPermits(false);
     const reportCountsByChainTypeAndMonth: Record<string, Record<string, Record<string, number>>> = {};
     const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long' });
 
@@ -107,7 +107,7 @@ export class ReportsDataService extends PermitsDataService {
     endMonth: number | null,
     endYear: number | null
   ): Promise<PermitTx[]> {
-    var permits = await super.getAdressPermits(activeOnly, startMonth, startYear, endMonth, endYear);
+    var permits = await super.getAdressPermits(activeOnly, false,startMonth, startYear, endMonth, endYear);
 
 
     permits = permits.filter((tx) => !Object.values(permitTriggerAddresses).includes(tx.address));

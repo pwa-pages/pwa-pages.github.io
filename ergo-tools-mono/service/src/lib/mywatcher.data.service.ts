@@ -137,7 +137,7 @@ export class MyWatcherDataService extends DataService<PermitTx> {
     }
 
     let addressActivePermits =
-      await this.permitsDataService.getAdressPermits(true, null, null, null, null, addresses);
+      await this.permitsDataService.getAdressPermits(true, false, null, null, null, null, addresses);
 
     for (const activePermit of addressActivePermits) {
       const info = permitInfo.find((p) => p.address === activePermit.address);
@@ -194,6 +194,7 @@ export class MyWatcherDataService extends DataService<PermitTx> {
             wid: wid ?? '',
             chainType: getChainTypeForPermitAddress(address) as ChainType,
             transactionId: item.id,
+            transactionHash: null
           };
 
           if (PermitTx.assets.length > 0) {
@@ -226,6 +227,7 @@ export class MyWatcherDataService extends DataService<PermitTx> {
             wid: wid ?? '',
             chainType: getChainTypeForPermitAddress(address) as ChainType,
             transactionId: item.id,
+            transactionHash: null
           };
 
           if (PermitTx.assets.length > 0) {
@@ -238,37 +240,4 @@ export class MyWatcherDataService extends DataService<PermitTx> {
     await this.storageService.addData(rs_PermitTxStoreName, tempData);
   }
 
-  async getSortedPermits(): Promise<PermitTx[]> {
-    const permitsPromise = await this.getWatcherPermits();
-
-    const sortedPermits: PermitTx[] = [];
-    console.log('start retrieving permits from database');
-    try {
-      const permits = await permitsPromise;
-
-      permits.forEach((permitTx: PermitTx) => {
-        sortedPermits.push({
-          id: permitTx.id,
-          date: permitTx.date,
-          address: permitTx.address,
-          assets: permitTx.assets,
-          wid: permitTx.wid,
-          boxId: permitTx.boxId,
-          chainType:
-            (permitTx.chainType as ChainType) ??
-            getChainTypeForPermitAddress(permitTx.address),
-          transactionId: permitTx.transactionId,
-        });
-      });
-      console.log(
-        'done retrieving permits from database ' + permits.length + ' permits',
-      );
-      return await new Promise<PermitTx[]>((resolve) => {
-        resolve(sortedPermits);
-      });
-    } catch (error) {
-      console.error(error);
-      return sortedPermits;
-    }
-  }
 }

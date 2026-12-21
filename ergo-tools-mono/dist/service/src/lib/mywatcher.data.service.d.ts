@@ -12,5 +12,4 @@ export declare class MyWatcherDataService extends DataService<PermitTx> {
     shouldAddToDb(address: string, assets: Asset[]): boolean;
     getAdressPermits(addresses: string[] | null): Promise<PermitInfo[]>;
     addData(address: string, transactions: TransactionItem[]): Promise<void>;
-    getSortedPermits(): Promise<PermitTx[]>;
 }

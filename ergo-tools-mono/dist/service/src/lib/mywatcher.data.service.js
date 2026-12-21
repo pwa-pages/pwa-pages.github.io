@@ -105,7 +105,7 @@ class MyWatcherDataService extends data_service_1.DataService {
                 });
             }
         }
-        let addressActivePermits = await this.permitsDataService.getAdressPermits(true, null, null, null, null, addresses);
+        let addressActivePermits = await this.permitsDataService.getAdressPermits(true, false, null, null, null, null, addresses);
         for (const activePermit of addressActivePermits) {
             const info = permitInfo.find((p) => p.address === activePermit.address);
             if (info) {
@@ -146,6 +146,7 @@ class MyWatcherDataService extends data_service_1.DataService {
                         wid: wid ?? '',
                         chainType: (0, chain_service_1.getChainTypeForPermitAddress)(address),
                         transactionId: item.id,
+                        transactionHash: null
                     };
                     if (PermitTx.assets.length > 0) {
                         tempData.push(PermitTx);
@@ -172,6 +173,7 @@ class MyWatcherDataService extends data_service_1.DataService {
                         wid: wid ?? '',
                         chainType: (0, chain_service_1.getChainTypeForPermitAddress)(address),
                         transactionId: item.id,
+                        transactionHash: null
                     };
                     if (PermitTx.assets.length > 0) {
                         tempData.push(PermitTx);
@@ -180,35 +182,6 @@ class MyWatcherDataService extends data_service_1.DataService {
             });
         });
         await this.storageService.addData(constants_1.rs_PermitTxStoreName, tempData);
-    }
-    async getSortedPermits() {
-        const permitsPromise = await this.getWatcherPermits();
-        const sortedPermits = [];
-        console.log('start retrieving permits from database');
-        try {
-            const permits = await permitsPromise;
-            permits.forEach((permitTx) => {
-                sortedPermits.push({
-                    id: permitTx.id,
-                    date: permitTx.date,
-                    address: permitTx.address,
-                    assets: permitTx.assets,
-                    wid: permitTx.wid,
-                    boxId: permitTx.boxId,
-                    chainType: permitTx.chainType ??
-                        (0, chain_service_1.getChainTypeForPermitAddress)(permitTx.address),
-                    transactionId: permitTx.transactionId,
-                });
-            });
-            console.log('done retrieving permits from database ' + permits.length + ' permits');
-            return await new Promise((resolve) => {
-                resolve(sortedPermits);
-            });
-        }
-        catch (error) {
-            console.error(error);
-            return sortedPermits;
-        }
     }
 }
 exports.MyWatcherDataService = MyWatcherDataService;

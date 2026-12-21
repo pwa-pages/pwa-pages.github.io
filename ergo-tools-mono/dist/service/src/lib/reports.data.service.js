@@ -24,7 +24,7 @@ class ReportsDataService extends permits_data_service_1.PermitsDataService {
     async purgeData() {
     }
     async getWatcherPerformanceByChainTypeFromReports() {
-        const permits = await super.getAdressPermits(false, null, null, null, null);
+        const permits = await super.getAdressPermits(false);
         const reportCountsByChainTypeAndMonth = {};
         const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long' });
         permits.forEach((permit) => {
@@ -76,7 +76,7 @@ class ReportsDataService extends permits_data_service_1.PermitsDataService {
         return watcherPerformanceStats;
     }
     async getAdressPermitsByChainType(chainType, activeOnly, startMonth, startYear, endMonth, endYear) {
-        var permits = await super.getAdressPermits(activeOnly, startMonth, startYear, endMonth, endYear);
+        var permits = await super.getAdressPermits(activeOnly, false, startMonth, startYear, endMonth, endYear);
         permits = permits.filter((tx) => !Object.values(chain_service_1.permitTriggerAddresses).includes(tx.address));
         permits = permits.filter((tx) => tx.chainType === chainType);
         return permits;

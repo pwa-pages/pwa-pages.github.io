@@ -238,7 +238,7 @@
       "use strict";
       init_chain_service();
       rs_DbName = "rosenDatabase_1.1.5";
-      rs_DbVersion = 56;
+      rs_DbVersion = 57;
       rs_DownloadStoreName = "downloads";
       rs_InputsStoreName = "inputBoxes";
       rs_PerfTxStoreName = "perfTxs";
@@ -301,62 +301,67 @@
       globalUrlConfigs = {
         ["statisticsTransactions" /* StatisticsTransactions */]: [
           {
-            isNode: false,
-            url: "api.sigmaspace.io"
+            isNode: true,
+            url: "https://node-p2p.ergoplatform.com"
           },
           {
-            isNode: true,
-            url: "node-p2p.ergoplatform.com"
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: "https://api.ergoplatform.com"
           }
         ],
         ["chainPerformanceTransactions" /* ChainPerformanceTransactions */]: [
           {
-            isNode: false,
-            url: "api.sigmaspace.io"
+            isNode: true,
+            url: "https://node-p2p.ergoplatform.com"
           },
           {
-            isNode: true,
-            url: "node-p2p.ergoplatform.com"
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: "https://api.ergoplatform.com"
           }
         ],
         ["watchersBalance" /* WatchersBalance */]: [
           {
-            isNode: false,
-            url: "api.ergoplatform.com"
+            isNode: true,
+            url: "https://node-p2p.ergoplatform.com"
           },
           {
-            isNode: true,
-            url: "node-p2p.ergoplatform.com"
+            isNode: false,
+            url: "https://api.ergoplatform.com"
           }
         ],
         ["permitTransactions" /* PermitTransactions */]: [
           {
-            isNode: false,
-            url: "api.sigmaspace.io"
+            isNode: true,
+            url: "https://node-p2p.ergoplatform.com"
           },
           {
-            isNode: true,
-            url: "node-p2p.ergoplatform.com"
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: "https://api.ergoplatform.com"
           }
         ],
         ["permitTriggerTransactions" /* PermitTriggerTransactions */]: [
           {
-            isNode: false,
-            url: "api.sigmaspace.io"
+            isNode: true,
+            url: "https://node-p2p.ergoplatform.com"
           },
           {
-            isNode: true,
-            url: "node-p2p.ergoplatform.com"
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: "https://api.ergoplatform.com"
           }
         ],
         ["permitBulkTransactions" /* PermitBulkTransactions */]: [
           {
-            isNode: false,
-            url: "api.sigmaspace.io"
+            isNode: true,
+            url: "https://node-p2p.ergoplatform.com"
           },
           {
-            isNode: true,
-            url: "node-p2p.ergoplatform.com"
+            isNode: false,
+            //url: 'api.sigmaspace.io',
+            url: "https://api.ergoplatform.com"
           }
         ]
       };
@@ -5216,7 +5221,7 @@
       getChainTypes().map((chainType) => [chainType, getValue(chainType)])
     );
   }
-  var tokens, chainTypeByName, rosenChainTypeByName, EventType, Address, Asset, Event, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
+  var tokens, chainTypeByName, rosenChainTypeByName, EventType, Address, Asset, EventStatus, Event, Input, Token, WatcherInfo, MyWatchersStats, WatcherPerformanceAddressStat, WatchersPerformanceStats, ChartDataSet, ChainPerfChartDataSet, ChartPoint, ChartPerformance, ChainChartPerformance, Register, WatchersAmounts, WatchersStats;
   var init_models = __esm({
     "service/src/lib/models.ts"() {
       "use strict";
@@ -5295,8 +5300,13 @@
           this.tokenId = tokenId;
         }
       };
+      EventStatus = /* @__PURE__ */ ((EventStatus3) => {
+        EventStatus3["Processing"] = "Processing";
+        EventStatus3["Completed"] = "Completed";
+        return EventStatus3;
+      })(EventStatus || {});
       Event = class {
-        constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date, tokenName) {
+        constructor(sourceChain, destinationChain, sourceAddress, destinationAddress, amount, bridgeFee, sourceTokenId, destinationTokenId, networkFee, id, amountUSD, amountEUR, date, tokenName, status) {
           this.sourceChain = sourceChain;
           this.destinationChain = destinationChain;
           this.sourceAddress = sourceAddress;
@@ -5311,6 +5321,7 @@
           this.amountEUR = amountEUR;
           this.date = date;
           this.tokenName = tokenName;
+          this.status = status;
         }
       };
       Input = class {
@@ -5569,7 +5580,7 @@
               });
             }
           }
-          let addressActivePermits = await this.permitsDataService.getAdressPermits(true, null, null, null, null, addresses);
+          let addressActivePermits = await this.permitsDataService.getAdressPermits(true, false, null, null, null, null, addresses);
           for (const activePermit of addressActivePermits) {
             const info = permitInfo.find((p) => p.address === activePermit.address);
             if (info) {
@@ -5605,7 +5616,8 @@
                   assets: input2.assets || [],
                   wid: wid ?? "",
                   chainType: getChainTypeForPermitAddress(address),
-                  transactionId: item.id
+                  transactionId: item.id,
+                  transactionHash: null
                 };
                 if (PermitTx2.assets.length > 0) {
                   tempData.push(PermitTx2);
@@ -5633,7 +5645,8 @@
                   assets: output.assets || [],
                   wid: wid ?? "",
                   chainType: getChainTypeForPermitAddress(address),
-                  transactionId: item.id
+                  transactionId: item.id,
+                  transactionHash: null
                 };
                 if (PermitTx2.assets.length > 0) {
                   tempData.push(PermitTx2);
@@ -5642,35 +5655,6 @@
             });
           });
           await this.storageService.addData(rs_PermitTxStoreName, tempData);
-        }
-        async getSortedPermits() {
-          const permitsPromise = await this.getWatcherPermits();
-          const sortedPermits = [];
-          console.log("start retrieving permits from database");
-          try {
-            const permits = await permitsPromise;
-            permits.forEach((permitTx) => {
-              sortedPermits.push({
-                id: permitTx.id,
-                date: permitTx.date,
-                address: permitTx.address,
-                assets: permitTx.assets,
-                wid: permitTx.wid,
-                boxId: permitTx.boxId,
-                chainType: permitTx.chainType ?? getChainTypeForPermitAddress(permitTx.address),
-                transactionId: permitTx.transactionId
-              });
-            });
-            console.log(
-              "done retrieving permits from database " + permits.length + " permits"
-            );
-            return await new Promise((resolve) => {
-              resolve(sortedPermits);
-            });
-          } catch (error) {
-            console.error(error);
-            return sortedPermits;
-          }
         }
       };
     }
@@ -5729,7 +5713,7 @@
           }
           return hash.toString();
         }
-        async createPermitTx(boxId, transactionId, transactionAddress, input2, date, chainType) {
+        async createPermitTx(boxId, transactionId, transactionAddress, input2, date, chainType, transactionHash) {
           for (const [key, triggerAddress] of Object.entries(permitTriggerAddresses)) {
             if (triggerAddress === input2.address) {
               input2.address = `trigger_address_${key}`;
@@ -5756,7 +5740,8 @@
             assets: input2.assets || [],
             wid: "",
             chainType,
-            transactionId
+            transactionId,
+            transactionHash
           };
         }
         getDataType() {
@@ -5839,7 +5824,7 @@
         shouldAddOutputToDb(address) {
           return Object.values(permitBulkAddresses).includes(address) || Object.values(permitTriggerAddresses).includes(address) || Object.values(rewardAddresses).includes(address);
         }
-        async getAdressPermits(activeOnly, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
+        async getAdressPermits(activeOnly, matchAnyAddress = false, frommonth = null, fromyear = null, tomonth = null, toyear = null, addresses = null) {
           const permits = await this.getWatcherPermits();
           const openBoxesMap = activeOnly ? await this.getOpenBoxesMap() : null;
           const addressSet = addresses != null && addresses.length > 0 ? new Set(addresses) : null;
@@ -5884,7 +5869,7 @@
           };
           const resolutionByTxId = /* @__PURE__ */ new Map();
           for (const permit of permits) {
-            if (activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
+            if (!matchAnyAddress && activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
             if (permit.address.startsWith("trigger_address")) continue;
             let resolution = activeOnly ? void 0 : resolutionByTxId.get(permit.transactionId);
             if (!resolution) {
@@ -5937,7 +5922,8 @@
                 address,
                 input2,
                 input2.inputDate,
-                getChainTypeForPermitTriggerAddress(address)
+                getChainTypeForPermitTriggerAddress(address),
+                null
               );
               if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
                 tempData.push(permitTx);
@@ -5960,7 +5946,8 @@
                 address,
                 output,
                 output.outputDate,
-                getChainTypeForPermitAddress(address)
+                getChainTypeForPermitAddress(address),
+                null
               );
               if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
                 tempData.push(permitTx);
@@ -5992,35 +5979,6 @@
             }
           }
           await this.storageService.deleteData(this.storeName, purgePermitTxs.map((pt) => pt.id));
-        }
-        async getSortedPermits() {
-          const permitsPromise = await this.getWatcherPermits();
-          const sortedPermits = [];
-          console.log("start retrieving permits from database");
-          try {
-            const permits = await permitsPromise;
-            permits.forEach((permitTx) => {
-              sortedPermits.push({
-                id: permitTx.id,
-                date: permitTx.date,
-                address: permitTx.address,
-                assets: permitTx.assets,
-                wid: permitTx.wid,
-                boxId: permitTx.boxId,
-                transactionId: permitTx.transactionId,
-                chainType: permitTx.chainType ?? getChainTypeForPermitAddress(permitTx.address)
-              });
-            });
-            console.log(
-              "done retrieving permits from database " + permits.length + " permits"
-            );
-            return await new Promise((resolve) => {
-              resolve(sortedPermits);
-            });
-          } catch (error) {
-            console.error(error);
-            return sortedPermits;
-          }
         }
       };
       GetWatcherDataService = (permitsDataService) => {
@@ -6056,7 +6014,7 @@
         async purgeData() {
         }
         async getWatcherPerformanceByChainTypeFromReports() {
-          const permits = await super.getAdressPermits(false, null, null, null, null);
+          const permits = await super.getAdressPermits(false);
           const reportCountsByChainTypeAndMonth = {};
           const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "long" });
           permits.forEach((permit) => {
@@ -6108,7 +6066,7 @@
           return watcherPerformanceStats;
         }
         async getAdressPermitsByChainType(chainType, activeOnly, startMonth, startYear, endMonth, endYear) {
-          var permits = await super.getAdressPermits(activeOnly, startMonth, startYear, endMonth, endYear);
+          var permits = await super.getAdressPermits(activeOnly, false, startMonth, startYear, endMonth, endYear);
           permits = permits.filter((tx) => !Object.values(permitTriggerAddresses).includes(tx.address));
           permits = permits.filter((tx) => tx.chainType === chainType);
           return permits;
@@ -9247,7 +9205,7 @@
         constructor(priceService) {
           this.priceService = priceService;
         }
-        async getEvent(register, transactionId, outputBoxId, eventDate) {
+        async getEvent(register, transactionId, outputBoxId, eventDate, status) {
           const fields = register.value?.data;
           if (!Array.isArray(fields) || fields.length <= 11 /* SourceChainHeight */) {
             throw new Error(
@@ -9353,7 +9311,8 @@
             amountUSD,
             amountEUR,
             eventDate,
-            token?.name
+            token?.name,
+            status
           );
         }
       };
@@ -9372,8 +9331,9 @@
       init_utils2();
       EVENT_DATA_START_DATE = Date.UTC(2026, 6, 1);
       EventsDataService = class extends DataService {
-        constructor(db, priceService, eventSender) {
+        constructor(db, priceService, permitsDataService, eventSender) {
           super(db);
+          this.permitsDataService = permitsDataService;
           this.eventSender = eventSender;
           this.eventUtils = new EventUtils(priceService);
         }
@@ -9381,7 +9341,30 @@
           return await this.storageService.getDataById(rs_EventStoreName, transaction.id);
         }
         async getData() {
-          return this.storageService.getData(rs_EventStoreName);
+          var activePermits = await this.permitsDataService.getAdressPermits(true, true);
+          var events = [];
+          for (const permit of activePermits) {
+            var event = new Event(
+              null,
+              null,
+              permit.address,
+              hotWalletAddress,
+              0,
+              0,
+              "",
+              "",
+              0,
+              "",
+              0,
+              0,
+              /* @__PURE__ */ new Date(),
+              void 0,
+              "Completed" /* Completed */
+            );
+            console.log(event);
+          }
+          events.push(...await this.storageService.getData(rs_EventStoreName));
+          return events;
         }
         async allDataAvailable(address) {
           await this.eventSender?.sendEvent({
@@ -9416,7 +9399,8 @@
                 register,
                 transaction.id,
                 output.boxId,
-                eventDate
+                eventDate,
+                "Completed" /* Completed */
               );
               events.push(event);
               break;
@@ -32967,7 +32951,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
       downloadServciceCurrencyRates
     );
     const permitsDataService = new PermitsDataService(storageService);
-    const eventsDataService = new EventsDataService(storageService, priceService, eventSender);
+    const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
     var reportsMonthsDownload = 2;
     if (serviceProfile == 0 /* MCP */) {
       reportsMonthsDownload = 6;
@@ -33684,6 +33668,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     DownloadStatusService: () => DownloadStatusService,
     Event: () => Event,
     EventService: () => EventService,
+    EventStatus: () => EventStatus,
     EventType: () => EventType,
     EventUtils: () => EventUtils,
     GetPermitTriggerAddresses: () => GetPermitTriggerAddresses,

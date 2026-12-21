@@ -66,6 +66,7 @@ export class PermitsDataService extends DataService<PermitTx> {
     input: Input | Output,
     date: Date,
     chainType: ChainType,
+    transactionHash: string | null,
   ): Promise<PermitTx>  {
 
 
@@ -99,7 +100,8 @@ export class PermitsDataService extends DataService<PermitTx> {
       assets: input.assets || [],
       wid: '',
       chainType,
-      transactionId
+      transactionId,
+      transactionHash: transactionHash
     };
   }
 
@@ -218,7 +220,7 @@ export class PermitsDataService extends DataService<PermitTx> {
   }
 
   public async getAdressPermits(
-    activeOnly: boolean, frommonth: number | null = null, fromyear: number | null = null, tomonth: number | null = null, toyear: number | null = null, addresses: string[] | null = null,
+    activeOnly: boolean, matchAnyAddress: boolean = false, frommonth: number | null = null, fromyear: number | null = null, tomonth: number | null = null, toyear: number | null = null, addresses: string[] | null = null,
   ): Promise<PermitTx[]> {
     const permits = await this.getWatcherPermits();
 
@@ -274,7 +276,7 @@ export class PermitsDataService extends DataService<PermitTx> {
     // In inactive mode resolution depends only on the transaction, not the permit.
     const resolutionByTxId = new Map<string, { resolved: boolean; matches: boolean }>();
     for (const permit of permits) {
-      if (activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
+      if (!matchAnyAddress && activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
       if (permit.address.startsWith("trigger_address")) continue;
 
       let resolution = activeOnly ? undefined : resolutionByTxId.get(permit.transactionId);
@@ -331,6 +333,7 @@ export class PermitsDataService extends DataService<PermitTx> {
           (a) => a.tokenId != null && a.tokenId in rwtTokenIds,
         );
 
+        
         const permitTx = await this.createPermitTx(
           input.boxId,
           item.id,
@@ -338,6 +341,7 @@ export class PermitsDataService extends DataService<PermitTx> {
           input,
           input.inputDate,
           getChainTypeForPermitTriggerAddress(address) as ChainType,
+          null
         );
 
         if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
@@ -366,6 +370,7 @@ export class PermitsDataService extends DataService<PermitTx> {
           output,
           output.outputDate,
           getChainTypeForPermitAddress(address) as ChainType,
+          null
         );
 
 
@@ -412,41 +417,6 @@ export class PermitsDataService extends DataService<PermitTx> {
 
     await this.storageService.deleteData(this.storeName, purgePermitTxs.map(pt => pt.id));
 
-  }
-
-
-  async getSortedPermits(): Promise<PermitTx[]> {
-    const permitsPromise = await this.getWatcherPermits();
-
-    const sortedPermits: PermitTx[] = [];
-    console.log('start retrieving permits from database');
-    try {
-      const permits = await permitsPromise;
-
-      permits.forEach((permitTx: PermitTx) => {
-        sortedPermits.push({
-          id: permitTx.id,
-          date: permitTx.date,
-          address: permitTx.address,
-          assets: permitTx.assets,
-          wid: permitTx.wid,
-          boxId: permitTx.boxId,
-          transactionId: permitTx.transactionId,
-          chainType:
-            (permitTx.chainType as ChainType) ??
-            getChainTypeForPermitAddress(permitTx.address),
-        });
-      });
-      console.log(
-        'done retrieving permits from database ' + permits.length + ' permits',
-      );
-      return await new Promise<PermitTx[]>((resolve) => {
-        resolve(sortedPermits);
-      });
-    } catch (error) {
-      console.error(error);
-      return sortedPermits;
-    }
   }
 }
 

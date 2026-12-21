@@ -67,22 +67,27 @@ export declare class Asset {
     tokenId: string | null;
     constructor(amount: number, name: string, decimals: number, type: string, tokenId: string | null);
 }
+export declare enum EventStatus {
+    Processing = "Processing",
+    Completed = "Completed"
+}
 export declare class Event {
-    sourceChain: ChainType;
-    destinationChain: ChainType;
-    sourceAddress: string;
-    destinationAddress: string;
-    amount: number;
-    bridgeFee: number;
-    sourceTokenId: string;
-    destinationTokenId: string;
-    networkFee: number;
-    id: string;
-    amountUSD: number;
-    amountEUR: number;
+    sourceChain: ChainType | null;
+    destinationChain: ChainType | null;
+    sourceAddress: string | null;
+    destinationAddress: string | null;
+    amount: number | null;
+    bridgeFee: number | null;
+    sourceTokenId: string | null;
+    destinationTokenId: string | null;
+    networkFee: number | null;
+    id: string | null;
+    amountUSD: number | null;
+    amountEUR: number | null;
     date: Date;
-    tokenName: string | undefined;
-    constructor(sourceChain: ChainType, destinationChain: ChainType, sourceAddress: string, destinationAddress: string, amount: number, bridgeFee: number, sourceTokenId: string, destinationTokenId: string, networkFee: number, id: string, amountUSD: number, amountEUR: number, date: Date, tokenName: string | undefined);
+    tokenName: string | undefined | null;
+    status: EventStatus;
+    constructor(sourceChain: ChainType | null, destinationChain: ChainType | null, sourceAddress: string | null, destinationAddress: string | null, amount: number | null, bridgeFee: number | null, sourceTokenId: string | null, destinationTokenId: string | null, networkFee: number | null, id: string | null, amountUSD: number | null, amountEUR: number | null, date: Date, tokenName: string | undefined | null, status: EventStatus);
 }
 export declare class Input {
     outputAddress: string;
@@ -209,6 +214,7 @@ export interface PermitTx {
     wid: string;
     transactionId: string;
     watchedBridgeAmount?: number;
+    transactionHash: string | null;
 }
 export interface PermitInfo {
     lockedRSN: number;
