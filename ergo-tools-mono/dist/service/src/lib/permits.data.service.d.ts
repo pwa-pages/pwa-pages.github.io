@@ -1,6 +1,6 @@
 import { IStorageService } from "./constants";
 import { DataService } from "./data.service";
-import { PermitTx, TransactionItem, Asset } from "./models";
+import { PermitTx, TransactionItem, Asset, Input } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
 export declare class PermitsDataService extends DataService<PermitTx> {
     private storeName;
@@ -14,8 +14,9 @@ export declare class PermitsDataService extends DataService<PermitTx> {
     getMaxDownloadDateDifference(): number;
     private getWatcherPermits;
     downloadOpenBoxes(chainType: string): Promise<void>;
-    saveOpenBoxes(address: string, openBoxesJson: string): Promise<void>;
-    getOpenBoxesMap(): Promise<Record<string, string | null> | null>;
+    saveOpenBoxes(address: string, openBoxesJson: unknown): Promise<void>;
+    getOpenBoxesMap(): Promise<Record<string, Pick<Input, "boxId">[] | null>>;
+    private parseOpenBoxes;
     shouldAddInputToDb(address: string, assets: Asset[], item: TransactionItem): boolean;
     shouldAddOutputToDb(address: string): boolean;
     getAdressPermits(activeOnly: boolean, matchAnyAddress?: boolean, frommonth?: number | null, fromyear?: number | null, tomonth?: number | null, toyear?: number | null, addresses?: string[] | null): Promise<PermitTx[]>;

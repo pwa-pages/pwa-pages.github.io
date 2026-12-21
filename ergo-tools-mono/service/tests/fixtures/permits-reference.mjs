@@ -1,7 +1,7 @@
 import { permitTriggerAddresses, permitBulkAddresses, rwtTokenIds } from '../../src/lib/chain.service.ts';
 
 // Original permit selection algorithm, retained as a behavioral oracle.
-export async function originalGetAdressPermits(storage, activeOnly, frommonth, fromyear, tomonth, toyear, addresses = null) {
+export async function originalGetAdressPermits(storage, activeOnly, matchAnyAddress, frommonth, fromyear, tomonth, toyear, addresses = null) {
   const permits = await storage.getData('permits');
   permits.forEach((permit) => {
     permit.assets = permit.assets
@@ -23,7 +23,7 @@ export async function originalGetAdressPermits(storage, activeOnly, frommonth, f
   if (addresses != null && addresses.length > 0) {
     addressPermits = permits.filter(info => addresses.some(addr => addr === info.address));
   }
-  if (activeOnly === false) addressPermits = permits;
+  if (activeOnly === false || matchAnyAddress === true) addressPermits = permits;
   const result = [];
   const permitsByTxId = {};
   for (const permit of permits) {

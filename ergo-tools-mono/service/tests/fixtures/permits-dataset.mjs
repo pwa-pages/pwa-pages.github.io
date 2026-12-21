@@ -30,9 +30,14 @@ export function makeDataset(groups = 300, watchers = 8) {
   }
   return {
     permits,
-    boxes: [{ address: bulk[1], openBoxesJson: JSON.stringify(
-      Array.from({ length: groups }, (_, i) => i % 2 === 0 ? `bulk-box-${i}` : ''),
-    ) }],
+    boxes: [{
+      address: bulk[1],
+      openBoxesJson: JSON.stringify({
+        items: Array.from({ length: groups }, (_, i) =>
+          i % 2 === 0 ? { boxId: `bulk-box-${i}` } : null,
+        ).filter(Boolean),
+      }),
+    }],
   };
 }
 

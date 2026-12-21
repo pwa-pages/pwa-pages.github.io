@@ -202,7 +202,7 @@ export interface PerfTx {
 }
 export interface OpenBoxes {
     address: string;
-    openBoxesJson: string;
+    openBoxesJson: unknown;
 }
 export interface PermitTx {
     id: string;

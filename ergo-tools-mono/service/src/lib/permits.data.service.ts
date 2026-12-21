@@ -161,7 +161,7 @@ export class PermitsDataService extends DataService<PermitTx> {
 
   async saveOpenBoxes(
     address: string,
-    openBoxesJson: string
+    openBoxesJson: unknown
   ): Promise<void> {
 
 
@@ -174,8 +174,8 @@ export class PermitsDataService extends DataService<PermitTx> {
   }
 
   async getOpenBoxesMap(
-  ): Promise<Record<string, string | null> | null> {
-    const openBoxesMap: Record<string, string | null> = {};
+  ): Promise<Record<string, Pick<Input, "boxId">[] | null>> {
+    const openBoxesMap: Record<string, Pick<Input, "boxId">[] | null> = {};
 
 
     const boxes = await this.storageService.getData<OpenBoxes>(rs_OpenBoxesStoreName);
@@ -191,10 +191,39 @@ export class PermitsDataService extends DataService<PermitTx> {
     for (const [chainType, address] of Object.entries(permitBulkAddresses)) {
       if (address) {
         const matchingBoxes = boxesByAddress.get(address);
-        openBoxesMap["bulk_address_" + chainType] = matchingBoxes ? JSON.stringify(matchingBoxes) : null;
+        openBoxesMap["bulk_address_" + chainType] = matchingBoxes
+          ? matchingBoxes.flatMap((box) => this.parseOpenBoxes(box.openBoxesJson))
+          : null;
       }
     }
     return openBoxesMap;
+  }
+
+  private parseOpenBoxes(openBoxesJson: unknown): Pick<Input, "boxId">[] {
+    const parsed: unknown = typeof openBoxesJson === "string"
+      ? JSON.parse(openBoxesJson)
+      : openBoxesJson;
+    let items: unknown;
+
+    if (Array.isArray(parsed)) {
+      items = parsed;
+    } else if (typeof parsed === "object" && parsed !== null && "items" in parsed) {
+      items = parsed.items;
+    } else {
+      throw new Error("Open boxes payload must be an array or contain an items array");
+    }
+
+    if (!Array.isArray(items)) {
+      throw new Error("Open boxes payload items must be an array");
+    }
+
+    return items.map((item: unknown, index: number) => {
+      if (typeof item !== "object" || item === null || !("boxId" in item) ||
+        typeof item.boxId !== "string") {
+        throw new Error(`Open boxes payload item ${index} has no valid boxId`);
+      }
+      return { boxId: item.boxId };
+    });
   }
 
   shouldAddInputToDb(address: string, assets: Asset[], item: TransactionItem): boolean {
@@ -293,7 +322,7 @@ export class PermitsDataService extends DataService<PermitTx> {
             for (const bulk of bulkPermits) {
               if (activeOnly) {
                 const openBoxes = openBoxesMap?.[bulk.address];
-                if (openBoxes && openBoxes.indexOf(bulk.boxId) !== -1 && !addedBoxIds.has(bulk.boxId)) {
+                if (openBoxes?.some((input) => input.boxId === bulk.boxId) && !addedBoxIds.has(bulk.boxId)) {
                   matches = true;
                   break search;
                 }

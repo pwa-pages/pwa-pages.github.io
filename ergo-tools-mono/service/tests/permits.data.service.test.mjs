@@ -7,18 +7,18 @@ import { makeDataset, storageFor } from './fixtures/permits-dataset.mjs';
 import { originalGetAdressPermits } from './fixtures/permits-reference.mjs';
 
 const cases = [
-  [false, null, null, null, null, null],
-  [false, null, null, null, null, ['watcher-0']],
-  [false, 2, 2023, 10, 2024, null],
-  [false, 12, 2023, 1, 2023, null],
-  [false, 0, 2023, 13, 2023, null],
-  [false, 13, 2023, 0, 2024, null],
-  [false, 2.5, 2023, 10.5, 2024, null],
-  [false, 1, null, 2, 2024, null],
-  [true, null, null, null, null, null],
-  [true, null, null, null, null, []],
-  [true, null, null, null, null, ['watcher-0', 'watcher-2']],
-  [true, 1, 2020, 1, 2021, ['watcher-0']],
+  [false, false, null, null, null, null, null],
+  [false, false, null, null, null, null, ['watcher-0']],
+  [false, false, 2, 2023, 10, 2024, null],
+  [false, false, 12, 2023, 1, 2023, null],
+  [false, false, 0, 2023, 13, 2023, null],
+  [false, false, 13, 2023, 0, 2024, null],
+  [false, false, 2.5, 2023, 10.5, 2024, null],
+  [false, false, 1, null, 2, 2024, null],
+  [true, false, null, null, null, null, null],
+  [true, false, null, null, null, null, []],
+  [true, false, null, null, null, null, ['watcher-0', 'watcher-2']],
+  [true, false, 1, 2020, 1, 2021, ['watcher-0']],
 ];
 
 test('permit selection matches the original algorithm across modes and dates', async () => {
@@ -45,15 +45,15 @@ test('active selection checks boxes from duplicate entries before deduplication'
       row('linked', 'c', `trigger_address_${chain}`, 'trigger-box', 1),
       row('bulk', 'c', `bulk_address_${chain}`, 'shared-box', 1),
     ],
-    boxes: [{ address: bulkAddress, openBoxesJson: 'shared-box' }],
+    boxes: [{ address: bulkAddress, openBoxesJson: JSON.stringify({ items: [{ boxId: 'shared-box' }] }) }],
   };
-  const args = [true, null, null, null, null, ['watcher']];
+  const args = [true, false, null, null, null, null, ['watcher']];
   const expected = await originalGetAdressPermits(storageFor(dataset), ...args);
   assert.deepEqual(expected.map(p => p.id), ['first']);
   assert.deepEqual(await new PermitsDataService(storageFor(dataset), 'permits').getAdressPermits(...args), expected);
 });
 
-test('inactive queries do not read open boxes and active queries retain the serialized map', async () => {
+test('inactive queries skip open boxes and active queries parse saved inputs', async () => {
   const dataset = makeDataset(5, 2);
   const storage = storageFor(dataset);
   const getData = storage.getData;
@@ -69,7 +69,12 @@ test('inactive queries do not read open boxes and active queries retain the seri
   for (const [chain, address] of Object.entries(permitBulkAddresses)) {
     if (!address) continue;
     const matches = dataset.boxes.filter(box => box.address === address);
-    assert.equal(map[`bulk_address_${chain}`], matches.length ? JSON.stringify(matches) : null);
+    assert.deepEqual(
+      map[`bulk_address_${chain}`]?.map(input => input.boxId) ?? null,
+      matches.length
+        ? matches.flatMap(box => JSON.parse(box.openBoxesJson).items.map(input => input.boxId))
+        : null,
+    );
   }
   assert.equal(boxReads, 1);
 });
@@ -90,7 +95,15 @@ test('mixed transaction graphs match the original algorithm', async () => {
       boxId: `box-${random(18)}`, date: new Date(2022 + random(4), random(12), 1 + random(27)),
       assets: [], wid: '', chainType: chain,
     }));
-    const dataset = { permits, boxes: [{ address: bulkAddress, openBoxesJson: 'box-0 box-2 box-4 box-6' }] };
+    const dataset = {
+      permits,
+      boxes: [{
+        address: bulkAddress,
+        openBoxesJson: JSON.stringify({
+          items: ['box-0', 'box-2', 'box-4', 'box-6'].map(boxId => ({ boxId })),
+        }),
+      }],
+    };
     for (const args of cases) {
       const expected = await originalGetAdressPermits(storageFor(dataset), ...args);
       const actual = await new PermitsDataService(storageFor(dataset), 'permits').getAdressPermits(...args);

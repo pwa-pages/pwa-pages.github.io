@@ -421,7 +421,7 @@ export interface PerfTx {
 
 export interface OpenBoxes {
   address: string;
-  openBoxesJson: string;
+  openBoxesJson: unknown;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
