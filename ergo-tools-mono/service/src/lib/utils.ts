@@ -1,6 +1,7 @@
 import { firstValueFrom } from "rxjs";
 import { PriceService } from "./price.service";
 import {
+  AdditionalRegisters,
   Event,
   EventStatus,
   findNativeToken,
@@ -8,7 +9,53 @@ import {
   getSignificantDecimals,
   normalizeRosenAmount,
   Register,
+  Input,
+  Output,
+  TransactionItem,
 } from "./models";
+
+
+function initializeBoxRegisters(
+  registers: AdditionalRegisters | null
+): void {
+  if (!registers) return;
+
+  for (const key of Object.keys(registers)) {
+    const id = key as keyof AdditionalRegisters;
+    const register = registers[id];
+
+    if (typeof register === 'string') {
+      registers[id] = new Register(register);
+    } else if (register && !(register instanceof Register)) {
+      registers[id] = new Register(
+        (register as Register).serializedValue
+      );
+    }
+  }
+}
+
+export function initializeInputRegisters(inputs: Input[]): void {
+  for (const input of inputs) {
+    initializeBoxRegisters(input.additionalRegisters);
+  }
+}
+
+export function initializeOutputRegisters(outputs: Output[]): void {
+  for (const output of outputs) {
+    initializeBoxRegisters(output.additionalRegisters);
+  }
+}
+
+export function initializeTransactionRegisters(
+  transactions: TransactionItem[]
+): TransactionItem[] {
+  for (const tx of transactions) {
+    initializeInputRegisters(tx.inputs);
+    initializeOutputRegisters(tx.outputs);
+  }
+
+  return transactions;
+}
 
 export class Utils {
   public static runtimeType(value: unknown): string {

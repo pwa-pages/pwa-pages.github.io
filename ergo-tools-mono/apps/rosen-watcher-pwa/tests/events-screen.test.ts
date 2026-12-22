@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Event as BridgeEvent, EventService, EventType } from '@ergo-tools/service';
+import { Event as BridgeEvent, EventService, EventStatus, EventType } from '@ergo-tools/service';
 import { Injector } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -39,6 +39,18 @@ test('events screen subscribes before requesting and displays every update newes
     assert.deepEqual(component.events?.map((event) => event.id), ['newer', 'older']);
     assert.deepEqual(component.visibleEvents.map((event) => event.id), ['newer', 'older']);
     assert.deepEqual(input.map((event) => event.id), ['older', 'newer']);
+    const mixedStatuses = [
+      { id: 'unknown', date: new Date('2026-07-04') },
+      { id: 'completed', status: EventStatus.Completed, date: new Date('2026-07-03') },
+      { id: 'processing-old', status: EventStatus.Processing, date: new Date('2026-07-01') },
+      { id: 'processing-new', status: EventStatus.Processing, date: new Date('2026-07-02') },
+    ] as BridgeEvent[];
+    await service.sendEventWithData(EventType.EventsChanged, mixedStatuses);
+    assert.deepEqual(component.visibleEvents.map((event) => event.id), [
+      'processing-new', 'processing-old', 'completed', 'unknown',
+    ]);
+    assert.equal(component.eventStatus.Processing, 'Processing');
+    assert.equal(component.eventStatus.Completed, 'Completed');
     const manyEvents = Array.from({ length: 250 }, (_, index) => ({
       id: `${index}`,
       date: new Date(Date.UTC(2026, 6, 1, 0, index)),

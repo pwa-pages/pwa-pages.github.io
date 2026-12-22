@@ -18,7 +18,10 @@
       <p>No events found.</p>
     } @else {
       @for (event of visibleEvents; track event.id) {
-        <article class="event-card">
+        <article
+          class="event-card"
+          [class.event-card-processing]="event.status === eventStatus.Processing"
+        >
           <div class="event-heading">
             <strong class="event-chains">
               <span class="chainType event-chain-icon" [ngClass]="event.sourceChain" aria-hidden="true"></span>
@@ -28,6 +31,7 @@
             </strong>
             <time>{{ event.date | date: 'medium' }}</time>
           </div>
+          <div>Status: {{ event.status || 'Unknown' }}</div>
           <div>Amount: {{ event.amount | number: '1.0-20' }} {{ event.tokenName || event.sourceTokenId }}</div>
           <div>Value: {{ event.amountUSD | number: '1.2-2' }} USD / {{ event.amountEUR | number: '1.2-2' }} EUR</div>
         </article>

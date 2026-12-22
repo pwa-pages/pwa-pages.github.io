@@ -4,7 +4,9 @@ exports.GetWatcherDataService = exports.PermitsDataService = void 0;
 const chain_service_1 = require("./chain.service");
 const constants_1 = require("./constants");
 const data_service_1 = require("./data.service");
+const models_1 = require("./models");
 const mywatcher_data_service_1 = require("./mywatcher.data.service");
+const utils_1 = require("./utils");
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 class PermitsDataService extends data_service_1.DataService {
     getData() {
@@ -29,8 +31,9 @@ class PermitsDataService extends data_service_1.DataService {
         }
         return null;
     }
-    constructor(db, storeName = constants_1.rs_ActivePermitTxStoreName, maxDownloadDateDifference = 204800000) {
+    constructor(db, eventUtils, storeName = constants_1.rs_ActivePermitTxStoreName, maxDownloadDateDifference = 204800000) {
         super(db);
+        this.eventUtils = eventUtils;
         this.storeName = storeName;
         this.maxDownloadDateDifference = maxDownloadDateDifference;
     }
@@ -44,7 +47,7 @@ class PermitsDataService extends data_service_1.DataService {
         }
         return hash.toString();
     }
-    async createPermitTx(boxId, transactionId, transactionAddress, input, date, chainType, transactionHash) {
+    async createPermitTx(boxId, transactionId, transactionAddress, input, date, chainType) {
         for (const [key, triggerAddress] of Object.entries(chain_service_1.permitTriggerAddresses)) {
             if (triggerAddress === input.address) {
                 input.address = `trigger_address_${key}`;
@@ -72,7 +75,7 @@ class PermitsDataService extends data_service_1.DataService {
             wid: '',
             chainType,
             transactionId,
-            transactionHash: transactionHash
+            event: null,
         };
     }
     getDataType() {
@@ -141,6 +144,10 @@ class PermitsDataService extends data_service_1.DataService {
                     : null;
             }
         }
+        for (const inputs of Object.values(openBoxesMap)) {
+            if (inputs)
+                (0, utils_1.initializeInputRegisters)(inputs);
+        }
         return openBoxesMap;
     }
     parseOpenBoxes(openBoxesJson) {
@@ -161,11 +168,13 @@ class PermitsDataService extends data_service_1.DataService {
             throw new Error("Open boxes payload items must be an array");
         }
         return items.map((item, index) => {
-            if (typeof item !== "object" || item === null || !("boxId" in item) ||
+            if (typeof item !== "object" ||
+                item === null ||
+                !("boxId" in item) ||
                 typeof item.boxId !== "string") {
                 throw new Error(`Open boxes payload item ${index} has no valid boxId`);
             }
-            return { boxId: item.boxId };
+            return item;
         });
     }
     shouldAddInputToDb(address, assets, item) {
@@ -243,7 +252,9 @@ class PermitsDataService extends data_service_1.DataService {
         for (const permit of permits) {
             if (!matchAnyAddress && activeOnly && (!addressSet || !addressSet.has(permit.address)))
                 continue;
-            if (permit.address.startsWith("trigger_address"))
+            if (permit.address.startsWith("trigger_address_") ||
+                permit.address.startsWith("bulk_address_") ||
+                permit.address.startsWith("reward_address_"))
                 continue;
             let resolution = activeOnly ? undefined : resolutionByTxId.get(permit.transactionId);
             if (!resolution) {
@@ -262,6 +273,12 @@ class PermitsDataService extends data_service_1.DataService {
                                 const openBoxes = openBoxesMap?.[bulk.address];
                                 if (openBoxes?.some((input) => input.boxId === bulk.boxId) && !addedBoxIds.has(bulk.boxId)) {
                                     matches = true;
+                                    var i = (openBoxesMap?.[bulk.address])?.find((input) => input.boxId === bulk.boxId);
+                                    const register = i?.additionalRegisters?.R5;
+                                    if (register) {
+                                        const event = await this.eventUtils.getEvent(register, bulk.boxId, output.boxId, new Date(output.date || Date.now()), models_1.EventStatus.Processing);
+                                        permit.event = event;
+                                    }
                                     break search;
                                 }
                             }
@@ -292,7 +309,7 @@ class PermitsDataService extends data_service_1.DataService {
                 }
                 input.inputDate = new Date(item.timestamp);
                 input.assets = input.assets.filter((a) => a.tokenId != null && a.tokenId in chain_service_1.rwtTokenIds);
-                const permitTx = await this.createPermitTx(input.boxId, item.id, address, input, input.inputDate, (0, chain_service_1.getChainTypeForPermitTriggerAddress)(address), null);
+                const permitTx = await this.createPermitTx(input.boxId, item.id, address, input, input.inputDate, (0, chain_service_1.getChainTypeForPermitTriggerAddress)(address));
                 if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
                     tempData.push(permitTx);
                 }
@@ -306,7 +323,7 @@ class PermitsDataService extends data_service_1.DataService {
                 output.assets.forEach((a) => {
                     a.amount = -a.amount;
                 });
-                const permitTx = await this.createPermitTx(output.boxId, item.id, address, output, output.outputDate, (0, chain_service_1.getChainTypeForPermitAddress)(address), null);
+                const permitTx = await this.createPermitTx(output.boxId, item.id, address, output, output.outputDate, (0, chain_service_1.getChainTypeForPermitAddress)(address));
                 if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
                     tempData.push(permitTx);
                 }

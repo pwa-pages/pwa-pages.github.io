@@ -1,8 +1,9 @@
 import { rs_AddressDataStoreName, rs_FullDownloadsBatchSize, rs_InitialNDownloads, rs_StartFrom,  UrlAction,  UrlConfig, UrlConfigs } from "./constants";
 import { DataService } from "./data.service";
 import { DownloadStatusServiceContract } from "./download.status.service";
-import { FetchTransactionsResponse, Address, TransactionItem, EventType, initializeTransactionRegisters } from "./models";
+import { FetchTransactionsResponse, Address, TransactionItem, EventType } from "./models";
 import { EventSender } from "./process.event.service";
+import { initializeTransactionRegisters } from "./utils";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export class TransactionDownloadService<T> {

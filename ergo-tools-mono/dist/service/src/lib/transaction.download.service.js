@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TransactionDownloadService = void 0;
 const constants_1 = require("./constants");
 const models_1 = require("./models");
+const utils_1 = require("./utils");
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 class TransactionDownloadService {
     static { this.busyCounter = 0; }
@@ -51,7 +52,7 @@ class TransactionDownloadService {
             if (!response.ok)
                 throw new Error(`Server returned code: ${response.status}`);
             const data = (await response.json());
-            (0, models_1.initializeTransactionRegisters)(data.items);
+            (0, utils_1.initializeTransactionRegisters)(data.items);
             const result = {
                 transactions: data.items,
                 total: data.total,
@@ -69,7 +70,7 @@ class TransactionDownloadService {
             const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
             console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await this.fetchTransactions(url);
-            (0, models_1.initializeTransactionRegisters)(response.items);
+            (0, utils_1.initializeTransactionRegisters)(response.items);
             const result = {
                 transactions: response.items,
                 total: response.total,

@@ -146,7 +146,7 @@ class MyWatcherDataService extends data_service_1.DataService {
                         wid: wid ?? '',
                         chainType: (0, chain_service_1.getChainTypeForPermitAddress)(address),
                         transactionId: item.id,
-                        transactionHash: null
+                        event: null,
                     };
                     if (PermitTx.assets.length > 0) {
                         tempData.push(PermitTx);
@@ -173,7 +173,7 @@ class MyWatcherDataService extends data_service_1.DataService {
                         wid: wid ?? '',
                         chainType: (0, chain_service_1.getChainTypeForPermitAddress)(address),
                         transactionId: item.id,
-                        transactionHash: null
+                        event: null
                     };
                     if (PermitTx.assets.length > 0) {
                         tempData.push(PermitTx);

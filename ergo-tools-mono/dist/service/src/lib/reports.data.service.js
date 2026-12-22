@@ -13,8 +13,8 @@ class ReportsDataService extends permits_data_service_1.PermitsDataService {
             data: address,
         });
     }
-    constructor(db, eventSender, reportsMonthsDownload, storeName = constants_1.rs_ReportsStoreName, maxDownloadDateDifference = 204800000) {
-        super(db, storeName, maxDownloadDateDifference);
+    constructor(db, eventUtils, eventSender, reportsMonthsDownload, storeName = constants_1.rs_ReportsStoreName, maxDownloadDateDifference = 204800000) {
+        super(db, eventUtils, storeName, maxDownloadDateDifference);
         this.eventSender = eventSender;
         this.reportsMonthsDownload = reportsMonthsDownload;
     }

@@ -6,7 +6,6 @@ exports.findRosenToken = findRosenToken;
 exports.getSignificantDecimals = getSignificantDecimals;
 exports.findNativeToken = findNativeToken;
 exports.normalizeRosenAmount = normalizeRosenAmount;
-exports.initializeTransactionRegisters = initializeTransactionRegisters;
 exports.createChainNumber = createChainNumber;
 const tslib_1 = require("tslib");
 const chain_service_1 = require("./chain.service");
@@ -242,26 +241,6 @@ class ChainChartPerformance {
     }
 }
 exports.ChainChartPerformance = ChainChartPerformance;
-function initializeTransactionRegisters(transactions) {
-    for (const tx of transactions) {
-        for (const box of [...tx.inputs, ...tx.outputs]) {
-            const registers = box.additionalRegisters;
-            if (!registers)
-                continue;
-            for (const key of Object.keys(registers)) {
-                const id = key;
-                const register = registers[id];
-                if (typeof register === 'string') {
-                    registers[id] = new Register(register);
-                }
-                else if (register && !(register instanceof Register)) {
-                    registers[id] = new Register(register.serializedValue);
-                }
-            }
-        }
-    }
-    return transactions;
-}
 class Register {
     constructor(serializedValue = null) {
         this.decodedValue = undefined;

@@ -14,6 +14,7 @@ import { ServiceProfile } from "./process.event.service";
 import { ReportsDataService } from "./reports.data.service";
 import { RewardDataService } from "./reward.data.service";
 import { TransactionDownloadService } from "./transaction.download.service";
+import { EventUtils } from "./utils";
 import { WatchersDataService } from "./watchers.data.service";
 
 
@@ -99,9 +100,10 @@ export async function createServices(
     downloadServciceCurrencyRates,
   );
 
+  var eventUtils = new EventUtils(priceService);
 
   const permitsDataService: PermitsDataService =
-    new PermitsDataService(storageService);
+    new PermitsDataService(storageService, eventUtils);
   const eventsDataService = new EventsDataService(storageService, priceService, permitsDataService, eventSender);
 
     var reportsMonthsDownload = 2;
@@ -110,7 +112,7 @@ export async function createServices(
     }
 
   const reportsDataService: ReportsDataService =
-    new ReportsDataService(storageService, eventSender, reportsMonthsDownload);
+    new ReportsDataService(storageService, eventUtils,eventSender, reportsMonthsDownload);
   const myWatcherDataService: MyWatcherDataService = new MyWatcherDataService(
     permitsDataService,
   );

@@ -431,11 +431,10 @@ export interface PermitTx {
   boxId: string;
   assets: Asset[];
   address: string;
-  chainType?: string;
+  chainType: ChainType | null;
   wid: string;
   transactionId: string;
-  watchedBridgeAmount?: number;
-  transactionHash: string | null;
+  event: Event | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -480,33 +479,6 @@ export interface AdditionalRegisters {
   R9: Register | null
 }
 
-export function initializeTransactionRegisters(
-  transactions: TransactionItem[]
-): TransactionItem[] {
-
-  for (const tx of transactions) {
-    for (const box of [...tx.inputs, ...tx.outputs]) {
-      const registers = box.additionalRegisters;
-
-      if (!registers) continue;
-
-      for (const key of Object.keys(registers)) {
-        const id = key as keyof AdditionalRegisters;
-        const register = registers[id];
-
-        if (typeof register === 'string') {
-          registers[id] = new Register(register);
-        } else if (register && !(register instanceof Register)) {
-          registers[id] = new Register(
-            (register as Register).serializedValue
-          );
-        }
-      }
-    }
-  }
-
-  return transactions;
-}
 
 export class Register {
   decodedValue: SConstant | null | undefined = undefined;

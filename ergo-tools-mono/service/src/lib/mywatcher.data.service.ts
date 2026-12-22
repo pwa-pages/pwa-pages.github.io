@@ -194,7 +194,7 @@ export class MyWatcherDataService extends DataService<PermitTx> {
             wid: wid ?? '',
             chainType: getChainTypeForPermitAddress(address) as ChainType,
             transactionId: item.id,
-            transactionHash: null
+            event: null,
           };
 
           if (PermitTx.assets.length > 0) {
@@ -227,7 +227,7 @@ export class MyWatcherDataService extends DataService<PermitTx> {
             wid: wid ?? '',
             chainType: getChainTypeForPermitAddress(address) as ChainType,
             transactionId: item.id,
-            transactionHash: null
+            event: null
           };
 
           if (PermitTx.assets.length > 0) {

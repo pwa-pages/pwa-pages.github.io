@@ -210,11 +210,10 @@ export interface PermitTx {
     boxId: string;
     assets: Asset[];
     address: string;
-    chainType?: string;
+    chainType: ChainType | null;
     wid: string;
     transactionId: string;
-    watchedBridgeAmount?: number;
-    transactionHash: string | null;
+    event: Event | null;
 }
 export interface PermitInfo {
     lockedRSN: number;
@@ -252,7 +251,6 @@ export interface AdditionalRegisters {
     R8: Register | null;
     R9: Register | null;
 }
-export declare function initializeTransactionRegisters(transactions: TransactionItem[]): TransactionItem[];
 export declare class Register {
     decodedValue: SConstant | null | undefined;
     constructor(serializedValue?: string | null);

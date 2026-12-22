@@ -15,6 +15,7 @@ import { BaseWatcherComponent } from '../basewatchercomponent';
 export class EventsComponent extends BaseWatcherComponent implements OnInit {
   private readonly pageSize = 100;
   private visibleCount = this.pageSize;
+  readonly eventStatus = EventStatus;
   events: BridgeEvent[] | null = null;
   visibleEvents: BridgeEvent[] = [];
 

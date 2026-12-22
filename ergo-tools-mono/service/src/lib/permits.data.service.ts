@@ -1,8 +1,9 @@
 import { ChainType, permitTriggerAddresses, permitBulkAddresses, rewardAddresses, rwtTokenIds, getChainTypeForPermitTriggerAddress, getChainTypeForPermitAddress } from "./chain.service";
 import { IStorageService, rs_ActivePermitTxStoreName, rs_OpenBoxesStoreName, rs_FullDownloadsBatchSize } from "./constants";
 import { DataService } from "./data.service";
-import { PermitTx, TransactionItem, Asset, OpenBoxes, Output, Input } from "./models";
+import { PermitTx, TransactionItem, Asset, OpenBoxes, Output, Input, EventStatus } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
+import { EventUtils, initializeInputRegisters } from "./utils";
 
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -39,7 +40,7 @@ export class PermitsDataService extends DataService<PermitTx> {
 
     return null;
   }
-  constructor(db: IStorageService, private storeName = rs_ActivePermitTxStoreName, private maxDownloadDateDifference: number = 204800000) {
+  constructor(db: IStorageService, private readonly eventUtils: EventUtils, private storeName = rs_ActivePermitTxStoreName, private maxDownloadDateDifference: number = 204800000) {
     super(db);
   }
   createUniqueId(
@@ -65,9 +66,8 @@ export class PermitsDataService extends DataService<PermitTx> {
     transactionAddress: string,
     input: Input | Output,
     date: Date,
-    chainType: ChainType,
-    transactionHash: string | null,
-  ): Promise<PermitTx>  {
+    chainType: ChainType
+  ): Promise<PermitTx> {
 
 
     for (const [key, triggerAddress] of Object.entries(permitTriggerAddresses)) {
@@ -90,7 +90,7 @@ export class PermitsDataService extends DataService<PermitTx> {
         break;
       }
     }
-   
+
 
     return {
       id: this.createUniqueId(boxId, transactionId, transactionAddress),
@@ -101,7 +101,7 @@ export class PermitsDataService extends DataService<PermitTx> {
       wid: '',
       chainType,
       transactionId,
-      transactionHash: transactionHash
+      event: null,
     };
   }
 
@@ -173,13 +173,15 @@ export class PermitsDataService extends DataService<PermitTx> {
     await this.storageService.addData<unknown>(rs_OpenBoxesStoreName, [boxes] as unknown[]);
   }
 
-  async getOpenBoxesMap(
-  ): Promise<Record<string, Pick<Input, "boxId">[] | null>> {
-    const openBoxesMap: Record<string, Pick<Input, "boxId">[] | null> = {};
+  async getOpenBoxesMap(): Promise<Record<string, Input[] | null>> {
+    const openBoxesMap: Record<string, Input[] | null> = {};
 
+    const boxes = await this.storageService.getData<OpenBoxes>(
+      rs_OpenBoxesStoreName
+    );
 
-    const boxes = await this.storageService.getData<OpenBoxes>(rs_OpenBoxesStoreName);
     const boxesByAddress = new Map<string, OpenBoxes[]>();
+
     for (const box of boxes) {
       const matchingBoxes = boxesByAddress.get(box.address);
       if (matchingBoxes) {
@@ -188,6 +190,7 @@ export class PermitsDataService extends DataService<PermitTx> {
         boxesByAddress.set(box.address, [box]);
       }
     }
+
     for (const [chainType, address] of Object.entries(permitBulkAddresses)) {
       if (address) {
         const matchingBoxes = boxesByAddress.get(address);
@@ -196,13 +199,18 @@ export class PermitsDataService extends DataService<PermitTx> {
           : null;
       }
     }
+
+    for (const inputs of Object.values(openBoxesMap)) {
+      if (inputs) initializeInputRegisters(inputs);
+    }
+
     return openBoxesMap;
   }
-
-  private parseOpenBoxes(openBoxesJson: unknown): Pick<Input, "boxId">[] {
+  private parseOpenBoxes(openBoxesJson: unknown): Input[] {
     const parsed: unknown = typeof openBoxesJson === "string"
       ? JSON.parse(openBoxesJson)
       : openBoxesJson;
+
     let items: unknown;
 
     if (Array.isArray(parsed)) {
@@ -218,14 +226,18 @@ export class PermitsDataService extends DataService<PermitTx> {
     }
 
     return items.map((item: unknown, index: number) => {
-      if (typeof item !== "object" || item === null || !("boxId" in item) ||
-        typeof item.boxId !== "string") {
+      if (
+        typeof item !== "object" ||
+        item === null ||
+        !("boxId" in item) ||
+        typeof item.boxId !== "string"
+      ) {
         throw new Error(`Open boxes payload item ${index} has no valid boxId`);
       }
-      return { boxId: item.boxId };
+
+      return item as Input;
     });
   }
-
   shouldAddInputToDb(address: string, assets: Asset[], item: TransactionItem): boolean {
 
     if (Object.values(permitTriggerAddresses).includes(address)) {
@@ -305,8 +317,14 @@ export class PermitsDataService extends DataService<PermitTx> {
     // In inactive mode resolution depends only on the transaction, not the permit.
     const resolutionByTxId = new Map<string, { resolved: boolean; matches: boolean }>();
     for (const permit of permits) {
+
+
       if (!matchAnyAddress && activeOnly && (!addressSet || !addressSet.has(permit.address))) continue;
-      if (permit.address.startsWith("trigger_address")) continue;
+      if (
+        permit.address.startsWith("trigger_address_") ||
+        permit.address.startsWith("bulk_address_") ||
+        permit.address.startsWith("reward_address_")
+      ) continue;
 
       let resolution = activeOnly ? undefined : resolutionByTxId.get(permit.transactionId);
       if (!resolution) {
@@ -324,6 +342,26 @@ export class PermitsDataService extends DataService<PermitTx> {
                 const openBoxes = openBoxesMap?.[bulk.address];
                 if (openBoxes?.some((input) => input.boxId === bulk.boxId) && !addedBoxIds.has(bulk.boxId)) {
                   matches = true;
+ 
+                  var i = 
+                  (openBoxesMap?.[bulk.address])?.find((input) =>
+                    input.boxId === bulk.boxId,
+                  );
+                  const register = i?.additionalRegisters?.R5;
+
+                  if (register) {
+
+                    const event = await this.eventUtils.getEvent(
+                      register,
+                      bulk.boxId,
+                      output.boxId,
+                      new Date(output.date || Date.now()),
+                      EventStatus.Processing
+                    );
+
+                    permit.event = event;
+                  }
+
                   break search;
                 }
               } else if (bulkMatchesDate(bulk)) {
@@ -362,15 +400,14 @@ export class PermitsDataService extends DataService<PermitTx> {
           (a) => a.tokenId != null && a.tokenId in rwtTokenIds,
         );
 
-        
+
         const permitTx = await this.createPermitTx(
           input.boxId,
           item.id,
           address,
           input,
           input.inputDate,
-          getChainTypeForPermitTriggerAddress(address) as ChainType,
-          null
+          getChainTypeForPermitTriggerAddress(address) as ChainType
         );
 
         if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
@@ -398,8 +435,7 @@ export class PermitsDataService extends DataService<PermitTx> {
           address,
           output,
           output.outputDate,
-          getChainTypeForPermitAddress(address) as ChainType,
-          null
+            getChainTypeForPermitAddress(address) as ChainType
         );
 
 

@@ -23,32 +23,32 @@ export class EventsDataService extends DataService<Event> {
      var activePermits = await this.permitsDataService.getAdressPermits(true, true);
 
 
-     var events: Event[] = [];
+    const events: Event[] = [];
+    const seenEventIds = new Set<string>();
+
+    const addEvent = (event: Event) => {
+      if (event.id != null) {
+        if (seenEventIds.has(event.id)) {
+          return;
+        }
+        seenEventIds.add(event.id);
+      }
+      if(event.sourceChain){
+        events.push(event);
+      }
+      
+    };
 
     for (const permit of activePermits) {
-      var event = new Event(
-        null,
-        null,
-        permit.address,
-        hotWalletAddress,
-        0,
-        0,
-        '',
-        '',
-        0,
-        '',
-        0,
-        0,
-        new Date(),
-        undefined,
-        EventStatus.Completed
-      );
-      //events.push(event);
-      console.log(event)
+      if (permit.event) {
+        addEvent(permit.event);
+      }
     }
 
+    for (const event of await this.storageService.getData<Event>(rs_EventStoreName)) {
+      addEvent(event);
+    }
 
-    events.push(...await this.storageService.getData<Event>(rs_EventStoreName));
     return events;
   }
 

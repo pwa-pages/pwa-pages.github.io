@@ -22,10 +22,33 @@
 }
 
 .event-card {
-  background: #eee;
   border-radius: 0.5vh;
   margin-bottom: 1vh;
   padding: 1.5vh;
+}
+
+.event-card-processing {
+  background: #eeeeee;
+}
+
+.event-status {
+  display: inline-block;
+  margin-bottom: 0.5vh;
+  border-radius: 999px;
+  padding: 0.25vh 0.7vw;
+  background: #ececec;
+  color: #333;
+  font-weight: 600;
+}
+
+.event-status-processing {
+  background: #fff1c7;
+  color: #704700;
+}
+
+.event-status-completed {
+  background: #dff2e5;
+  color: #205e37;
 }
 
 .event-heading {
