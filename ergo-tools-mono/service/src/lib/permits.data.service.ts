@@ -374,7 +374,29 @@ export class PermitsDataService extends DataService<PermitTx> {
         resolution = { resolved, matches };
         if (!activeOnly) resolutionByTxId.set(permit.transactionId, resolution);
       }
-      if (!resolution.resolved || resolution.matches) addPermit(permit);
+      if (!resolution.resolved || resolution.matches){
+        /*
+        if(!permit.event){
+          permit.event = new Event(
+            permit.chainType,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            permit.transactionId,
+            null,
+            null,
+            new Date(permit.date || Date.now()),
+            null,
+            EventStatus.Processing
+          );
+        }*/
+        addPermit(permit);
+      } 
     }
 
     return result;

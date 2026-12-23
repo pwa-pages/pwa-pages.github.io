@@ -8679,7 +8679,7 @@
                       if (openBoxes?.some((input2) => input2.boxId === bulk.boxId) && !addedBoxIds.has(bulk.boxId)) {
                         matches = true;
                         var i = openBoxesMap?.[bulk.address]?.find(
-                          (input2) => Object.values(permitBulkAddresses).includes(input2.address)
+                          (input2) => input2.boxId === bulk.boxId
                         );
                         const register = i?.additionalRegisters?.R5;
                         if (register) {
@@ -8704,7 +8704,9 @@
               resolution = { resolved, matches };
               if (!activeOnly) resolutionByTxId.set(permit.transactionId, resolution);
             }
-            if (!resolution.resolved || resolution.matches) addPermit(permit);
+            if (!resolution.resolved || resolution.matches) {
+              addPermit(permit);
+            }
           }
           return result;
         }
@@ -9402,7 +9404,9 @@
               }
               seenEventIds.add(event.id);
             }
-            events.push(event);
+            if (event.sourceChain) {
+              events.push(event);
+            }
           };
           for (const permit of activePermits) {
             if (permit.event) {

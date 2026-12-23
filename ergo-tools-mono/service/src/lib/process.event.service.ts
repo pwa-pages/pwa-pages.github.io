@@ -106,6 +106,15 @@ export class ProcessEventService {
     const addresses = [...new Set(
       Object.values(permitBulkAddresses).filter((address): address is string => !!address),
     )];
+
+    await this.processActivePermits(
+        new Set(getActiveChainTypes()),
+        services,
+        addresses,
+      );
+
+    await sendEventsChanged(true);
+
     const results = await Promise.allSettled(
       addresses.map((address) => services.downloadEventsService.downloadForAddress(
         address,
@@ -120,13 +129,7 @@ export class ProcessEventService {
     }
     await sendEventsChanged(true);
 
-    await this.processActivePermits(
-        new Set(getActiveChainTypes()),
-        services,
-        addresses,
-      );
-
-    await sendEventsChanged(true);
+    
   }
 
 
