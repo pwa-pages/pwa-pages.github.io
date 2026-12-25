@@ -13,7 +13,8 @@ import {
   EventType,
   getActiveChainTypes,
   UrlAction,
-  UrlConfig
+  UrlConfigs,
+  UrlConfigSet
 } from '@ergo-tools/service';
 
 import {
@@ -77,13 +78,11 @@ const eventService = new EventService();
 const storageService = new FileStorageService();
 process.once('exit', () => storageService.close());
 
-export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
-
-const nodeUrlConfigs: UrlConfig[] = [{
+const nodeUrlConfigs = new UrlConfigSet({
   isNode: true,
   url: process.env.WATCHERSTATS_MCP_NODE_URL ??
     'http://192.168.178.227:9054'
-}];
+});
 
 // The service expects a named config for each data source. All sources use
 // the same configured node endpoints in this deployment.

@@ -15,7 +15,7 @@ class TransactionDownloadService {
         this.urlConfigs = urlConfigs;
         this.downloadFullSize = constants_1.rs_FullDownloadsBatchSize;
         this.downloadInitialSize = constants_1.rs_InitialNDownloads;
-        this.getUrlConfig = (key) => this.urlConfigs[key][0];
+        this.getUrlConfigs = (key) => this.urlConfigs[key];
         this.downloadFullSize = downloadFullSize;
         this.downloadInitialSize = downloadInitialSize;
     }
@@ -37,11 +37,21 @@ class TransactionDownloadService {
             throw error;
         }
     }
-    async downloadTransactions(address, offset = 0, limit = 500, urlConfig) {
-        var a = new models_1.Address(address, null);
+    async downloadTransactions(address, offset = 0, limit = 500, urlConfigs) {
+        try {
+            return await this.downloadTransactionsFromUrl(address, offset, limit, urlConfigs.getUrl());
+        }
+        catch (error) {
+            console.warn('Transaction download failed; retrying with the retry endpoint:', error);
+            return await this.downloadTransactionsFromUrl(address, offset, limit, urlConfigs.getRetryUrl());
+        }
+    }
+    async downloadTransactionsFromUrl(address, offset, limit, urlConfig) {
+        const a = new models_1.Address(address, null);
+        console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
+        let data;
         if (urlConfig.isNode) {
             const url = `${urlConfig.url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
-            console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await fetch(url, {
                 method: 'POST',
                 headers: {
@@ -51,48 +61,35 @@ class TransactionDownloadService {
             });
             if (!response.ok)
                 throw new Error(`Server returned code: ${response.status}`);
-            const data = (await response.json());
-            (0, utils_1.initializeTransactionRegisters)(data.items);
-            const result = {
-                transactions: data.items,
-                total: data.total,
-                items: [],
-            };
-            for (const item of data.items) {
-                const inputDate = new Date(item.timestamp);
-                if (inputDate < constants_1.rs_StartFrom) {
-                    return result;
-                }
-            }
-            return result;
+            data = (await response.json());
         }
         else {
-            const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
-            console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
-            const response = await this.fetchTransactions(url);
-            (0, utils_1.initializeTransactionRegisters)(response.items);
-            const result = {
-                transactions: response.items,
-                total: response.total,
-                items: [],
-            };
-            for (const item of response.items) {
-                const inputDate = new Date(item.timestamp);
-                if (inputDate < constants_1.rs_StartFrom) {
-                    return result;
-                }
-            }
-            return result;
+            const baseUrl = /^https?:\/\//i.test(urlConfig.url) ? urlConfig.url : `https://${urlConfig.url}`;
+            const url = `${baseUrl}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
+            data = await this.fetchTransactions(url);
         }
+        (0, utils_1.initializeTransactionRegisters)(data.items);
+        const result = {
+            transactions: data.items,
+            total: data.total,
+            items: [],
+        };
+        for (const item of data.items) {
+            const inputDate = new Date(item.timestamp);
+            if (inputDate < constants_1.rs_StartFrom) {
+                return result;
+            }
+        }
+        return result;
     }
-    async downloadForAddresses(urlConfig, addresses) {
+    async downloadForAddresses(urlConfigs, addresses) {
         console.log('Start downloading for all addresses');
         try {
             if (!addresses) {
                 addresses = (await this.dataService.storageService.getData(constants_1.rs_AddressDataStoreName)).map(a => a.address);
             }
             const downloadPromises = addresses.map(async (address) => {
-                await this.downloadForAddress(address, urlConfig);
+                await this.downloadForAddress(address, urlConfigs);
             });
             await Promise.all(downloadPromises);
         }
@@ -125,10 +122,10 @@ class TransactionDownloadService {
         }
     }
     // Download All for Address (recursive)
-    async downloadAllForAddress(address, offset, urlConfig, callback) {
+    async downloadAllForAddress(address, offset, urlConfigs, callback) {
         this.increaseBusyCounter(address);
         try {
-            const result = await this.downloadTransactions(address, offset, this.downloadFullSize + 10, urlConfig);
+            const result = await this.downloadTransactions(address, offset, this.downloadFullSize + 10, urlConfigs);
             if (!result.transactions ||
                 result.transactions.length === 0 ||
                 offset > 100000) {
@@ -150,7 +147,7 @@ class TransactionDownloadService {
             if (this.dataService.getMaxDownloadDateDifference() >
                 new Date().getTime() -
                     new Date(result.transactions[result.transactions.length - 1].timestamp).getTime()) {
-                await this.downloadAllForAddress(address, offset + this.downloadFullSize, urlConfig, callback);
+                await this.downloadAllForAddress(address, offset + this.downloadFullSize, urlConfigs, callback);
             }
             else {
                 await this.downloadStatusServiceContract?.setDownloadStatus(address, 'true');
@@ -163,11 +160,11 @@ class TransactionDownloadService {
             this.decreaseBusyCounter(address);
         }
     }
-    async downloadForAddress(address, urlConfig, callback, options) {
+    async downloadForAddress(address, urlConfigs, callback, options) {
         this.increaseBusyCounter(address);
         let failed = false;
         try {
-            const result = await this.downloadTransactions(address, 0, this.downloadInitialSize, urlConfig);
+            const result = await this.downloadTransactions(address, 0, this.downloadInitialSize, urlConfigs);
             const itemsz = result.transactions.length;
             let existingData = null;
             if (itemsz > this.downloadInitialSize / 4) {
@@ -192,7 +189,7 @@ class TransactionDownloadService {
             else if (itemsz >= this.downloadInitialSize && this.dataService.shouldDownload(new Date(result.transactions[result.transactions.length - 1].timestamp))) {
                 await this.downloadStatusServiceContract?.setDownloadStatus(address, 'false');
                 console.log(`Downloading all tx's for : ${a.largeAddressForDisplay}`);
-                await this.downloadAllForAddress(address, 0, urlConfig, callback);
+                await this.downloadAllForAddress(address, 0, urlConfigs, callback);
                 return await this.dataService.getData();
             }
             else {

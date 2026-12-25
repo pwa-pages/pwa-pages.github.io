@@ -96,13 +96,13 @@ class ProcessEventService {
         };
         await sendEventsChanged();
         const addresses = [...new Set(Object.values(chain_service_1.permitBulkAddresses).filter((address) => !!address))];
-        const results = await Promise.allSettled(addresses.map((address) => services.downloadEventsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitBulkTransactions), () => sendEventsChanged(), { throwOnError: true })));
+        await this.processActivePermits(new Set((0, chain_service_1.getActiveChainTypes)()), services, addresses, sendEventsChanged(true));
+        await sendEventsChanged(true);
+        const results = await Promise.allSettled(addresses.map((address) => services.downloadEventsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitBulkTransactions), () => sendEventsChanged(), { throwOnError: true })));
         const failures = results.filter((result) => result.status === 'rejected');
         if (failures.length > 0) {
             throw new AggregateError(failures.map((failure) => failure.reason), 'Failed to download events for one or more bulk addresses');
         }
-        await sendEventsChanged(true);
-        await this.processActivePermits(new Set((0, chain_service_1.getActiveChainTypes)()), services, addresses);
         await sendEventsChanged(true);
     }
     async processWatcherStatsRequested(services) {
@@ -119,7 +119,7 @@ class ProcessEventService {
                         type: models_1.EventType.ReportsChanged,
                         data: performances,
                     });
-                    await services.downloadReportsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitTriggerTransactions));
+                    await services.downloadReportsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitTriggerTransactions));
                     performances = await services.reportsDataService.getWatcherPerformanceByChainType();
                     await this.eventSender?.sendEvent({
                         type: models_1.EventType.ReportsChanged,
@@ -137,7 +137,7 @@ class ProcessEventService {
                     type: models_1.EventType.ReportsChanged,
                     data: performances,
                 });
-                await services.downloadReportsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitTriggerTransactions));
+                await services.downloadReportsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitTriggerTransactions));
                 performances = await services.reportsDataService.getWatcherPerformanceByChainType();
                 await this.eventSender?.sendEvent({
                     type: models_1.EventType.ReportsChanged,
@@ -171,10 +171,10 @@ class ProcessEventService {
             data: inputs,
         });
         if (event.data && typeof event.data === 'string') {
-            await services.downloadService.downloadForAddress(event.data, services.downloadService.getUrlConfig(constants_1.UrlAction.StatisticsTransactions));
+            await services.downloadService.downloadForAddress(event.data, services.downloadService.getUrlConfigs(constants_1.UrlAction.StatisticsTransactions));
         }
         else {
-            await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(constants_1.UrlAction.StatisticsTransactions));
+            await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfigs(constants_1.UrlAction.StatisticsTransactions));
         }
     }
     async processStatisticsRequested(services) {
@@ -184,7 +184,7 @@ class ProcessEventService {
             type: models_1.EventType.InputsChanged,
             data: inputs,
         });
-        await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(constants_1.UrlAction.StatisticsTransactions));
+        await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfigs(constants_1.UrlAction.StatisticsTransactions));
         await services.rewardDataService.sendUpdateEvents();
     }
     async processStatisticsForAddresses(services, addresses) {
@@ -194,7 +194,7 @@ class ProcessEventService {
             type: models_1.EventType.InputsChanged,
             data: inputs,
         });
-        await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig(constants_1.UrlAction.StatisticsTransactions), addresses);
+        await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfigs(constants_1.UrlAction.StatisticsTransactions), addresses);
     }
     async processChainPerformanceRequested(services) {
         console.log('Rosen service worker received PerformanceScreenLoaded');
@@ -204,7 +204,7 @@ class ProcessEventService {
             type: models_1.EventType.ChainPerfChartChanged,
             data: perfTxs,
         });
-        await services.downloadPerfService.downloadForAddress(chain_service_1.hotWalletAddress, services.downloadService.getUrlConfig(constants_1.UrlAction.StatisticsTransactions));
+        await services.downloadPerfService.downloadForAddress(chain_service_1.hotWalletAddress, services.downloadService.getUrlConfigs(constants_1.UrlAction.StatisticsTransactions));
     }
     async processMyWatcherStatsRequested(event, services) {
         const { addresses } = event.data;
@@ -250,13 +250,13 @@ class ProcessEventService {
         }
         return chainTypes;
     }
-    async processActivePermits(chainTypes, services, addresses) {
+    async processActivePermits(chainTypes, services, addresses, permitTxsPromise = null) {
         await Promise.all(Array.from(chainTypes).map(async (chainType) => {
             await services.permitsDataService.downloadOpenBoxes(chainType);
         }));
         await this.sendPermitChangedEvent(services, addresses);
         await Promise.all(Array.from(chainTypes).map(async (chainType) => {
-            await this.downloadForActivePermitAddresses(addresses, chainType, services);
+            await this.downloadForActivePermitAddresses(addresses, chainType, services, permitTxsPromise);
         }));
         await this.sendPermitChangedEvent(services, addresses);
     }
@@ -265,7 +265,7 @@ class ProcessEventService {
         await Promise.all(permitAddressEntries.map(([chainType, address]) => this.downloadForChainPermitAddress(addresses, chainType, address, services)));
     }
     async downloadForChainPermitAddress(addresses, chainType, address, services) {
-        await services.downloadMyWatchersService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitTransactions));
+        await services.downloadMyWatchersService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitTransactions));
         const permits = await services.myWatcherDataService.getAdressPermits(addresses);
         await this.eventSender?.sendEvent({
             type: models_1.EventType.PermitsChanged,
@@ -290,17 +290,20 @@ class ProcessEventService {
             data: permits,
         });
     }
-    async downloadForActivePermitAddresses(allAddresses, chainType, services) {
+    async downloadForActivePermitAddresses(allAddresses, chainType, services, permitTxsPromise = null) {
         const addresses = [];
         for (const [addressChainType, address] of Object.entries(chain_service_1.permitTriggerAddresses)) {
             if (addressChainType === chainType && address != null) {
                 addresses.push(address);
             }
         }
-        await Promise.all(addresses.map((address) => this.downloadForActivePermitAddress(allAddresses, address, services)));
+        await Promise.all(addresses.map((address) => this.downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise)));
     }
-    async downloadForActivePermitAddress(allAddresses, address, services) {
-        await services.downloadActivePermitsService.downloadForAddress(address, services.downloadService.getUrlConfig(constants_1.UrlAction.PermitTriggerTransactions), () => this.sendPermitsChangedEventForAddresses(services, allAddresses));
+    async downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise = null) {
+        if (permitTxsPromise == null) {
+            permitTxsPromise = this.sendPermitsChangedEventForAddresses(services, allAddresses);
+        }
+        await services.downloadActivePermitsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitTriggerTransactions), () => permitTxsPromise);
     }
     async sendPermitsChangedEventForAddresses(services, addresses) {
         const permits = await services.myWatcherDataService.getAdressPermits(addresses);

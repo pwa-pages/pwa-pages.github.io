@@ -115,68 +115,41 @@ export interface UrlConfig {
   url: string;
 }
 
-export type UrlConfigs = Record<UrlAction, UrlConfig[]>;
+export class UrlConfigSet {
+  constructor(
+    public readonly primary: UrlConfig,
+    public readonly retry: UrlConfig = primary
+  ) {}
+
+  getUrl(): UrlConfig {
+    return this.primary;
+  }
+
+  getRetryUrl(): UrlConfig {
+    return this.retry;
+  }
+}
+
+export type UrlConfigs = Record<UrlAction, UrlConfigSet>;
+
+const createDefaultUrlConfigSet = (): UrlConfigSet => new UrlConfigSet(
+  {
+    isNode: true,
+    url: 'https://node-p2p.ergoplatform.com',
+  },
+  {
+    isNode: false,
+    url: 'https://api.ergoplatform.com',
+  }
+);
 
 export const globalUrlConfigs: UrlConfigs = {
-  [UrlAction.StatisticsTransactions]: [
-    {
-      isNode: true,
-      url: 'https://node-p2p.ergoplatform.com',
-    }, {
-      isNode: false,
-      //url: 'api.sigmaspace.io',
-      url: 'https://api.ergoplatform.com',
-    },
-  ],
-  [UrlAction.ChainPerformanceTransactions]: [
-    {
-      isNode: true,
-      url: 'https://node-p2p.ergoplatform.com',
-    }, {
-      isNode: false,
-      //url: 'api.sigmaspace.io',
-      url: 'https://api.ergoplatform.com',
-    },
-  ],
-  [UrlAction.WatchersBalance]: [
-    {
-      isNode: true,
-      url: 'https://node-p2p.ergoplatform.com',
-    }, {
-      isNode: false,
-      url: 'https://api.ergoplatform.com',
-    },
-  ],
-  [UrlAction.PermitTransactions]: [
-    {
-      isNode: true,
-      url: 'https://node-p2p.ergoplatform.com',
-    }, {
-      isNode: false,
-      //url: 'api.sigmaspace.io',
-      url: 'https://api.ergoplatform.com',
-    },
-  ],
-  [UrlAction.PermitTriggerTransactions]: [
-    {
-      isNode: true,
-      url: 'https://node-p2p.ergoplatform.com',
-    }, {
-      isNode: false,
-      //url: 'api.sigmaspace.io',
-      url: 'https://api.ergoplatform.com',
-    },
-  ],
-  [UrlAction.PermitBulkTransactions]: [
-    {
-      isNode: true,
-      url: 'https://node-p2p.ergoplatform.com',
-    }, {
-      isNode: false,
-      //url: 'api.sigmaspace.io',
-      url: 'https://api.ergoplatform.com',
-    },
-  ]
+  [UrlAction.StatisticsTransactions]: createDefaultUrlConfigSet(),
+  [UrlAction.ChainPerformanceTransactions]: createDefaultUrlConfigSet(),
+  [UrlAction.WatchersBalance]: createDefaultUrlConfigSet(),
+  [UrlAction.PermitTransactions]: createDefaultUrlConfigSet(),
+  [UrlAction.PermitTriggerTransactions]: createDefaultUrlConfigSet(),
+  [UrlAction.PermitBulkTransactions]: createDefaultUrlConfigSet(),
 };
 
 

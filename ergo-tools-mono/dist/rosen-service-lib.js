@@ -232,7 +232,7 @@
   });
 
   // service/src/lib/constants.ts
-  var rs_DbName, rs_DbVersion, rs_DownloadStoreName, rs_InputsStoreName, rs_PerfTxStoreName, rs_EventStoreName, rs_PermitTxStoreName, rs_ActivePermitTxStoreName, rs_ReportsStoreName, rs_WatcherReportsStoreName, rs_DownloadStatusStoreName, rs_OpenBoxesStoreName, rs_AddressDataStoreName, rs_InitialNDownloads, rs_FullDownloadsBatchSize, rs_PerfInitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_StartFrom, rs_Input_Key, rs_Download_Key, rs_Permit_Key, rs_WatcherReports_Key, rs_ActivePermit_Key, rs_PerfTx_Key, rs_Event_Key, rs_Address_Key, getPermitCost, rs_WatcherCollateralRSN, rs_WatcherCollateralERG, rs_ErgoExplorerHost, rs_ErgoNodeHost, UrlAction, globalUrlConfigs, rs_RSNTokenId, rs_eRSNTokenId, rs_TokenIdMap, rs_RSNDecimals, Period, Currency, watcherStatsEventIdentifier;
+  var rs_DbName, rs_DbVersion, rs_DownloadStoreName, rs_InputsStoreName, rs_PerfTxStoreName, rs_EventStoreName, rs_PermitTxStoreName, rs_ActivePermitTxStoreName, rs_ReportsStoreName, rs_WatcherReportsStoreName, rs_DownloadStatusStoreName, rs_OpenBoxesStoreName, rs_AddressDataStoreName, rs_InitialNDownloads, rs_FullDownloadsBatchSize, rs_PerfInitialNDownloads, rs_PerfFullDownloadsBatchSize, rs_StartFrom, rs_Input_Key, rs_Download_Key, rs_Permit_Key, rs_WatcherReports_Key, rs_ActivePermit_Key, rs_PerfTx_Key, rs_Event_Key, rs_Address_Key, getPermitCost, rs_WatcherCollateralRSN, rs_WatcherCollateralERG, rs_ErgoExplorerHost, rs_ErgoNodeHost, UrlAction, UrlConfigSet, createDefaultUrlConfigSet, globalUrlConfigs, rs_RSNTokenId, rs_eRSNTokenId, rs_TokenIdMap, rs_RSNDecimals, Period, Currency, watcherStatsEventIdentifier;
   var init_constants = __esm({
     "service/src/lib/constants.ts"() {
       "use strict";
@@ -298,72 +298,35 @@
         UrlAction3["PermitBulkTransactions"] = "permitBulkTransactions";
         return UrlAction3;
       })(UrlAction || {});
+      UrlConfigSet = class {
+        constructor(primary, retry = primary) {
+          this.primary = primary;
+          this.retry = retry;
+        }
+        getUrl() {
+          return this.primary;
+        }
+        getRetryUrl() {
+          return this.retry;
+        }
+      };
+      createDefaultUrlConfigSet = () => new UrlConfigSet(
+        {
+          isNode: true,
+          url: "https://node-p2p.ergoplatform.com"
+        },
+        {
+          isNode: false,
+          url: "https://api.ergoplatform.com"
+        }
+      );
       globalUrlConfigs = {
-        ["statisticsTransactions" /* StatisticsTransactions */]: [
-          {
-            isNode: true,
-            url: "https://node-p2p.ergoplatform.com"
-          },
-          {
-            isNode: false,
-            //url: 'api.sigmaspace.io',
-            url: "https://api.ergoplatform.com"
-          }
-        ],
-        ["chainPerformanceTransactions" /* ChainPerformanceTransactions */]: [
-          {
-            isNode: true,
-            url: "https://node-p2p.ergoplatform.com"
-          },
-          {
-            isNode: false,
-            //url: 'api.sigmaspace.io',
-            url: "https://api.ergoplatform.com"
-          }
-        ],
-        ["watchersBalance" /* WatchersBalance */]: [
-          {
-            isNode: true,
-            url: "https://node-p2p.ergoplatform.com"
-          },
-          {
-            isNode: false,
-            url: "https://api.ergoplatform.com"
-          }
-        ],
-        ["permitTransactions" /* PermitTransactions */]: [
-          {
-            isNode: true,
-            url: "https://node-p2p.ergoplatform.com"
-          },
-          {
-            isNode: false,
-            //url: 'api.sigmaspace.io',
-            url: "https://api.ergoplatform.com"
-          }
-        ],
-        ["permitTriggerTransactions" /* PermitTriggerTransactions */]: [
-          {
-            isNode: true,
-            url: "https://node-p2p.ergoplatform.com"
-          },
-          {
-            isNode: false,
-            //url: 'api.sigmaspace.io',
-            url: "https://api.ergoplatform.com"
-          }
-        ],
-        ["permitBulkTransactions" /* PermitBulkTransactions */]: [
-          {
-            isNode: true,
-            url: "https://node-p2p.ergoplatform.com"
-          },
-          {
-            isNode: false,
-            //url: 'api.sigmaspace.io',
-            url: "https://api.ergoplatform.com"
-          }
-        ]
+        ["statisticsTransactions" /* StatisticsTransactions */]: createDefaultUrlConfigSet(),
+        ["chainPerformanceTransactions" /* ChainPerformanceTransactions */]: createDefaultUrlConfigSet(),
+        ["watchersBalance" /* WatchersBalance */]: createDefaultUrlConfigSet(),
+        ["permitTransactions" /* PermitTransactions */]: createDefaultUrlConfigSet(),
+        ["permitTriggerTransactions" /* PermitTriggerTransactions */]: createDefaultUrlConfigSet(),
+        ["permitBulkTransactions" /* PermitBulkTransactions */]: createDefaultUrlConfigSet()
       };
       rs_RSNTokenId = "8b08cdd5449a9592a9e79711d7d79249d7a03c535d17efaee83e216e80a44c4b";
       rs_eRSNTokenId = "dede2cf5c1a2966453ffec198a9b97b53d281e548903a905519b3525d59cdc3c";
@@ -9640,7 +9603,7 @@
           this.urlConfigs = urlConfigs;
           this.downloadFullSize = rs_FullDownloadsBatchSize;
           this.downloadInitialSize = rs_InitialNDownloads;
-          this.getUrlConfig = (key) => this.urlConfigs[key][0];
+          this.getUrlConfigs = (key) => this.urlConfigs[key];
           this.downloadFullSize = downloadFullSize;
           this.downloadInitialSize = downloadInitialSize;
         }
@@ -9664,11 +9627,20 @@
             throw error;
           }
         }
-        async downloadTransactions(address, offset = 0, limit = 500, urlConfig) {
-          var a = new Address(address, null);
+        async downloadTransactions(address, offset = 0, limit = 500, urlConfigs) {
+          try {
+            return await this.downloadTransactionsFromUrl(address, offset, limit, urlConfigs.getUrl());
+          } catch (error) {
+            console.warn("Transaction download failed; retrying with the retry endpoint:", error);
+            return await this.downloadTransactionsFromUrl(address, offset, limit, urlConfigs.getRetryUrl());
+          }
+        }
+        async downloadTransactionsFromUrl(address, offset, limit, urlConfig) {
+          const a = new Address(address, null);
+          console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
+          let data;
           if (urlConfig.isNode) {
             const url = `${urlConfig.url}/blockchain/transaction/byAddress?offset=${offset}&limit=${limit}`;
-            console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
             const response = await fetch(url, {
               method: "POST",
               headers: {
@@ -9678,40 +9650,27 @@
             });
             if (!response.ok)
               throw new Error(`Server returned code: ${response.status}`);
-            const data = await response.json();
-            initializeTransactionRegisters(data.items);
-            const result = {
-              transactions: data.items,
-              total: data.total,
-              items: []
-            };
-            for (const item of data.items) {
-              const inputDate = new Date(item.timestamp);
-              if (inputDate < rs_StartFrom) {
-                return result;
-              }
-            }
-            return result;
+            data = await response.json();
           } else {
-            const url = `https://${urlConfig.url}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
-            console.log(`Downloading for address: ${a.largeAddressForDisplay}, offset: ${offset}, size: ${limit}`);
-            const response = await this.fetchTransactions(url);
-            initializeTransactionRegisters(response.items);
-            const result = {
-              transactions: response.items,
-              total: response.total,
-              items: []
-            };
-            for (const item of response.items) {
-              const inputDate = new Date(item.timestamp);
-              if (inputDate < rs_StartFrom) {
-                return result;
-              }
-            }
-            return result;
+            const baseUrl = /^https?:\/\//i.test(urlConfig.url) ? urlConfig.url : `https://${urlConfig.url}`;
+            const url = `${baseUrl}/api/v1/addresses/${address}/transactions?offset=${offset}&limit=${limit}`;
+            data = await this.fetchTransactions(url);
           }
+          initializeTransactionRegisters(data.items);
+          const result = {
+            transactions: data.items,
+            total: data.total,
+            items: []
+          };
+          for (const item of data.items) {
+            const inputDate = new Date(item.timestamp);
+            if (inputDate < rs_StartFrom) {
+              return result;
+            }
+          }
+          return result;
         }
-        async downloadForAddresses(urlConfig, addresses) {
+        async downloadForAddresses(urlConfigs, addresses) {
           console.log("Start downloading for all addresses");
           try {
             if (!addresses) {
@@ -9719,7 +9678,7 @@
             }
             const downloadPromises = addresses.map(
               async (address) => {
-                await this.downloadForAddress(address, urlConfig);
+                await this.downloadForAddress(address, urlConfigs);
               }
             );
             await Promise.all(downloadPromises);
@@ -9751,14 +9710,14 @@
           }
         }
         // Download All for Address (recursive)
-        async downloadAllForAddress(address, offset, urlConfig, callback) {
+        async downloadAllForAddress(address, offset, urlConfigs, callback) {
           this.increaseBusyCounter(address);
           try {
             const result = await this.downloadTransactions(
               address,
               offset,
               this.downloadFullSize + 10,
-              urlConfig
+              urlConfigs
             );
             if (!result.transactions || result.transactions.length === 0 || offset > 1e5) {
               await this.downloadStatusServiceContract?.setDownloadStatus(address, "true");
@@ -9781,7 +9740,7 @@
               await this.downloadAllForAddress(
                 address,
                 offset + this.downloadFullSize,
-                urlConfig,
+                urlConfigs,
                 callback
               );
             } else {
@@ -9793,7 +9752,7 @@
             this.decreaseBusyCounter(address);
           }
         }
-        async downloadForAddress(address, urlConfig, callback, options) {
+        async downloadForAddress(address, urlConfigs, callback, options) {
           this.increaseBusyCounter(address);
           let failed = false;
           try {
@@ -9801,7 +9760,7 @@
               address,
               0,
               this.downloadInitialSize,
-              urlConfig
+              urlConfigs
             );
             const itemsz = result.transactions.length;
             let existingData = null;
@@ -9831,7 +9790,7 @@
               await this.downloadAllForAddress(
                 address,
                 0,
-                urlConfig,
+                urlConfigs,
                 callback
               );
               return await this.dataService.getData();
@@ -33218,10 +33177,17 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           const addresses = [...new Set(
             Object.values(permitBulkAddresses).filter((address) => !!address)
           )];
+          await this.processActivePermits(
+            new Set(getActiveChainTypes()),
+            services,
+            addresses,
+            sendEventsChanged(true)
+          );
+          await sendEventsChanged(true);
           const results = await Promise.allSettled(
             addresses.map((address) => services.downloadEventsService.downloadForAddress(
               address,
-              services.downloadService.getUrlConfig("permitBulkTransactions" /* PermitBulkTransactions */),
+              services.downloadService.getUrlConfigs("permitBulkTransactions" /* PermitBulkTransactions */),
               () => sendEventsChanged(),
               { throwOnError: true }
             ))
@@ -33230,12 +33196,6 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           if (failures.length > 0) {
             throw new AggregateError(failures.map((failure) => failure.reason), "Failed to download events for one or more bulk addresses");
           }
-          await sendEventsChanged(true);
-          await this.processActivePermits(
-            new Set(getActiveChainTypes()),
-            services,
-            addresses
-          );
           await sendEventsChanged(true);
         }
         async processWatcherStatsRequested(services) {
@@ -33258,7 +33218,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 });
                 await services.downloadReportsService.downloadForAddress(
                   address,
-                  services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */)
+                  services.downloadService.getUrlConfigs("permitTriggerTransactions" /* PermitTriggerTransactions */)
                 );
                 performances = await services.reportsDataService.getWatcherPerformanceByChainType();
                 await this.eventSender?.sendEvent({
@@ -33280,7 +33240,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 });
                 await services.downloadReportsService.downloadForAddress(
                   address,
-                  services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */)
+                  services.downloadService.getUrlConfigs("permitTriggerTransactions" /* PermitTriggerTransactions */)
                 );
                 performances = await services.reportsDataService.getWatcherPerformanceByChainType();
                 await this.eventSender?.sendEvent({
@@ -33325,10 +33285,10 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           if (event.data && typeof event.data === "string") {
             await services.downloadService.downloadForAddress(
               event.data,
-              services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */)
+              services.downloadService.getUrlConfigs("statisticsTransactions" /* StatisticsTransactions */)
             );
           } else {
-            await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
+            await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfigs("statisticsTransactions" /* StatisticsTransactions */));
           }
         }
         async processStatisticsRequested(services) {
@@ -33340,7 +33300,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             type: "InputsChanged" /* InputsChanged */,
             data: inputs
           });
-          await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
+          await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfigs("statisticsTransactions" /* StatisticsTransactions */));
           await services.rewardDataService.sendUpdateEvents();
         }
         async processStatisticsForAddresses(services, addresses) {
@@ -33352,7 +33312,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             type: "InputsChanged" /* InputsChanged */,
             data: inputs
           });
-          await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */), addresses);
+          await services.downloadService.downloadForAddresses(services.downloadService.getUrlConfigs("statisticsTransactions" /* StatisticsTransactions */), addresses);
         }
         async processChainPerformanceRequested(services) {
           console.log("Rosen service worker received PerformanceScreenLoaded");
@@ -33362,7 +33322,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             type: "PerfChartChanged" /* ChainPerfChartChanged */,
             data: perfTxs
           });
-          await services.downloadPerfService.downloadForAddress(hotWalletAddress, services.downloadService.getUrlConfig("statisticsTransactions" /* StatisticsTransactions */));
+          await services.downloadPerfService.downloadForAddress(hotWalletAddress, services.downloadService.getUrlConfigs("statisticsTransactions" /* StatisticsTransactions */));
         }
         async processMyWatcherStatsRequested(event, services) {
           const { addresses } = event.data;
@@ -33426,7 +33386,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           }
           return chainTypes;
         }
-        async processActivePermits(chainTypes, services, addresses) {
+        async processActivePermits(chainTypes, services, addresses, permitTxsPromise = null) {
           await Promise.all(
             Array.from(chainTypes).map(async (chainType) => {
               await services.permitsDataService.downloadOpenBoxes(chainType);
@@ -33438,7 +33398,8 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
               await this.downloadForActivePermitAddresses(
                 addresses,
                 chainType,
-                services
+                services,
+                permitTxsPromise
               );
             })
           );
@@ -33460,7 +33421,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           );
         }
         async downloadForChainPermitAddress(addresses, chainType, address, services) {
-          await services.downloadMyWatchersService.downloadForAddress(address, services.downloadService.getUrlConfig("permitTransactions" /* PermitTransactions */));
+          await services.downloadMyWatchersService.downloadForAddress(address, services.downloadService.getUrlConfigs("permitTransactions" /* PermitTransactions */));
           const permits = await services.myWatcherDataService.getAdressPermits(addresses);
           await this.eventSender?.sendEvent({
             type: "PermitsChanged" /* PermitsChanged */,
@@ -33485,7 +33446,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             data: permits
           });
         }
-        async downloadForActivePermitAddresses(allAddresses, chainType, services) {
+        async downloadForActivePermitAddresses(allAddresses, chainType, services, permitTxsPromise = null) {
           const addresses = [];
           for (const [addressChainType, address] of Object.entries(
             permitTriggerAddresses
@@ -33496,15 +33457,18 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           }
           await Promise.all(
             addresses.map(
-              (address) => this.downloadForActivePermitAddress(allAddresses, address, services)
+              (address) => this.downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise)
             )
           );
         }
-        async downloadForActivePermitAddress(allAddresses, address, services) {
+        async downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise = null) {
+          if (permitTxsPromise == null) {
+            permitTxsPromise = this.sendPermitsChangedEventForAddresses(services, allAddresses);
+          }
           await services.downloadActivePermitsService.downloadForAddress(
             address,
-            services.downloadService.getUrlConfig("permitTriggerTransactions" /* PermitTriggerTransactions */),
-            () => this.sendPermitsChangedEventForAddresses(services, allAddresses)
+            services.downloadService.getUrlConfigs("permitTriggerTransactions" /* PermitTriggerTransactions */),
+            () => permitTxsPromise
           );
         }
         async sendPermitsChangedEventForAddresses(services, addresses) {
@@ -33744,6 +33708,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
     StorageType: () => StorageType,
     Token: () => Token,
     UrlAction: () => UrlAction,
+    UrlConfigSet: () => UrlConfigSet,
     Utils: () => Utils,
     WatcherInfo: () => WatcherInfo,
     WatcherPerformanceAddressStat: () => WatcherPerformanceAddressStat,
