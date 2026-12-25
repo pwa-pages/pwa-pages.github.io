@@ -33181,7 +33181,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             new Set(getActiveChainTypes()),
             services,
             addresses,
-            sendEventsChanged(true)
+            () => sendEventsChanged(true)
           );
           await sendEventsChanged(true);
           const results = await Promise.allSettled(
@@ -33386,7 +33386,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           }
           return chainTypes;
         }
-        async processActivePermits(chainTypes, services, addresses, permitTxsPromise = null) {
+        async processActivePermits(chainTypes, services, addresses, callback) {
           await Promise.all(
             Array.from(chainTypes).map(async (chainType) => {
               await services.permitsDataService.downloadOpenBoxes(chainType);
@@ -33399,7 +33399,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
                 addresses,
                 chainType,
                 services,
-                permitTxsPromise
+                callback
               );
             })
           );
@@ -33446,7 +33446,7 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
             data: permits
           });
         }
-        async downloadForActivePermitAddresses(allAddresses, chainType, services, permitTxsPromise = null) {
+        async downloadForActivePermitAddresses(allAddresses, chainType, services, callback) {
           const addresses = [];
           for (const [addressChainType, address] of Object.entries(
             permitTriggerAddresses
@@ -33457,18 +33457,18 @@ Example: An edge with \`{consumer: 2, producer: 0}\` means that \`nodes[2]\` (e.
           }
           await Promise.all(
             addresses.map(
-              (address) => this.downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise)
+              (address) => this.downloadForActivePermitAddress(allAddresses, address, services, callback)
             )
           );
         }
-        async downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise = null) {
-          if (permitTxsPromise == null) {
-            permitTxsPromise = this.sendPermitsChangedEventForAddresses(services, allAddresses);
+        async downloadForActivePermitAddress(allAddresses, address, services, callback) {
+          if (callback == null) {
+            callback = () => this.sendPermitsChangedEventForAddresses(services, allAddresses);
           }
           await services.downloadActivePermitsService.downloadForAddress(
             address,
             services.downloadService.getUrlConfigs("permitTriggerTransactions" /* PermitTriggerTransactions */),
-            () => permitTxsPromise
+            callback
           );
         }
         async sendPermitsChangedEventForAddresses(services, addresses) {

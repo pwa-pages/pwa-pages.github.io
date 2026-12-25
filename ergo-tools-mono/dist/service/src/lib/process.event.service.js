@@ -96,7 +96,7 @@ class ProcessEventService {
         };
         await sendEventsChanged();
         const addresses = [...new Set(Object.values(chain_service_1.permitBulkAddresses).filter((address) => !!address))];
-        await this.processActivePermits(new Set((0, chain_service_1.getActiveChainTypes)()), services, addresses, sendEventsChanged(true));
+        await this.processActivePermits(new Set((0, chain_service_1.getActiveChainTypes)()), services, addresses, () => sendEventsChanged(true));
         await sendEventsChanged(true);
         const results = await Promise.allSettled(addresses.map((address) => services.downloadEventsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitBulkTransactions), () => sendEventsChanged(), { throwOnError: true })));
         const failures = results.filter((result) => result.status === 'rejected');
@@ -250,13 +250,13 @@ class ProcessEventService {
         }
         return chainTypes;
     }
-    async processActivePermits(chainTypes, services, addresses, permitTxsPromise = null) {
+    async processActivePermits(chainTypes, services, addresses, callback) {
         await Promise.all(Array.from(chainTypes).map(async (chainType) => {
             await services.permitsDataService.downloadOpenBoxes(chainType);
         }));
         await this.sendPermitChangedEvent(services, addresses);
         await Promise.all(Array.from(chainTypes).map(async (chainType) => {
-            await this.downloadForActivePermitAddresses(addresses, chainType, services, permitTxsPromise);
+            await this.downloadForActivePermitAddresses(addresses, chainType, services, callback);
         }));
         await this.sendPermitChangedEvent(services, addresses);
     }
@@ -290,20 +290,20 @@ class ProcessEventService {
             data: permits,
         });
     }
-    async downloadForActivePermitAddresses(allAddresses, chainType, services, permitTxsPromise = null) {
+    async downloadForActivePermitAddresses(allAddresses, chainType, services, callback) {
         const addresses = [];
         for (const [addressChainType, address] of Object.entries(chain_service_1.permitTriggerAddresses)) {
             if (addressChainType === chainType && address != null) {
                 addresses.push(address);
             }
         }
-        await Promise.all(addresses.map((address) => this.downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise)));
+        await Promise.all(addresses.map((address) => this.downloadForActivePermitAddress(allAddresses, address, services, callback)));
     }
-    async downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise = null) {
-        if (permitTxsPromise == null) {
-            permitTxsPromise = this.sendPermitsChangedEventForAddresses(services, allAddresses);
+    async downloadForActivePermitAddress(allAddresses, address, services, callback) {
+        if (callback == null) {
+            callback = () => this.sendPermitsChangedEventForAddresses(services, allAddresses);
         }
-        await services.downloadActivePermitsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitTriggerTransactions), () => permitTxsPromise);
+        await services.downloadActivePermitsService.downloadForAddress(address, services.downloadService.getUrlConfigs(constants_1.UrlAction.PermitTriggerTransactions), callback);
     }
     async sendPermitsChangedEventForAddresses(services, addresses) {
         const permits = await services.myWatcherDataService.getAdressPermits(addresses);

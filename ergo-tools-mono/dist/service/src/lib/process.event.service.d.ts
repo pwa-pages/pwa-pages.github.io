@@ -36,7 +36,7 @@ export declare class ProcessEventService {
     private downloadForChainPermitAddress;
     private sendPermitChangedEvent;
     private sendPermitsChangedEvent;
-    downloadForActivePermitAddresses(allAddresses: string[], chainType: string, services: Services, permitTxsPromise?: Promise<void> | null): Promise<void>;
+    downloadForActivePermitAddresses(allAddresses: string[], chainType: string, services: Services, callback?: () => Promise<void>): Promise<void>;
     private downloadForActivePermitAddress;
     private sendPermitsChangedEventForAddresses;
 }

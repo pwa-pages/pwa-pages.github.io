@@ -111,7 +111,7 @@ export class ProcessEventService {
         new Set(getActiveChainTypes()),
         services,
         addresses,
-        sendEventsChanged(true)
+        () => sendEventsChanged(true)
       ); 
 
     await sendEventsChanged(true);
@@ -395,7 +395,7 @@ export class ProcessEventService {
     chainTypes: Set<ChainType>,
     services: Services,
     addresses: string[],
-    permitTxsPromise: Promise<void> | null = null
+    callback?: () => Promise<void>
   ) {
     await Promise.all(
       Array.from(chainTypes).map(async (chainType) => {
@@ -411,7 +411,7 @@ export class ProcessEventService {
           addresses,
           chainType!,
           services,
-          permitTxsPromise
+          callback
         );
       }),
     );
@@ -485,7 +485,7 @@ export class ProcessEventService {
     allAddresses: string[],
     chainType: string,
     services: Services,
-    permitTxsPromise: Promise<void> | null = null,
+    callback?: () => Promise<void>
   ): Promise<void> {
     const addresses: string[] = [];
     for (const [addressChainType, address] of Object.entries(
@@ -498,7 +498,7 @@ export class ProcessEventService {
 
     await Promise.all(
       addresses.map((address) =>
-        this.downloadForActivePermitAddress(allAddresses, address, services, permitTxsPromise),
+        this.downloadForActivePermitAddress(allAddresses, address, services, callback),
       ),
     );
   }
@@ -507,17 +507,17 @@ export class ProcessEventService {
     allAddresses: string[],
     address: string,
     services: Services,
-    permitTxsPromise: Promise<void> | null = null,
+    callback?: () => Promise<void>
   ): Promise<void> {
 
-    if (permitTxsPromise == null) {
-      permitTxsPromise =  this.sendPermitsChangedEventForAddresses(services, allAddresses);
+    if (callback == null) {
+      callback =  () => this.sendPermitsChangedEventForAddresses(services, allAddresses);
     }
 
     await services.downloadActivePermitsService.downloadForAddress(
       address,
       services.downloadService.getUrlConfigs(UrlAction.PermitTriggerTransactions),
-     () => permitTxsPromise,
+     callback,
     );
   }
 
