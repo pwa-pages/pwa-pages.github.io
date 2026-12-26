@@ -8675,8 +8675,6 @@
         }
         async addData(address, transactions) {
           const tempData = [];
-          const now = Date.now();
-          let maxDiff = this.getMaxDownloadDateDifference();
           transactions.forEach((item) => {
             item.inputs.forEach(async (input2) => {
               if (this.shouldAddInputToDb(input2.address, input2.assets, item) === false) {
@@ -8694,9 +8692,7 @@
                 input2.inputDate,
                 getChainTypeForPermitTriggerAddress(address)
               );
-              if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-                tempData.push(permitTx);
-              }
+              tempData.push(permitTx);
             });
             item.outputs.forEach(async (output) => {
               if (this.shouldAddOutputToDb(output.address) === false) {
@@ -8717,37 +8713,54 @@
                 output.outputDate,
                 getChainTypeForPermitAddress(address)
               );
-              if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-                tempData.push(permitTx);
-              }
+              tempData.push(permitTx);
             });
           });
           await this.storageService.addData(this.storeName, tempData);
         }
-        async purgeData() {
-          let permitTxs = await this.storageService.getData(this.storeName);
-          permitTxs = (await permitTxs).sort(
-            (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-          );
-          let permitTx = null;
-          if (permitTxs.length >= rs_FullDownloadsBatchSize) {
-            permitTx = permitTxs[rs_FullDownloadsBatchSize - 1];
-          } else {
-            permitTx = permitTxs[permitTxs.length - 1];
-          }
-          let maxDiff = this.getMaxDownloadDateDifference();
-          const now = Date.now();
-          if (permitTx != null && now - permitTx.date.getTime() > maxDiff) {
-            maxDiff = now - permitTx.date.getTime();
-          }
-          var purgePermitTxs = [];
-          for (const permitTx2 of permitTxs) {
-            if (permitTx2.date && now - new Date(permitTx2.date).getTime() > maxDiff) {
-              purgePermitTxs.push(permitTx2);
+        /*
+          override async purgeData(): Promise<void> {
+            let permitTxs = await this.storageService.getData<PermitTx>(this.storeName);
+            permitTxs = (await permitTxs).sort(
+              (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+            );
+        
+            const youngestPermitTx = permitTxs[permitTxs.length - 1];
+            let maxDiff = this.getMaxDownloadDateDifference();
+            const now = Date.now();
+        
+            if (
+              youngestPermitTx != null &&
+              now - new Date(youngestPermitTx.date).getTime() > maxDiff * 2
+            ) {
+              return;
             }
-          }
-          await this.storageService.deleteData(this.storeName, purgePermitTxs.map((pt) => pt.id));
-        }
+        
+            let permitTx = null;
+        
+            if (permitTxs.length >= rs_FullDownloadsBatchSize) {
+              permitTx = permitTxs[rs_FullDownloadsBatchSize - 1];
+            } else {
+              permitTx = permitTxs[permitTxs.length - 1];
+            }
+        
+            if (permitTx != null && now - permitTx.date.getTime() > maxDiff) {
+              maxDiff = now - permitTx.date.getTime();
+            }
+        
+            var purgePermitTxs = [];
+            for (const permitTx of permitTxs) {
+              if (
+                permitTx.date &&
+                now - new Date(permitTx.date).getTime() > maxDiff
+              ) {
+                purgePermitTxs.push(permitTx);
+              }
+            }
+        
+            await this.storageService.deleteData(this.storeName, purgePermitTxs.map(pt => pt.id));
+        
+          }*/
       };
       GetWatcherDataService = (permitsDataService) => {
         return new MyWatcherDataService(permitsDataService);

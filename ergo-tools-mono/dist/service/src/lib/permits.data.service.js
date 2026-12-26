@@ -321,8 +321,6 @@ class PermitsDataService extends data_service_1.DataService {
     }
     async addData(address, transactions) {
         const tempData = [];
-        const now = Date.now();
-        let maxDiff = this.getMaxDownloadDateDifference();
         transactions.forEach((item) => {
             item.inputs.forEach(async (input) => {
                 if (this.shouldAddInputToDb(input.address, input.assets, item) === false) {
@@ -331,9 +329,7 @@ class PermitsDataService extends data_service_1.DataService {
                 input.inputDate = new Date(item.timestamp);
                 input.assets = input.assets.filter((a) => a.tokenId != null && a.tokenId in chain_service_1.rwtTokenIds);
                 const permitTx = await this.createPermitTx(input.boxId, item.id, address, input, input.inputDate, (0, chain_service_1.getChainTypeForPermitTriggerAddress)(address));
-                if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-                    tempData.push(permitTx);
-                }
+                tempData.push(permitTx);
             });
             item.outputs.forEach(async (output) => {
                 if (this.shouldAddOutputToDb(output.address) === false) {
@@ -345,36 +341,10 @@ class PermitsDataService extends data_service_1.DataService {
                     a.amount = -a.amount;
                 });
                 const permitTx = await this.createPermitTx(output.boxId, item.id, address, output, output.outputDate, (0, chain_service_1.getChainTypeForPermitAddress)(address));
-                if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-                    tempData.push(permitTx);
-                }
+                tempData.push(permitTx);
             });
         });
         await this.storageService.addData(this.storeName, tempData);
-    }
-    async purgeData() {
-        let permitTxs = await this.storageService.getData(this.storeName);
-        permitTxs = (await permitTxs).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        let permitTx = null;
-        if (permitTxs.length >= constants_1.rs_FullDownloadsBatchSize) {
-            permitTx = permitTxs[constants_1.rs_FullDownloadsBatchSize - 1];
-        }
-        else {
-            permitTx = permitTxs[permitTxs.length - 1];
-        }
-        let maxDiff = this.getMaxDownloadDateDifference();
-        const now = Date.now();
-        if (permitTx != null && now - permitTx.date.getTime() > maxDiff) {
-            maxDiff = now - permitTx.date.getTime();
-        }
-        var purgePermitTxs = [];
-        for (const permitTx of permitTxs) {
-            if (permitTx.date &&
-                now - new Date(permitTx.date).getTime() > maxDiff) {
-                purgePermitTxs.push(permitTx);
-            }
-        }
-        await this.storageService.deleteData(this.storeName, purgePermitTxs.map(pt => pt.id));
     }
 }
 exports.PermitsDataService = PermitsDataService;

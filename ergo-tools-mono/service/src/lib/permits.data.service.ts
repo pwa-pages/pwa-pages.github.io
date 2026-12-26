@@ -1,5 +1,5 @@
 import { ChainType, permitTriggerAddresses, permitBulkAddresses, rewardAddresses, rwtTokenIds, getChainTypeForPermitTriggerAddress, getChainTypeForPermitAddress } from "./chain.service";
-import { IStorageService, rs_ActivePermitTxStoreName, rs_OpenBoxesStoreName, rs_FullDownloadsBatchSize } from "./constants";
+import { IStorageService, rs_ActivePermitTxStoreName, rs_OpenBoxesStoreName } from "./constants";
 import { DataService } from "./data.service";
 import { PermitTx, TransactionItem, Asset, OpenBoxes, Output, Input, EventStatus } from "./models";
 import { MyWatcherDataService } from "./mywatcher.data.service";
@@ -408,8 +408,6 @@ export class PermitsDataService extends DataService<PermitTx> {
   ): Promise<void> {
 
     const tempData: PermitTx[] = [];
-    const now = Date.now();
-    let maxDiff = this.getMaxDownloadDateDifference();
 
     transactions.forEach((item: TransactionItem) => {
       item.inputs.forEach(async (input: Input) => {
@@ -432,10 +430,7 @@ export class PermitsDataService extends DataService<PermitTx> {
           getChainTypeForPermitTriggerAddress(address) as ChainType
         );
 
-        if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-
-          tempData.push(permitTx);
-        }
+        tempData.push(permitTx);
       });
 
       item.outputs.forEach(async (output: Output) => {
@@ -461,21 +456,30 @@ export class PermitsDataService extends DataService<PermitTx> {
         );
 
 
-        if (permitTx != null && permitTx.date && now - new Date(permitTx.date).getTime() <= maxDiff * 2) {
-          tempData.push(permitTx);
-        }
+        tempData.push(permitTx);
 
       });
     });
 
     await this.storageService.addData(this.storeName, tempData);
   }
-
+/*
   override async purgeData(): Promise<void> {
     let permitTxs = await this.storageService.getData<PermitTx>(this.storeName);
     permitTxs = (await permitTxs).sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
     );
+
+    const youngestPermitTx = permitTxs[permitTxs.length - 1];
+    let maxDiff = this.getMaxDownloadDateDifference();
+    const now = Date.now();
+
+    if (
+      youngestPermitTx != null &&
+      now - new Date(youngestPermitTx.date).getTime() > maxDiff * 2
+    ) {
+      return;
+    }
 
     let permitTx = null;
 
@@ -484,9 +488,6 @@ export class PermitsDataService extends DataService<PermitTx> {
     } else {
       permitTx = permitTxs[permitTxs.length - 1];
     }
-
-    let maxDiff = this.getMaxDownloadDateDifference();
-    const now = Date.now();
 
     if (permitTx != null && now - permitTx.date.getTime() > maxDiff) {
       maxDiff = now - permitTx.date.getTime();
@@ -504,7 +505,7 @@ export class PermitsDataService extends DataService<PermitTx> {
 
     await this.storageService.deleteData(this.storeName, purgePermitTxs.map(pt => pt.id));
 
-  }
+  }*/
 }
 
 export const GetWatcherDataService = (
